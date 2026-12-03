@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { forgetVisit, getVisited, recordVisit } from '../src/visited.ts';
+
+function setup(initialValue: string | null = null) {
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const previousNow = Date.now;
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  };
+  if (initialValue !== null) values.set('allocation-planner.visited.v1', initialValue);
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+
+  return {
+    setNow: (now: number) => { Date.now = () => now; },
+    restore: () => {
+      Date.now = previousNow;
+      if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+      else Reflect.deleteProperty(globalThis, 'localStorage');
+    },
+  };
+}
+
+test('getVisited returns records newest first', (t) => {
+  const env = setup();
+  t.after(env.restore);
+  env.setNow(100);
+  recordVisit('first');
+  env.setNow(200);
+  recordVisit('second');
+
+  assert.deepEqual(getVisited(), [
+    { slug: 'second', visitedAt: 200 },
+    { slug: 'first', visitedAt: 100 },
+  ]);
+});
+
+test('recordVisit updates an existing slug timestamp', (t) => {
+  const env = setup();
+  t.after(env.restore);
+  env.setNow(100);
+  recordVisit('plan');
+  env.setNow(200);
+  recordVisit('other');
+  env.setNow(300);
+  recordVisit('plan');
+
+  assert.deepEqual(getVisited(), [
+    { slug: 'plan', visitedAt: 300 },
+    { slug: 'other', visitedAt: 200 },
+  ]);
+});
+
+test('forgetVisit removes only the requested slug', (t) => {
+  const env = setup();
+  t.after(env.restore);
+  env.setNow(100);
+  recordVisit('keep');
+  recordVisit('remove');
+
+  forgetVisit('remove');
+
+  assert.deepEqual(getVisited(), [{ slug: 'keep', visitedAt: 100 }]);
+});
+
+test('malformed stored JSON is ignored and can be replaced by a new visit', (t) => {
+  const env = setup('{invalid');
+  t.after(env.restore);
+
+  assert.deepEqual(getVisited(), []);
+
+  env.setNow(100);
+  recordVisit('recovered');
+
+  assert.deepEqual(getVisited(), [{ slug: 'recovered', visitedAt: 100 }]);
+});
