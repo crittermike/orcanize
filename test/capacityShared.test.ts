@@ -1,0 +1,73 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { deriveCapacity, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import type { PlanState } from '../src/types.ts';
+
+const state = (overrides: Partial<PlanState> = {}): PlanState => ({
+  title: 'Test plan',
+  people: [],
+  projects: [],
+  iterations: [],
+  assignments: [],
+  ...overrides,
+});
+
+test('unconfigured quarter has no capacity but uses default quarter inputs', () => {
+  const capacity = deriveCapacity(state());
+
+  assert.equal(capacity.hasConfiguredQuarter, false);
+  assert.equal(capacity.capacityEM, 0);
+  assert.equal(capacity.quarter.engineers, 5);
+  assert.equal(capacity.quarter.weeksInQuarter, 13);
+  assert.equal(capacity.quarter.weeksPerEM, WEEKS_PER_EM);
+});
+
+test('deducts first-responder weeks and buffers using the canonical EM conversion', () => {
+  const capacity = deriveCapacity(state({
+    quarter: {
+      engineers: 8,
+      weeksInQuarter: 10,
+      firstResponderWeeks: 8,
+      weeksPerEM: 2,
+      buffers: [
+        { id: 'b1', label: 'Operations', pct: 10 },
+        { id: 'b2', label: 'Uncertainty', pct: 15 },
+      ],
+    },
+  }));
+
+  assert.equal(capacity.quarter.weeksPerEM, WEEKS_PER_EM);
+  assert.equal(capacity.teamWeeks, 80);
+  assert.equal(capacity.minusFR, 72);
+  assert.equal(capacity.bufferPctSum, 25);
+  assert.equal(capacity.remainingPct, 75);
+  assert.equal(capacity.capacityEM, 13.5);
+});
+
+test('excludes descoped projects from demand', () => {
+  const capacity = deriveCapacity(state({
+    projects: [
+      { id: 'active', name: 'Active', color: '#000', driId: null, estimateEM: 3 },
+      { id: 'descoped', name: 'Descoped', color: '#000', driId: null, estimateEM: 8, descoped: true },
+    ],
+  }));
+
+  assert.equal(capacity.demandEM, 3);
+  assert.equal(capacity.gap, -3);
+});
+
+test('excludes sentinel assignments and fractionally credits multi-project weeks', () => {
+  const capacity = deriveCapacity(state({
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'w1', projectId: 'a' },
+      { id: 'b1', personId: 'p1', weekId: 'w1', projectId: 'b' },
+      { id: 'a2', personId: 'p1', weekId: 'w2', projectId: 'a' },
+      { id: 'pto', personId: 'p1', weekId: 'w1', projectId: '__pto__' },
+      { id: 'fr', personId: 'p1', weekId: 'w2', projectId: '__fr__' },
+      { id: 'unavailable', personId: 'p1', weekId: 'w3', projectId: '__unavailable__' },
+    ],
+  }));
+
+  assert.deepEqual(capacity.plannedByProject, { a: 1.5, b: 0.5 });
+  assert.equal(capacity.frWeeksInPlan, 1);
+});
