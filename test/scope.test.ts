@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_POINTS, issueCompleted, netChanges, pointsOf, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { DEFAULT_POINTS, issueCompleted, issueKey, netChanges, parseGitHubIssueUrl, pointsOf, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { pointsFrom } from '../server/scope.js';
 
 test('issueCompleted: only a tracked issue closed as completed is done', () => {
@@ -106,4 +106,23 @@ test('netChanges collapses repeats per issue to the net change', () => {
     '06 completed 2',
     '02 added 2',
   ]);
+});
+
+test('parseGitHubIssueUrl accepts issue URLs and canonicalizes them', () => {
+  const url = 'https://github.com/Acme/Repo/issues/12';
+  const ref = { owner: 'Acme', repo: 'Repo', number: 12, url };
+  assert.deepEqual(parseGitHubIssueUrl(url), ref);
+  assert.deepEqual(parseGitHubIssueUrl(`  ${url}/#issuecomment-1 `), ref);
+  assert.deepEqual(parseGitHubIssueUrl(`${url}?x=1`), ref);
+});
+
+test('parseGitHubIssueUrl rejects pull requests, scheme-less links and empty input', () => {
+  for (const url of ['https://github.com/a/b/pull/7', 'github.com/a/b/issues/7', '', undefined]) {
+    assert.equal(parseGitHubIssueUrl(url), null, String(url));
+  }
+});
+
+test('issueKey matches the same issue regardless of case', () => {
+  assert.equal(issueKey({ owner: 'Acme', repo: 'Repo', number: 12 }), 'acme/repo#12');
+  assert.equal(issueKey(parseGitHubIssueUrl('https://GitHub.com/ACME/repo/issues/12#x')!), issueKey(parseGitHubIssueUrl('https://github.com/acme/Repo/issues/12')!));
 });
