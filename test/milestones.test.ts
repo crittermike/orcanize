@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { releasesByWeek, scheduledReleases, syncGitHubMilestones } from '../src/milestones.ts';
+import {
+  pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
+  setAssignmentMilestone, syncGitHubMilestones,
+} from '../src/milestones.ts';
+import type { Assignment, PlanState, Project } from '../src/types.ts';
 
 const ids = () => { let n = 0; return () => `new${++n}`; };
 const A = { name: 'Alpha', url: 'https://github.com/o/r/issues/1' };
@@ -68,4 +72,82 @@ test('releasesByWeek attaches each release card forecast by key', () => {
   const byWeek = releasesByWeek([project], [{ id: 'w1', startDate: '2026-11-23' }, { id: 'w2', startDate: '2026-11-30' }], new Map([['p:m1', late]]));
   assert.deepEqual(byWeek.w1.map(r => r.forecast), [late]);
   assert.deepEqual(byWeek.w2.map(r => r.forecast), [undefined]);
+});
+
+/* ---------- assignment helpers ---------- */
+
+const proj = (id: string, milestoneIds: string[] = []): Project => ({
+  id, name: id, color: '#000', driId: null,
+  ...(milestoneIds.length ? { milestones: milestoneIds.map(m => ({ id: m, name: m })) } : {}),
+});
+const asg = (id: string, projectId: string, milestoneId?: string, weekId = 'it1:0', personId = 'u1'): Assignment =>
+  ({ id, personId, weekId, projectId, ...(milestoneId ? { milestoneId } : {}) });
+const plan = (projects: Project[], assignments: Assignment[]): PlanState =>
+  ({ title: 't', people: [], projects, iterations: [], assignments });
+
+test('sameSlot treats "no milestone" as its own slot', () => {
+  assert.equal(sameSlot(asg('a', 'p'), asg('b', 'p')), true);
+  assert.equal(sameSlot(asg('a', 'p', 'm1'), asg('b', 'p', 'm1')), true);
+  assert.equal(sameSlot(asg('a', 'p'), asg('b', 'p', 'm1')), false);
+  assert.equal(sameSlot(asg('a', 'p', 'm1'), asg('b', 'p', 'm2')), false);
+  assert.equal(sameSlot(asg('a', 'p'), asg('b', 'p', undefined, 'it1:1')), false);
+});
+
+test('sanitizeMilestones drops malformed entries and fields', () => {
+  assert.equal(sanitizeMilestones('nope'), undefined);
+  assert.equal(sanitizeMilestones([]), undefined);
+  assert.equal(sanitizeMilestones([null, 3, { id: '' }, { name: 'x' }]), undefined);
+  assert.deepEqual(sanitizeMilestones([
+    { id: 'a', name: 'A', releaseDate: '2026-11-02', url: 'https://x/1' },
+    { id: 'a', name: 'dupe' },
+    { id: 'b', name: 7, releaseDate: '11/02/2026', url: '' },
+    { id: 'c', name: 'C', goneFromGitHub: true },
+    { id: 'd', name: 'D', github: true, goneFromGitHub: true },
+  ]), [
+    { id: 'a', name: 'A', releaseDate: '2026-11-02', url: 'https://x/1' },
+    { id: 'b', name: '', releaseDate: undefined, url: undefined },
+    { id: 'c', name: 'C', releaseDate: undefined, url: undefined },
+    { id: 'd', name: 'D', releaseDate: undefined, url: undefined, github: true, goneFromGitHub: true },
+  ]);
+});
+
+test('pruneMilestoneRefs clears stale milestone ids and dedupes collapsed slots', () => {
+  const projects = [proj('p', ['m1']), proj('q')];
+  const assignments = [asg('a', 'p'), asg('b', 'p', 'gone'), asg('c', 'p', 'm1'), asg('d', 'q', 'm1')];
+  assert.deepEqual(pruneMilestoneRefs(assignments, projects), [asg('a', 'p'), asg('c', 'p', 'm1'), asg('d', 'q')]);
+});
+
+test('pruneMilestoneRefs returns the same array when nothing changed', () => {
+  const assignments = [asg('a', 'p'), asg('b', 'p', 'm1')];
+  assert.equal(pruneMilestoneRefs(assignments, [proj('p', ['m1'])]), assignments);
+});
+
+test('removeMilestone keeps its assignments as plain project work', () => {
+  const state = plan([proj('p', ['m1', 'm2'])], [asg('a', 'p', 'm1'), asg('b', 'p', 'm2', 'it1:1')]);
+  const out = removeMilestone(state, 'p', 'm1');
+  assert.deepEqual(out.projects[0].milestones, [{ id: 'm2', name: 'm2' }]);
+  assert.deepEqual(out.assignments, [asg('a', 'p'), asg('b', 'p', 'm2', 'it1:1')]);
+  const empty = removeMilestone(out, 'p', 'm2');
+  assert.equal(empty.projects[0].milestones, undefined);
+  assert.deepEqual(empty.assignments, [asg('a', 'p'), asg('b', 'p', undefined, 'it1:1')]);
+});
+
+test('removeMilestone merges assignments that land in an existing plain slot', () => {
+  const state = plan([proj('p', ['m1'])], [asg('a', 'p'), asg('b', 'p', 'm1')]);
+  assert.deepEqual(removeMilestone(state, 'p', 'm1').assignments, [asg('a', 'p')]);
+});
+
+test('setAssignmentMilestone ignores unknown assignments, no-op changes and foreign milestones', () => {
+  const state = plan([proj('p', ['m1']), proj('q', ['m9'])], [asg('a', 'p', 'm1'), asg('b', 'p')]);
+  assert.equal(setAssignmentMilestone(state, 'zzz', 'm1'), state);
+  assert.equal(setAssignmentMilestone(state, 'a', 'm1'), state);
+  assert.equal(setAssignmentMilestone(state, 'b', undefined), state);
+  assert.equal(setAssignmentMilestone(state, 'b', 'm9'), state);
+});
+
+test('setAssignmentMilestone moves an assignment, or merges it into an identical slot', () => {
+  const state = plan([proj('p', ['m1', 'm2'])], [asg('a', 'p', 'm1'), asg('b', 'p')]);
+  assert.deepEqual(setAssignmentMilestone(state, 'a', 'm2').assignments, [asg('a', 'p', 'm2'), asg('b', 'p')]);
+  assert.deepEqual(setAssignmentMilestone(state, 'b', 'm1').assignments, [asg('a', 'p', 'm1')]);
+  assert.deepEqual(setAssignmentMilestone(state, 'a', undefined).assignments, [asg('b', 'p')]);
 });
