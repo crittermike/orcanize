@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveCapacity, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { deriveCapacity, fmtNum, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -70,4 +70,26 @@ test('excludes sentinel assignments and fractionally credits multi-project weeks
 
   assert.deepEqual(capacity.plannedByProject, { a: 1.5, b: 0.5 });
   assert.equal(capacity.frWeeksInPlan, 1);
+});
+
+test('fmtNum shows a dash for non-finite input', () => {
+  assert.equal(fmtNum(NaN), '—');
+  assert.equal(fmtNum(Infinity), '—');
+  assert.equal(fmtNum(-Infinity), '—');
+});
+
+test('fmtNum drops decimals for values that round to integers', () => {
+  assert.equal(fmtNum(2), '2');
+  assert.equal(fmtNum(1.96), '2');
+  assert.equal(fmtNum(0), '0');
+});
+
+test('fmtNum rounds to one decimal by default', () => {
+  assert.equal(fmtNum(1.25), '1.3');
+  assert.equal(fmtNum(0.333), '0.3');
+});
+
+test('fmtNum honors a custom maxDecimals', () => {
+  assert.equal(fmtNum(1.234, 2), '1.23');
+  assert.equal(fmtNum(1.6, 0), '2');
 });
