@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { migrateState } from '../src/migrate.ts';
+
+const base = (over: Record<string, unknown> = {}) => ({
+  title: 'T', people: [], projects: [], iterations: [], assignments: [], ...over,
+});
+
+test('converts legacy estimatedWeeks to estimateEM', () => {
+  const s = migrateState(base({ projects: [{ id: 'p', estimatedWeeks: 8 }] }));
+  assert.equal(s.projects[0].estimateEM, 2);
+});
+
+test('keeps an existing estimateEM over estimatedWeeks', () => {
+  const s = migrateState(base({ projects: [{ id: 'p', estimateEM: 5, estimatedWeeks: 8 }] }));
+  assert.equal(s.projects[0].estimateEM, 5);
+});
+
+test('clears an empty releaseDate and keeps a valid one', () => {
+  const s = migrateState(base({ projects: [{ id: 'a', releaseDate: '' }, { id: 'b', releaseDate: '2026-03-02' }] }));
+  assert.equal(s.projects[0].releaseDate, undefined);
+  assert.equal(s.projects[1].releaseDate, '2026-03-02');
+});
+
+test('drops malformed milestones', () => {
+  const s = migrateState(base({
+    projects: [{ id: 'p', milestones: [null, { name: 'no id' }, { id: 'm1', name: 'M1' }, { id: 'm1', name: 'dup' }] }],
+  }));
+  assert.deepEqual(s.projects[0].milestones, [{ id: 'm1', name: 'M1', releaseDate: undefined, url: undefined }]);
+});
+
+test('clears a milestoneId that does not belong to its project but keeps the assignment', () => {
+  const s = migrateState(base({
+    projects: [{ id: 'p', milestones: [{ id: 'm1', name: 'M1' }] }, { id: 'q' }],
+    assignments: [
+      { personId: 'x', weekId: 'i:0', projectId: 'p', milestoneId: 'm1' },
+      { personId: 'x', weekId: 'i:1', projectId: 'q', milestoneId: 'm1' },
+    ],
+  }));
+  assert.equal(s.assignments.length, 2);
+  assert.equal(s.assignments[0].milestoneId, 'm1');
+  assert.equal(s.assignments[1].milestoneId, undefined);
+  assert.equal(s.assignments[1].projectId, 'q');
+});
+
+test('tolerates null projects and non-object input', () => {
+  assert.equal(migrateState(null), null);
+  const s = migrateState(base({ projects: [null, { id: 'p' }], assignments: [{ personId: 'x', weekId: 'i:0', projectId: 'p' }] }));
+  assert.equal(s.projects[0], null);
+  assert.equal(s.assignments.length, 1);
+});
+
+test('passes other top-level fields through unchanged', () => {
+  const people = [{ id: 'x', name: 'X' }];
+  const quarter = { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [] };
+  const weekNotes = { 'i:0': 'note' };
+  const s = migrateState(base({ title: 'Plan', people, quarter, weekNotes }));
+  assert.equal(s.title, 'Plan');
+  assert.equal(s.people, people);
+  assert.equal(s.quarter, quarter);
+  assert.equal(s.weekNotes, weekNotes);
+});
