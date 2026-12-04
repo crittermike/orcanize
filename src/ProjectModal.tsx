@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
 import { milestoneLabel } from './milestones';
 import { LoadingScope, ScopePanel, scopeSourceFor, type FoundMilestone, type ScopeStatus } from './ScopePanel';
-import { hadScope, rememberScope, useScopeConfig } from './scopeApi';
+import { useScopeConfig } from './scopeApi';
+import { hadScope, rememberScope } from './scopeSeen';
 import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
 
