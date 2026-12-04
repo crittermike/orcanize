@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
-import { pointsFrom } from '../server/scope.js';
+import { issueKey as serverIssueKey, parseIssueUrl, pointsFrom } from '../server/scope.js';
 
 test('isCreep: only new open additions count as creep', () => {
   const issue = (state: 'open' | 'closed'): ScopeIssue => ({ id: 'I', number: 5, title: 'Task', url: '', parentId: 'R', state });
@@ -57,6 +57,33 @@ test('pointsFrom takes the first numeric Points value', () => {
   assert.equal(pointsFrom({ nodes: [{ fieldValueByName: { name: '5XL' } }, { fieldValueByName: { name: '2' } }] }), 2);
   assert.equal(pointsFrom({ nodes: [{ fieldValueByName: { number: 2 } }] }), 2);
   assert.equal(pointsFrom(undefined), null);
+});
+
+test('parseIssueUrl accepts only GitHub issue URLs', () => {
+  assert.deepEqual(parseIssueUrl('https://github.com/owner/repo/issues/123'), { owner: 'owner', repo: 'repo', number: 123 });
+  for (const url of [
+    'https://github.com/owner/repo/issues/123/',
+    'https://github.com/owner/repo/issues/123?foo=bar',
+    'https://github.com/owner/repo/issues/123#issuecomment-1',
+    '  https://github.com/owner/repo/issues/123\n',
+    'http://github.com/owner/repo/issues/123',
+    'https://GitHub.COM/owner/repo/issues/123',
+  ]) assert.deepEqual(parseIssueUrl(url), { owner: 'owner', repo: 'repo', number: 123 }, url);
+  for (const url of [
+    'https://github.com/owner/repo/pull/1',
+    'https://github.com/owner/repo/issues/1/foo',
+    'https://example.com/owner/repo/issues/1',
+    'https://github.com.evil.com/owner/repo/issues/1',
+    'https://github.com/owner/repo/issues/abc',
+    undefined,
+    null,
+    123,
+  ]) assert.equal(parseIssueUrl(url), null, String(url));
+});
+
+test('server issueKey lowercases owner/repo#number', () => {
+  assert.equal(serverIssueKey({ owner: 'Owner', repo: 'My.Repo', number: 7 }), 'owner/my.repo#7');
+  assert.equal(serverIssueKey(parseIssueUrl('https://github.com/Acme/Widgets/issues/42')!), 'acme/widgets#42');
 });
 
 const asOf = new Date(2026, 9, 19, 12).toISOString(); // a Monday
