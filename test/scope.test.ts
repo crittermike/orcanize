@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_POINTS, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { ALL_VIEW, analyzeScope, DEFAULT_POINTS, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { pointsFrom } from '../server/scope.js';
 
 test('issueCompleted: only a tracked issue closed as completed is done', () => {
@@ -200,4 +200,66 @@ test('milestoneNames: shared words never split a parenthesized group', () => {
   assert.deepEqual(milestoneNames(['Exports (beta) one', 'Exports (beta) two']), ['one', 'two']);
   assert.deepEqual(milestoneNames(['Exports (beta one) A', 'Exports (beta two) B']), ['(beta one) A', '(beta two) B']);
   assert.deepEqual(milestoneNames(['Exports [beta one] A', 'Exports [beta two] B']), ['[beta one] A', '[beta two] B']);
+});
+
+const ROOT = 'ROOT';
+const sub = (id: string, parentId: string, over: Partial<ScopeIssue> = {}): ScopeIssue => ({
+  id, number: Number(id.replace(/\D/g, '')) || 1, title: id, url: '', parentId, state: 'open', ...over,
+});
+const done = { state: 'closed', closeReason: 'completed' } as const;
+const tracking = (snapshots: [string, ScopeIssue[]][]): ScopeTracking => ({
+  source: 'demo',
+  root: { id: ROOT, number: 100 },
+  snapshots: snapshots.map(([observedAt, issues]) => ({ observedAt, issues })),
+  checkedAt: snapshots[snapshots.length - 1][0],
+});
+
+test('analyzeScope: without Batch sub-issues, one view of the whole tree', () => {
+  const a = analyzeScope(tracking([['2026-10-01T00:00:00Z', [
+    sub('A1', ROOT, { issueType: 'Task' }),
+    sub('A2', ROOT),
+    sub('A3', 'A2', { issueType: 'Batch' }),
+  ]]]));
+  assert.deepEqual(a.views.map(v => v.id), [ALL_VIEW]);
+  assert.equal(a.hasBreakdown, false);
+  assert.equal(a.defaultViewId, ALL_VIEW);
+  assert.equal(a.outside, null);
+});
+
+test('analyzeScope: one view per direct Batch sub-issue, in GitHub order', () => {
+  const a = analyzeScope(tracking([['2026-10-01T00:00:00Z', [
+    sub('B2', ROOT, { issueType: 'Batch' }),
+    sub('X1', 'B2'),
+    sub('N1', 'X1', { issueType: 'Batch' }),
+    sub('N2', 'N1'),
+    sub('B1', ROOT, { issueType: 'Batch' }),
+    sub('X2', 'B1'),
+    sub('E1', ROOT, { issueType: 'Batch' }),
+    sub('T1', ROOT, { issueType: 'Task' }),
+    sub('T2', ROOT, done),
+  ]]]));
+  assert.equal(a.hasBreakdown, true);
+  assert.deepEqual(a.views.map(v => v.id), ['B2', 'B1', 'E1']);
+  assert.equal(a.views.find(v => v.id === 'E1')!.summary.status, 'empty');
+  // The nested Batch is not a milestone; its leaf counts toward the milestone containing it.
+  assert.deepEqual(a.views[0].summary.remainingIssues.map(r => r.issue.id), ['N2']);
+  assert.deepEqual(a.outside, { total: 2, open: 1 });
+});
+
+test('analyzeScope: default view is the first milestone in progress, not a done one', () => {
+  const day = (d: number) => `2026-10-${String(d).padStart(2, '0')}T00:00:00Z`;
+  const snap = (d2: Partial<ScopeIssue>) => [
+    sub('B1', ROOT, { issueType: 'Batch' }),
+    sub('D1', 'B1', done),
+    sub('B2', ROOT, { issueType: 'Batch' }),
+    sub('L1', 'B2', d2),
+    sub('L2', 'B2'),
+  ];
+  const a = analyzeScope(tracking([
+    [day(1), snap({})],
+    [day(15), snap(done)],
+  ]));
+  assert.equal(a.views.find(v => v.id === 'B1')!.summary.status, 'done');
+  assert.ok(['converging', 'not-converging', 'just-started'].includes(a.views.find(v => v.id === 'B2')!.summary.status));
+  assert.equal(a.defaultViewId, 'B2');
 });
