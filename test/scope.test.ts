@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_POINTS, issueCompleted, issueKey, netChanges, parseGitHubIssueUrl, pointsOf, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { DEFAULT_POINTS, issueCompleted, issueKey, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { pointsFrom } from '../server/scope.js';
 
 test('issueCompleted: only a tracked issue closed as completed is done', () => {
@@ -125,4 +125,30 @@ test('parseGitHubIssueUrl rejects pull requests, scheme-less links and empty inp
 test('issueKey matches the same issue regardless of case', () => {
   assert.equal(issueKey({ owner: 'Acme', repo: 'Repo', number: 12 }), 'acme/repo#12');
   assert.equal(issueKey(parseGitHubIssueUrl('https://GitHub.com/ACME/repo/issues/12#x')!), issueKey(parseGitHubIssueUrl('https://github.com/acme/Repo/issues/12')!));
+});
+
+test('milestoneNames: tagged titles keep only the unshared part of the tag', () => {
+  assert.deepEqual(
+    milestoneNames(['[3232 M1] Code Security risk assessment', '[3232 M2] Rollout']),
+    ['M1: Code Security risk assessment', 'M2: Rollout'],
+  );
+  assert.deepEqual(milestoneNames(['[3232 M1]', '[3232 M2] Rollout']), ['M1', 'M2: Rollout']);
+  assert.deepEqual(milestoneNames(['[Team A] One', '[Team A] Two']), ['One', 'Two']);
+});
+
+test('milestoneNames: untagged titles drop shared leading words and shorten "Milestone N"', () => {
+  assert.deepEqual(
+    milestoneNames(['Invoice exports Milestone 1 Setup', 'Invoice exports Milestone 2 Launch']),
+    ['M1 Setup', 'M2 Launch'],
+  );
+});
+
+test('milestoneNames: a single title only shortens "Milestone N"', () => {
+  assert.deepEqual(milestoneNames(['Only one Milestone 3']), ['Only one M3']);
+});
+
+test('milestoneNames: shared words never split a parenthesized group', () => {
+  assert.deepEqual(milestoneNames(['Exports (beta) one', 'Exports (beta) two']), ['one', 'two']);
+  assert.deepEqual(milestoneNames(['Exports (beta one) A', 'Exports (beta two) B']), ['(beta one) A', '(beta two) B']);
+  assert.deepEqual(milestoneNames(['Exports [beta one] A', 'Exports [beta two] B']), ['[beta one] A', '[beta two] B']);
 });
