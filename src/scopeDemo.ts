@@ -10,7 +10,7 @@
  * epic shows the milestone table; a project linked to a milestone shows that
  * milestone on its own, from the same history.
  */
-import { analyzeScope, type GitHubIssueRef, type ScopeIssue, type ScopeLoad, type ScopeSnapshot, type ScopeTracking } from './scope';
+import { analyzeScope, type GitHubIssueRef, type ScopeIssue, type ScopeLoad, type ScopeSnapshot, type ScopeTracking } from './scope.ts';
 
 const DEMO_OWNER = 'acme-demo';
 
@@ -86,12 +86,18 @@ type AddOptions = { closed?: boolean; number?: number; before?: string };
 /** Scripted sub-issue tree that records a snapshot whenever a day's changes land. */
 class DemoTree {
   readonly snapshots: ScopeSnapshot[] = [];
+  readonly rootId: string;
+  private start: number;
+  private nextNumber: number;
   private issues = new Map<string, ScopeIssue>();
   private order: string[] = [];
   private time: number;
   private dirty = false;
 
-  constructor(readonly rootId: string, private start: number, private nextNumber: number) {
+  constructor(rootId: string, start: number, nextNumber: number) {
+    this.rootId = rootId;
+    this.start = start;
+    this.nextNumber = nextNumber;
     this.time = start;
   }
 
