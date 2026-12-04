@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { pointsFrom } from '../server/scope.js';
 
 test('isCreep: only new open additions count as creep', () => {
@@ -320,6 +320,27 @@ test('trackingFromHistory: where parent memberships overlap, the later one wins'
     ['2026-01-03T00:00:00.000Z', ['M1']],
     ['2026-01-06T00:00:00.000Z', ['M2']],
   ]);
+});
+
+test('hasSubIssues: true when the issue has, or ever had, sub-issues', () => {
+  const at = '2026-01-20T00:00:00.000Z';
+  assert.equal(hasSubIssues(trackingFromHistory(histOf([histIssue('R', 1)]), at)), false);
+
+  const current = trackingFromHistory(histOf([
+    histIssue('R', 1, { children: ['A'], events: [{ t: 'add', at: '2026-01-03T00:00:00.000Z', id: 'A' }] }),
+    histIssue('A', 2),
+  ]), at);
+  assert.equal(hasSubIssues(current), true);
+
+  const removed = trackingFromHistory(histOf([
+    histIssue('R', 1, { events: [
+      { t: 'add', at: '2026-01-03T00:00:00.000Z', id: 'A' },
+      { t: 'remove', at: '2026-01-05T00:00:00.000Z', id: 'A' },
+    ] }),
+    histIssue('A', 2),
+  ]), at);
+  assert.equal(removed.snapshots.at(-1)?.issues.some(i => i.id === 'A'), false);
+  assert.equal(hasSubIssues(removed), true);
 });
 
 const ROOT = 'ROOT';
