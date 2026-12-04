@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
+  addCalendarDays, milestoneLabel, milestoneOf, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
   setAssignmentMilestone, syncGitHubMilestones,
 } from '../src/milestones.ts';
 import type { Assignment, PlanState, Project } from '../src/types.ts';
@@ -74,6 +74,31 @@ test('releasesByWeek attaches each release card forecast by key', () => {
   assert.deepEqual(byWeek.w2.map(r => r.forecast), [undefined]);
 });
 
+test('addCalendarDays rolls over months, years and leap days', () => {
+  assert.equal(addCalendarDays('2026-12-30', 3), '2027-01-02');
+  assert.equal(addCalendarDays('2028-02-28', 1), '2028-02-29');
+  assert.equal(addCalendarDays('2027-02-28', 1), '2027-03-01');
+  assert.equal(addCalendarDays('2027-01-02', -3), '2026-12-30');
+  assert.equal(addCalendarDays('2026-11-13', 0), '2026-11-13');
+});
+
+test('addCalendarDays adds whole days across DST changes in any time zone', () => {
+  const tz = process.env.TZ;
+  try {
+    for (const zone of ['UTC', 'America/New_York', 'Europe/Berlin', 'Australia/Sydney']) {
+      process.env.TZ = zone;
+      assert.equal(addCalendarDays('2026-03-07', 1), '2026-03-08', zone);
+      assert.equal(addCalendarDays('2026-03-08', 1), '2026-03-09', zone);
+      assert.equal(addCalendarDays('2026-03-28', 2), '2026-03-30', zone);
+      assert.equal(addCalendarDays('2026-10-31', 7), '2026-11-07', zone);
+      assert.equal(addCalendarDays('2026-11-07', -7), '2026-10-31', zone);
+      assert.equal(addCalendarDays('2026-04-04', 1), '2026-04-05', zone);
+    }
+  } finally {
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
+});
+
 /* ---------- assignment helpers ---------- */
 
 const proj = (id: string, milestoneIds: string[] = []): Project => ({
@@ -84,6 +109,22 @@ const asg = (id: string, projectId: string, milestoneId?: string, weekId = 'it1:
   ({ id, personId, weekId, projectId, ...(milestoneId ? { milestoneId } : {}) });
 const plan = (projects: Project[], assignments: Assignment[]): PlanState =>
   ({ title: 't', people: [], projects, iterations: [], assignments });
+
+test('milestoneOf finds the project milestone by id', () => {
+  const p = proj('p', ['m1', 'm2']);
+  assert.equal(milestoneOf(p, 'm2'), p.milestones![1]);
+  assert.equal(milestoneOf(p, 'm3'), undefined);
+  assert.equal(milestoneOf(p, undefined), undefined);
+  assert.equal(milestoneOf(p, ''), undefined);
+  assert.equal(milestoneOf(undefined, 'm1'), undefined);
+  assert.equal(milestoneOf(proj('q'), 'm1'), undefined);
+});
+
+test('milestoneLabel trims the name and labels blank names', () => {
+  assert.equal(milestoneLabel({ name: '  M1: Export  ' }), 'M1: Export');
+  assert.equal(milestoneLabel({ name: '' }), 'Untitled milestone');
+  assert.equal(milestoneLabel({ name: ' \t ' }), 'Untitled milestone');
+});
 
 test('sameSlot treats "no milestone" as its own slot', () => {
   assert.equal(sameSlot(asg('a', 'p'), asg('b', 'p')), true);
