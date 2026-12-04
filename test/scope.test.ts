@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_POINTS, issueCompleted, issueKey, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { DEFAULT_POINTS, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { pointsFrom } from '../server/scope.js';
 
 test('issueCompleted: only a tracked issue closed as completed is done', () => {
@@ -67,6 +67,55 @@ test('targetStatus: a passed target is late; nothing to compare is null', () => 
   assert.equal(targetStatus(summary({ status: 'too-early', pace: null }), '2026-11-06'), null);
   assert.equal(targetStatus(summary({ status: 'done', remaining: 0 }), '2026-10-16'), null);
   assert.equal(targetStatus(summary({}), undefined), null);
+});
+
+test('projectFinish: null without a pace, a forecastable status, or remaining work', () => {
+  assert.equal(projectFinish(summary({ pace: null }), 1), null);
+  assert.equal(projectFinish(summary({ status: 'too-early' }), 1), null);
+  assert.equal(projectFinish(summary({ status: 'no-progress' }), 1), null);
+  assert.equal(projectFinish(summary({ remaining: 0 }), 1), null);
+});
+
+test('projectFinish: the multiplier scales how much creep slows the finish', () => {
+  const s = summary({}, [[1, 0.5]]);
+  const none = projectFinish(s, 0)!;
+  const full = projectFinish(s, 1)!;
+  assert.ok(Math.abs(none.central!.weeks - 2.3) < 1e-9);
+  assert.equal(none.central!.date, '2026-11-04');
+  assert.ok(Math.abs(full.central!.weeks - 4.6) < 1e-9);
+  assert.ok(full.central!.date! > none.central!.date!);
+  assert.equal(full.isRange, false);
+  assert.equal(projectFinish(summary({}, [[1, 1]]), 1)!.central, null);
+});
+
+test('projectFinish: several scenarios give a range from fastest to slowest', () => {
+  const f = projectFinish(summary({ status: 'just-started' }, [[1, 0], [2, 0], [0.5, 0]]), 1)!;
+  assert.equal(f.isRange, true);
+  assert.ok(Math.abs(f.fastest!.weeks - 1.15) < 1e-9);
+  assert.ok(Math.abs(f.slowest!.weeks - 4.6) < 1e-9);
+  assert.ok(Math.abs(f.central!.weeks - 2.3) < 1e-9);
+
+  const stuck = projectFinish(summary({ status: 'just-started' }, [[2, 0], [1, 1]]), 1)!;
+  assert.ok(Math.abs(stuck.fastest!.weeks - 1.15) < 1e-9);
+  assert.equal(stuck.slowest, null);
+  assert.equal(projectFinish(summary({ status: 'just-started' }, [[2, 0], [1, 1]]), 0)!.slowest!.weeks, 2.3);
+});
+
+test('maxCreepForTarget: null without a started forecast or once the target has ended', () => {
+  assert.equal(maxCreepForTarget(summary({ pace: null }), '2026-11-06'), null);
+  assert.equal(maxCreepForTarget(summary({ status: 'not-started' }), '2026-11-06'), null);
+  assert.equal(maxCreepForTarget(summary({ status: 'too-early' }), '2026-11-06'), null);
+  assert.equal(maxCreepForTarget(summary({}), '2026-10-18'), null);
+});
+
+test('maxCreepForTarget: completion rate minus what the rest needs, counting the whole target day', () => {
+  // asOf is noon Oct 19, so the end of Nov 1 is 13.5 days away. Tolerances absorb a DST hour.
+  const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 0.01, `${a} ≈ ${b}`);
+  near(maxCreepForTarget(summary({}, [[2, 0]]), '2026-11-01'), 2 - 2.3 / (13.5 / 7));
+  // Misses even with no new scope.
+  near(maxCreepForTarget(summary({}), '2026-10-25'), 1 - 2.3 / (6.5 / 7));
+  // The target day itself still counts: half a day is left.
+  near(maxCreepForTarget(summary({}), '2026-10-19'), 1 - 2.3 / (0.5 / 7));
 });
 
 const url = (n: number) => `https://github.com/acme/app/issues/${n}`;
