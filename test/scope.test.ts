@@ -1,7 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_VIEW, analyzeScope, DEFAULT_POINTS, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { pointsFrom } from '../server/scope.js';
+
+test('isCreep: only new open additions count as creep', () => {
+  const issue = (state: 'open' | 'closed'): ScopeIssue => ({ id: 'I', number: 5, title: 'Task', url: '', parentId: 'R', state });
+  const event = (over: Partial<ScopeEvent>): ScopeEvent => ({ at: '2026-10-19T00:00:00Z', kind: 'added', issue: issue('open'), origin: 'new', ...over });
+  assert.equal(isCreep(event({})), true);
+  assert.equal(isCreep(event({ issue: issue('closed') })), false);
+  assert.equal(isCreep(event({ origin: 'split' })), false);
+  assert.equal(isCreep(event({ origin: 'moved' })), false);
+  assert.equal(isCreep(event({ origin: undefined })), false);
+  assert.equal(isCreep(event({ kind: 'removed' })), false);
+});
+
+test('canForecast: only statuses with a finish estimate', () => {
+  for (const s of ['converging', 'not-converging', 'just-started', 'not-started'] as const) assert.equal(canForecast(s), true, s);
+  for (const s of ['empty', 'done', 'too-early', 'no-progress'] as const) assert.equal(canForecast(s), false, s);
+});
+
+test('shortLabel: milestone number from the title, else the issue number', () => {
+  assert.equal(shortLabel({ number: 7, title: 'M4: Foo' }), 'M4');
+  assert.equal(shortLabel({ number: 7, title: 'Epic Milestone 12: Bar' }), 'M12');
+  assert.equal(shortLabel({ number: 7, title: 'Epic milestone 3: Baz' }), 'M3');
+  assert.equal(shortLabel({ number: 7, title: 'Polish the exports' }), '#7');
+  assert.equal(shortLabel({ number: 7, title: 'Upgrade M4A1 parser' }), '#7');
+});
 
 test('issueCompleted: only a tracked issue closed as completed is done', () => {
   const history = (root: Partial<HistoryIssue>) => ({
