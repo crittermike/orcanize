@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_VIEW, analyzeScope, DEFAULT_POINTS, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, type HistoryIssue, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { ALL_VIEW, analyzeScope, DEFAULT_POINTS, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { pointsFrom } from '../server/scope.js';
 
 test('issueCompleted: only a tracked issue closed as completed is done', () => {
@@ -200,6 +200,102 @@ test('milestoneNames: shared words never split a parenthesized group', () => {
   assert.deepEqual(milestoneNames(['Exports (beta) one', 'Exports (beta) two']), ['one', 'two']);
   assert.deepEqual(milestoneNames(['Exports (beta one) A', 'Exports (beta two) B']), ['(beta one) A', '(beta two) B']);
   assert.deepEqual(milestoneNames(['Exports [beta one] A', 'Exports [beta two] B']), ['[beta one] A', '[beta two] B']);
+});
+
+const histIssue = (id: string, number: number, extra: Partial<HistoryIssue> = {}): HistoryIssue => ({
+  id, number, title: `Issue ${number}`, url: '', createdAt: '2026-01-01T00:00:00.000Z', state: 'open', children: [], events: [], ...extra,
+});
+const histOf = (issues: HistoryIssue[]): ScopeHistory => ({
+  fetchedAt: '2026-01-20T00:00:00.000Z', root: { id: 'R', number: 1 }, contextId: 'R', unreadable: 0, issues,
+});
+const issueIn = (t: ReturnType<typeof trackingFromHistory>, i: number, id: string) =>
+  t.snapshots[i].issues.find(x => x.id === id);
+
+test('trackingFromHistory: a close reason fixed within 10 minutes replaces the original close', () => {
+  const run = (fixAt: string) => trackingFromHistory(histOf([
+    histIssue('R', 1, { children: ['C'], events: [{ t: 'add', at: '2026-01-02T00:00:00.000Z', id: 'C' }] }),
+    histIssue('C', 2, {
+      state: 'closed', closeReason: 'completed', closedAt: fixAt,
+      events: [
+        { t: 'close', at: '2026-01-03T00:00:00.000Z', reason: 'not_planned' },
+        { t: 'close', at: fixAt, reason: 'completed' },
+      ],
+    }),
+  ]), '2026-01-20T00:00:00.000Z');
+
+  const fixed = run('2026-01-03T00:05:00.000Z');
+  assert.deepEqual(fixed.snapshots.map(s => s.observedAt), ['2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z']);
+  assert.equal(issueIn(fixed, 1, 'C')?.closeReason, 'completed');
+
+  const later = run('2026-01-03T00:20:00.000Z');
+  assert.deepEqual(later.snapshots.map(s => s.observedAt), ['2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z', '2026-01-03T00:20:00.000Z']);
+  assert.equal(issueIn(later, 1, 'C')?.closeReason, 'not_planned');
+  assert.equal(issueIn(later, 2, 'C')?.closeReason, 'completed');
+});
+
+test("trackingFromHistory: GitHub's current state wins over incomplete history", () => {
+  const run = (c: Partial<HistoryIssue>) => trackingFromHistory(histOf([
+    histIssue('R', 1, { children: ['C'], events: [{ t: 'add', at: '2026-01-02T00:00:00.000Z', id: 'C' }] }),
+    histIssue('C', 2, c),
+  ]), '2026-01-20T00:00:00.000Z');
+
+  const closed = run({ state: 'closed', closeReason: 'completed', closedAt: '2026-01-05T00:00:00.000Z' });
+  assert.deepEqual(closed.snapshots.map(s => s.observedAt), ['2026-01-02T00:00:00.000Z', '2026-01-05T00:00:00.000Z']);
+  assert.equal(issueIn(closed, 0, 'C')?.state, 'open');
+  assert.equal(issueIn(closed, 1, 'C')?.state, 'closed');
+  assert.equal(issueIn(closed, 1, 'C')?.closeReason, 'completed');
+
+  const noDate = run({ state: 'closed', closeReason: 'not_planned' });
+  assert.equal(noDate.snapshots.at(-1)?.observedAt, '2026-01-20T00:00:00.000Z');
+  assert.equal(issueIn(noDate, 1, 'C')?.closeReason, 'not_planned');
+
+  // History says closed, GitHub says open again: reopened at fetch time.
+  const reopened = run({ state: 'open', events: [{ t: 'close', at: '2026-01-04T00:00:00.000Z', reason: 'completed' }] });
+  assert.deepEqual(reopened.snapshots.map(s => issueIn(reopened, reopened.snapshots.indexOf(s), 'C')?.state), ['open', 'closed', 'open']);
+  assert.equal(reopened.snapshots.at(-1)?.observedAt, '2026-01-20T00:00:00.000Z');
+});
+
+test('trackingFromHistory: a sub-issue with no "added" record counts from creation, with a warning', () => {
+  const t = trackingFromHistory(histOf([
+    histIssue('R', 1, { createdAt: '2026-01-02T00:00:00.000Z', children: ['A', 'B'] }),
+    histIssue('A', 2, { createdAt: '2026-01-01T00:00:00.000Z' }),
+    histIssue('B', 3, { createdAt: '2026-01-04T00:00:00.000Z' }),
+  ]), '2026-01-20T00:00:00.000Z');
+  // A predates its parent, so it counts from the parent's creation.
+  assert.deepEqual(t.snapshots.map(s => [s.observedAt, s.issues.map(i => i.id)]), [
+    ['2026-01-02T00:00:00.000Z', ['A']],
+    ['2026-01-04T00:00:00.000Z', ['A', 'B']],
+  ]);
+  assert.deepEqual(t.warnings, ['GitHub has no record of when 2 issues were added, so they count from creation.']);
+
+  const one = trackingFromHistory(histOf([
+    histIssue('R', 1, { children: ['A', 'B'], events: [{ t: 'add', at: '2026-01-03T00:00:00.000Z', id: 'B' }] }),
+    histIssue('A', 2),
+    histIssue('B', 3),
+  ]), '2026-01-20T00:00:00.000Z');
+  assert.deepEqual(one.warnings, ['GitHub has no record of when 1 issue was added, so it counts from creation.']);
+
+  const dated = trackingFromHistory(histOf([
+    histIssue('R', 1, { children: ['A'], events: [{ t: 'add', at: '2026-01-03T00:00:00.000Z', id: 'A' }] }),
+    histIssue('A', 2),
+  ]), '2026-01-20T00:00:00.000Z');
+  assert.equal(dated.warnings, undefined);
+});
+
+test('trackingFromHistory: where parent memberships overlap, the later one wins', () => {
+  const t = trackingFromHistory(histOf([
+    histIssue('R', 1, { children: ['M1', 'M2'] }),
+    // M1 has no removal record for C; C is now under M2.
+    histIssue('M1', 2, { events: [{ t: 'add', at: '2026-01-03T00:00:00.000Z', id: 'C' }] }),
+    histIssue('M2', 3, { children: ['C'], events: [{ t: 'add', at: '2026-01-06T00:00:00.000Z', id: 'C' }] }),
+    histIssue('C', 4),
+  ]), '2026-01-20T00:00:00.000Z');
+  const parentOfC = t.snapshots.map(s => [s.observedAt, s.issues.filter(i => i.id === 'C').map(i => i.parentId)]);
+  assert.deepEqual(parentOfC, [
+    ['2026-01-01T00:00:00.000Z', []],
+    ['2026-01-03T00:00:00.000Z', ['M1']],
+    ['2026-01-06T00:00:00.000Z', ['M2']],
+  ]);
 });
 
 const ROOT = 'ROOT';
