@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
-import { issueKey as serverIssueKey, parseIssueUrl, pointsFrom } from '../server/scope.js';
+import { closeReason, issueKey as serverIssueKey, normalizeEvent, parseIssueUrl, pointsFrom } from '../server/scope.js';
 
 test('isCreep: only new open additions count as creep', () => {
   const issue = (state: 'open' | 'closed'): ScopeIssue => ({ id: 'I', number: 5, title: 'Task', url: '', parentId: 'R', state });
@@ -57,6 +57,37 @@ test('pointsFrom takes the first numeric Points value', () => {
   assert.equal(pointsFrom({ nodes: [{ fieldValueByName: { name: '5XL' } }, { fieldValueByName: { name: '2' } }] }), 2);
   assert.equal(pointsFrom({ nodes: [{ fieldValueByName: { number: 2 } }] }), 2);
   assert.equal(pointsFrom(undefined), null);
+});
+
+test('normalizeEvent maps GitHub timeline nodes to scope history events', () => {
+  const at = '2026-01-05T10:00:00Z';
+  assert.deepEqual(normalizeEvent({ __typename: 'SubIssueAddedEvent', createdAt: at, subIssue: { id: 'I_1' } }), { t: 'add', at, id: 'I_1' });
+  assert.deepEqual(normalizeEvent({ __typename: 'SubIssueRemovedEvent', createdAt: at, subIssue: { id: 'I_2' } }), { t: 'remove', at, id: 'I_2' });
+  assert.deepEqual(
+    normalizeEvent({ __typename: 'ParentIssueRemovedEvent', createdAt: at, parent: { id: 'P_1', number: 7, title: 'Epic', extra: true } }),
+    { t: 'unparent', at, parent: { id: 'P_1', number: 7, title: 'Epic' } },
+  );
+  assert.deepEqual(normalizeEvent({ __typename: 'ReopenedEvent', createdAt: at }), { t: 'reopen', at });
+  for (const [stateReason, reason] of [['NOT_PLANNED', 'not_planned'], ['DUPLICATE', 'duplicate'], ['COMPLETED', 'completed'], [null, 'completed']]) {
+    assert.deepEqual(normalizeEvent({ __typename: 'ClosedEvent', createdAt: at, stateReason }), { t: 'close', at, reason });
+  }
+});
+
+test('normalizeEvent drops events it cannot use', () => {
+  const at = '2026-01-05T10:00:00Z';
+  assert.equal(normalizeEvent({ __typename: 'SubIssueAddedEvent', createdAt: at, subIssue: null }), null);
+  assert.equal(normalizeEvent({ __typename: 'SubIssueRemovedEvent', createdAt: at, subIssue: null }), null);
+  assert.equal(normalizeEvent({ __typename: 'ParentIssueRemovedEvent', createdAt: at, parent: null }), null);
+  assert.equal(normalizeEvent({ __typename: 'LabeledEvent', createdAt: at }), null);
+  assert.equal(normalizeEvent(null), null);
+  assert.equal(normalizeEvent(undefined), null);
+});
+
+test('closeReason treats only not planned and duplicate as removals', () => {
+  assert.equal(closeReason('NOT_PLANNED'), 'not_planned');
+  assert.equal(closeReason('DUPLICATE'), 'duplicate');
+  assert.equal(closeReason('COMPLETED'), 'completed');
+  assert.equal(closeReason(undefined), 'completed');
 });
 
 test('parseIssueUrl accepts only GitHub issue URLs', () => {
