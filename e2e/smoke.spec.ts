@@ -19,3 +19,32 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   await page.reload();
   await expect(cells.first()).toContainText('PTO');
 });
+
+test('open-weeks tooltip stays in the viewport and can be hovered', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Open weeks' } })).json();
+  await page.goto(`/${slug}?ff=open-weeks`);
+  const badges = page.getByTestId('open-weeks');
+  const tip = page.getByTestId('open-weeks-tooltip');
+
+  // Too little room below the last row: the tooltip flips above it.
+  await page.setViewportSize({ width: 1280, height: 330 });
+  await badges.last().focus();
+  await expect(tip).toBeVisible();
+  const box = (await tip.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(330);
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await badges.last().blur();
+
+  // The pointer can move from the badge onto the tooltip without it closing.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await badges.first().hover();
+  await expect(tip).toBeVisible();
+  const tipBox = (await tip.boundingBox())!;
+  await page.mouse.move(tipBox.x + tipBox.width / 2, tipBox.y + tipBox.height / 2, { steps: 4 });
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
+});

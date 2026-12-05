@@ -2034,14 +2034,39 @@ function useTodayISO(enabled: boolean): string {
 function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
   const descId = React.useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [box, setBox] = useState<{ left: number; top: number } | null>(null);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  // The tooltip stays open while the trigger or the tooltip is hovered, or the trigger has focus.
+  const active = useRef({ hover: false, tipHover: false, focus: false });
+  const hideTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hideTimer.current), []);
+  const open = rect !== null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (document.activeElement === triggerRef.current) e.stopPropagation();
+      window.clearTimeout(hideTimer.current);
+      setRect(null);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [open]);
   if (!weeks || weeks.length === 0) return null;
   const description = `Open weeks (no assignment): ${weeks.join(', ')}`;
-  const show = () => {
-    const r = triggerRef.current?.getBoundingClientRect();
-    if (r) setBox({ left: Math.max(8, r.left), top: r.bottom + 4 });
+  const update = (patch: Partial<typeof active.current>, reopen: boolean) => {
+    Object.assign(active.current, patch);
+    window.clearTimeout(hideTimer.current);
+    const { hover, tipHover, focus } = active.current;
+    if (hover || tipHover || focus) {
+      if (reopen) {
+        const r = triggerRef.current?.getBoundingClientRect();
+        if (r) setRect(r);
+      }
+    } else {
+      // Short grace period so the pointer can cross the gap onto the tooltip.
+      hideTimer.current = window.setTimeout(() => setRect(null), 150);
+    }
   };
-  const hide = () => setBox(null);
   return (
     <>
       <button
@@ -2050,32 +2075,59 @@ function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
         className="shrink-0 cursor-default whitespace-nowrap rounded px-0.5 text-[11px] font-medium text-ink-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-200"
         aria-describedby={descId}
         data-testid="open-weeks"
-        onMouseEnter={show}
-        onMouseLeave={hide}
-        onFocus={show}
-        onBlur={hide}
-        onKeyDown={e => {
-          if (e.key === 'Escape' && box) {
-            e.stopPropagation();
-            hide();
-          }
-        }}
+        onMouseEnter={() => update({ hover: true }, true)}
+        onMouseLeave={() => update({ hover: false }, false)}
+        onFocus={() => update({ focus: true }, true)}
+        onBlur={() => update({ focus: false }, false)}
       >
         {weeks.length} open
       </button>
       <span id={descId} className="sr-only">{description}</span>
-      {box && createPortal(
-        <div
-          className="pointer-events-none fixed z-50 max-w-[280px] rounded-md bg-ink-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg"
-          style={{ left: box.left, top: box.top }}
-          role="tooltip"
-          aria-hidden
-        >
-          {description}
-        </div>,
-        document.body,
+      {rect && (
+        <OpenWeeksTooltip
+          rect={rect}
+          text={description}
+          onHover={tipHover => update({ tipHover }, false)}
+        />
       )}
     </>
+  );
+}
+
+function OpenWeeksTooltip({ rect, text, onHover }: {
+  rect: DOMRect;
+  text: string;
+  onHover: (hovered: boolean) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: Math.max(8, rect.left), top: rect.bottom + 4 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    let top = rect.bottom + 4;
+    if (top + h > window.innerHeight - 8) {
+      const above = rect.top - 4 - h;
+      top = above >= 8 ? above : Math.max(8, window.innerHeight - 8 - h);
+    }
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - 8 - w));
+    setPos({ left, top });
+  }, [rect]);
+  return createPortal(
+    <div
+      ref={ref}
+      className="fixed z-50 max-w-[280px] rounded-md bg-ink-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg"
+      style={pos}
+      role="tooltip"
+      aria-hidden
+      data-testid="open-weeks-tooltip"
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+    >
+      {text}
+    </div>,
+    document.body,
   );
 }
 
