@@ -179,6 +179,25 @@ test('unlock rate limits wrong passwords and resets after a correct one', async 
   for (let i = 0; i < 8; i++) assert.equal((await unlock(resetSlug, 'nope')).status, 401);
 });
 
+test('unlock returns 404 for missing plans and a token for unprotected ones', async () => {
+  const missing = await api('POST', '/api/plans/does-not-exist/unlock', { password: 'x' });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error, 'not found');
+
+  const slug = await createPlan('Open');
+  // No password check or rate limit applies, so repeated wrong passwords still succeed.
+  for (let i = 0; i < 9; i++) {
+    const res = await api('POST', `/api/plans/${slug}/unlock`, { password: 'nope' });
+    assert.equal(res.status, 200);
+  }
+  const unlocked = await api('POST', `/api/plans/${slug}/unlock`);
+  assert.equal(unlocked.status, 200);
+  assert.equal(unlocked.body.hasPassword, false);
+  assert.equal(typeof unlocked.body.token, 'string');
+  assert.ok(unlocked.body.token.length > 0);
+  assert.equal((await api('GET', `/api/plans/${slug}`, undefined, unlocked.body.token)).status, 200);
+});
+
 test('password endpoint validates, requires auth to change, and removes', async () => {
   assert.equal((await api('POST', '/api/plans/missing/password', { newPassword: 'hunter2' })).status, 404);
 
