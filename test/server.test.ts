@@ -182,6 +182,20 @@ test('plans and unlock tokens survive a restart', async () => {
   assert.deepEqual(res.body.state, state);
 });
 
+test('reports scope tracking as off and refuses scope requests without a GitHub token', async () => {
+  const config = await api('GET', '/api/config');
+  assert.equal(config.status, 200);
+  assert.equal(config.body.scope.enabled, false);
+
+  const slug = await createPlan('No Scope');
+  const url = encodeURIComponent('https://github.com/o/r/issues/1');
+  for (const [method, route] of [['GET', 'scope'], ['POST', 'scope/refresh']]) {
+    const res = await api(method, `/api/plans/${slug}/${route}?url=${url}`);
+    assert.equal(res.status, 503);
+    assert.equal(res.body.error, 'not_configured');
+  }
+});
+
 test('scope endpoints only serve linked issues in allowed repos', async () => {
   // A fake token enables the scope routes; every case here is rejected before any GitHub call.
   const at = await freePort();
@@ -204,6 +218,9 @@ test('scope endpoints only serve linked issues in allowed repos', async () => {
       await new Promise(r => setTimeout(r, 20));
     }
     ws.close();
+    // Without the saved links, the outside-allowlist case would fail as unlinked, not as disallowed.
+    const saved = (await api('GET', `/api/plans/${slug}`, undefined, undefined, at)).body.state.projects;
+    assert.deepEqual(saved.map((p: any) => p.url), projects.map(p => p.url));
 
     const locked = (await api('POST', '/api/plans', { name: 'Scope Locked' }, undefined, at)).body.slug as string;
     assert.equal((await api('POST', `/api/plans/${locked}/password`, { newPassword: 'hunter2' }, undefined, at)).status, 200);
