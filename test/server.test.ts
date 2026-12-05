@@ -162,6 +162,39 @@ test('password protects HTTP and WebSocket access', async () => {
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
 });
 
+test('password endpoint validates, requires auth to change, and removes', async () => {
+  assert.equal((await api('POST', '/api/plans/missing/password', { newPassword: 'hunter2' })).status, 404);
+
+  const slug = await createPlan('Lockable');
+  const url = `/api/plans/${slug}/password`;
+  const tooShort = await api('POST', url, { newPassword: 'abc' });
+  assert.equal(tooShort.status, 400);
+  assert.equal(tooShort.body.error, 'password_too_short');
+  const tooLong = await api('POST', url, { newPassword: 'x'.repeat(257) });
+  assert.equal(tooLong.status, 400);
+  assert.equal(tooLong.body.error, 'password_too_long');
+
+  const token = (await api('POST', url, { newPassword: 'hunter2' })).body.token as string;
+  for (const body of [{ newPassword: null }, { newPassword: null, currentPassword: 'wrong' }]) {
+    const denied = await api('POST', url, body);
+    assert.equal(denied.status, 401);
+    assert.equal(denied.body.error, 'auth_required');
+  }
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 401);
+
+  // A valid token alone is enough to change the password.
+  const changed = await api('POST', url, { newPassword: 'better' }, token);
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.hasPassword, true);
+
+  const removed = await api('POST', url, { newPassword: null }, changed.body.token);
+  assert.equal(removed.status, 200);
+  assert.deepEqual(removed.body, { token: null, hasPassword: false });
+  const open = await api('GET', `/api/plans/${slug}`);
+  assert.equal(open.status, 200);
+  assert.equal(open.body.hasPassword, false);
+});
+
 test('deletes unprotected plans without a token and ignores missing ones', async () => {
   const slug = await createPlan('Disposable');
   assert.deepEqual(await api('DELETE', `/api/plans/${slug}`), { status: 200, body: { ok: true } });
