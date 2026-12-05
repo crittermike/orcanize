@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveCapacity, fmtNum, WEEKS_PER_EM } from '../src/capacityShared.ts';
-import type { PlanState } from '../src/types.ts';
+import { computeSegments, deriveCapacity, fmtNum, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
   title: 'Test plan',
@@ -92,4 +92,33 @@ test('fmtNum rounds to one decimal by default', () => {
 test('fmtNum honors a custom maxDecimals', () => {
   assert.equal(fmtNum(1.234, 2), '1.23');
   assert.equal(fmtNum(1.6, 0), '2');
+});
+
+const proj = (id: string, em: number): Project => ({ id, name: id.toUpperCase(), color: '#bfdbfe', driId: null, estimateEM: em });
+const estimate = (p: Project) => p.estimateEM ?? 0;
+
+test('computeSegments skips zero-EM projects and stacks the rest', () => {
+  const segments = computeSegments([proj('a', 2), proj('b', 0), proj('c', 3), proj('d', 5)], estimate, 20, 100, true);
+
+  assert.deepEqual(segments.map(s => s.id), ['a', 'c', 'd']);
+  assert.deepEqual(segments.map(s => s.pct), [10, 15, 25]);
+  assert.deepEqual(segments.map(s => s.startPct), [0, 10, 25]);
+  assert.equal(segments[2].name, 'D');
+  assert.equal(segments[2].em, 5);
+});
+
+test('computeSegments marks segments starting at or past capacity as over capacity', () => {
+  const projects = [proj('a', 2), proj('b', 3), proj('c', 1), proj('d', 1)];
+
+  const segments = computeSegments(projects, estimate, 10, 5, true);
+  assert.deepEqual(segments.map(s => s.overCapacity), [false, false, true, true]);
+
+  const straddling = computeSegments(projects, estimate, 10, 4, true);
+  assert.deepEqual(straddling.map(s => s.overCapacity), [false, false, true, true]);
+});
+
+test('computeSegments never marks over capacity without a configured quarter', () => {
+  const segments = computeSegments([proj('a', 2), proj('b', 3)], estimate, 10, 0, false);
+
+  assert.deepEqual(segments.map(s => s.overCapacity), [false, false]);
 });

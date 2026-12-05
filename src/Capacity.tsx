@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { fmtNum, WEEKS_PER_EM, type CapacityInfo } from './capacityShared';
+import { computeSegments, fmtNum, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ProjectEditModal, ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
@@ -43,42 +43,6 @@ export function ensureQuarter(s: PlanState): Quarter {
 /* ============================================================ */
 /* Capacity bars (Estimate + Actual stacked in one section)      */
 /* ============================================================ */
-
-type BarSegment = {
-  id: string;
-  name: string;
-  em: number;
-  color: string;
-  pct: number;
-  startPct: number;
-  overCapacity: boolean;
-};
-
-function computeSegments(
-  initiatives: Project[],
-  emFor: (p: Project) => number,
-  max: number,
-  capacityEM: number,
-  hasConfiguredQuarter: boolean,
-): BarSegment[] {
-  let cumulative = 0;
-  return initiatives
-    .filter(p => emFor(p) > 0)
-    .map(p => {
-      const em = emFor(p);
-      const start = cumulative;
-      cumulative += em;
-      return {
-        id: p.id,
-        name: p.name,
-        em,
-        color: p.color,
-        pct: (em / max) * 100,
-        startPct: (start / max) * 100,
-        overCapacity: hasConfiguredQuarter && start >= capacityEM,
-      };
-    });
-}
 
 function BarRow({
   label,
