@@ -60,3 +60,46 @@ test('open-weeks tooltip stays in the viewport and can be hovered', async ({ pag
   await page.mouse.move(5, 5);
   await expect(tip).toBeHidden();
 });
+
+test('open-weeks tooltip does not reappear after a live update fills and reopens the weeks', async ({ page, request, baseURL }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Open weeks live' } })).json();
+  await page.goto(`/${slug}?ff=open-weeks`);
+  const badges = page.getByTestId('open-weeks');
+  const tip = page.getByTestId('open-weeks-tooltip');
+  await expect(badges.first()).toBeVisible();
+  const count = await badges.count();
+
+  const ws = new WebSocket(`${baseURL!.replace(/^http/, 'ws')}/ws/${slug}`);
+  const original = await new Promise<any>((resolve, reject) => {
+    ws.onmessage = e => {
+      const msg = JSON.parse(String(e.data));
+      if (msg.type === 'hello') resolve(msg.state);
+    };
+    ws.onerror = reject;
+  });
+  const person = original.people[0].id;
+  const filled = {
+    ...original,
+    assignments: original.iterations.flatMap((it: { id: string }) =>
+      [0, 1].map(i => ({ id: `fill-${it.id}-${i}`, personId: person, weekId: `${it.id}:${i}`, projectId: '__pto__' })),
+    ),
+  };
+
+  await badges.first().hover();
+  await badges.first().focus();
+  await expect(tip).toBeVisible();
+  ws.send(JSON.stringify({ type: 'update', state: filled }));
+  await expect(badges).toHaveCount(count - 1);
+  await expect(tip).toBeHidden();
+
+  ws.send(JSON.stringify({ type: 'update', state: original }));
+  await expect(badges).toHaveCount(count);
+  ws.close();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(300);
+  await expect(tip).toBeHidden();
+  await badges.first().hover();
+  await expect(tip).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
+});

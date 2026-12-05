@@ -2013,6 +2013,14 @@ function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, [open]);
+  const empty = !weeks || weeks.length === 0;
+  // The badge unmounts without mouseleave/blur when its last open week fills, so forget its state.
+  useEffect(() => {
+    if (!empty) return;
+    window.clearTimeout(hideTimer.current);
+    active.current = { hover: false, tipHover: false, focus: false };
+    setRect(null);
+  }, [empty]);
   if (!weeks || weeks.length === 0) return null;
   const description = `Open weeks (no assignment): ${weeks.join(', ')}`;
   const update = (patch: Partial<typeof active.current>, reopen: boolean) => {
