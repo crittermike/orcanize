@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { analyzeScope, issueCompleted, releaseForecast, trackingFromHistory, type GitHubIssueRef, type ReleaseForecast, type ScopeAnalysis } from './scope';
-import { lastScope, onScopeStored, requestScope, storeScope, useScopeConfig } from './scopeApi';
-import { scopeSourceFor, type ScopeSource } from './ScopePanel';
+import { lastScope, onScopeStored, requestScope, scopeSourceFor, storeScope, useScopeConfig, type ScopeSource } from './scopeApi';
 import { chosenScenarios, demoScope } from './scopeDemo';
 import type { Project } from './types';
 
