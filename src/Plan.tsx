@@ -522,15 +522,16 @@ function PlanView({
     [allWeeks],
   );
   const showOpenWeeks = useMemo(() => isFlagEnabled('open-weeks'), []);
+  const todayISO = useTodayISO(showOpenWeeks);
   const openWeeksByPerson = useMemo<Record<ID, string[]> | null>(() => {
     if (!showOpenWeeks) return null;
-    const today = toISODate(startOfToday());
+    const today = todayISO;
     const labelById = Object.fromEntries(allWeeks.map(w => [w.id, w.label]));
     return Object.fromEntries(state.people.map(person => [
       person.id,
       openWeeks(state, person.id, today).map(w => labelById[w.id] ?? w.startDate),
     ]));
-  }, [showOpenWeeks, state, allWeeks]);
+  }, [showOpenWeeks, todayISO, state, allWeeks]);
   const cap = useMemo(() => deriveCapacity(state), [state]);
   const plannedByProject = cap.plannedByProject;
 
@@ -1999,18 +2000,82 @@ function useRunLayout(
 const ITER_REVEAL =
   'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
 
+/** Today's local date (`YYYY-MM-DD`) that updates at local midnight and when
+ *  a suspended tab becomes visible again. */
+function useTodayISO(enabled: boolean): string {
+  const [today, setToday] = useState(() => toISODate(startOfToday()));
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
+      setToday(toISODate(startOfToday()));
+      clearTimeout(timer);
+      const now = new Date();
+      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(sync, nextMidnight.getTime() - now.getTime() + 1000);
+    };
+    sync();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', sync);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', sync);
+    };
+  }, [enabled]);
+  return today;
+}
+
 /** Muted count of a person's open (unassigned) current and future weeks,
- *  behind the `open-weeks` feature flag. Hover lists the weeks. */
+ *  behind the `open-weeks` feature flag. Hover or focus lists the weeks. */
 function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
+  const descId = React.useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [box, setBox] = useState<{ left: number; top: number } | null>(null);
   if (!weeks || weeks.length === 0) return null;
+  const description = `Open weeks (no assignment): ${weeks.join(', ')}`;
+  const show = () => {
+    const r = triggerRef.current?.getBoundingClientRect();
+    if (r) setBox({ left: Math.max(8, r.left), top: r.bottom + 4 });
+  };
+  const hide = () => setBox(null);
   return (
-    <span
-      className="shrink-0 cursor-default whitespace-nowrap text-[11px] font-medium text-ink-400"
-      title={`Open weeks (no assignment): ${weeks.join(', ')}`}
-      data-testid="open-weeks"
-    >
-      {weeks.length} open
-    </span>
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="shrink-0 cursor-default whitespace-nowrap rounded px-0.5 text-[11px] font-medium text-ink-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-200"
+        aria-describedby={descId}
+        data-testid="open-weeks"
+        onMouseEnter={show}
+        onMouseLeave={hide}
+        onFocus={show}
+        onBlur={hide}
+        onKeyDown={e => {
+          if (e.key === 'Escape' && box) {
+            e.stopPropagation();
+            hide();
+          }
+        }}
+      >
+        {weeks.length} open
+      </button>
+      <span id={descId} className="sr-only">{description}</span>
+      {box && createPortal(
+        <div
+          className="pointer-events-none fixed z-50 max-w-[280px] rounded-md bg-ink-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg"
+          style={{ left: box.left, top: box.top }}
+          role="tooltip"
+          aria-hidden
+        >
+          {description}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
