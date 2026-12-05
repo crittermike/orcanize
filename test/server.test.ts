@@ -10,7 +10,7 @@ const SERVER = path.resolve(import.meta.dirname, '..', 'server', 'index.js');
 const dataDir = mkdtempSync(path.join(tmpdir(), 'planner-test-'));
 let port = 0;
 let proc: ChildProcess | null = null;
-const base = () => `http://127.0.0.1:${port}`;
+const base = (at = port) => `http://127.0.0.1:${at}`;
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -20,30 +20,37 @@ const freePort = () =>
     }).on('error', reject);
   });
 
-const start = async () => {
+const launch = async (at: number, dir: string, env: Record<string, string> = {}) => {
   // Empty GITHUB_TOKEN stops a local .env from enabling GitHub calls.
-  proc = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, GITHUB_TOKEN: '', PLAN_TOKEN_SECRET: '' },
+  const child = spawn(process.execPath, [SERVER], {
+    env: { ...process.env, PORT: String(at), DATA_DIR: dir, GITHUB_TOKEN: '', GITHUB_SCOPE_REPOS: '', PLAN_TOKEN_SECRET: '', ...env },
     stdio: 'ignore',
   });
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`${base()}/api/health`)).ok) return;
+      if ((await fetch(`${base(at)}/api/health`)).ok) return child;
     } catch {}
     await new Promise(r => setTimeout(r, 50));
   }
+  child.kill();
   throw new Error('server did not start');
 };
 
-const stop = () =>
+const start = async () => {
+  proc = await launch(port, dataDir);
+};
+
+const kill = (child: ChildProcess | null) =>
   new Promise<void>(resolve => {
-    if (!proc || proc.exitCode !== null) return resolve();
-    proc.once('exit', () => resolve());
-    proc.kill();
+    if (!child || child.exitCode !== null) return resolve();
+    child.once('exit', () => resolve());
+    child.kill();
   });
 
-const api = async (method: string, url: string, body?: unknown, token?: string) => {
-  const res = await fetch(base() + url, {
+const stop = () => kill(proc);
+
+const api = async (method: string, url: string, body?: unknown, token?: string, at = port) => {
+  const res = await fetch(base(at) + url, {
     method,
     headers: {
       'content-type': 'application/json',
@@ -57,10 +64,10 @@ const api = async (method: string, url: string, body?: unknown, token?: string) 
 const createPlan = async (name: string) => (await api('POST', '/api/plans', { name })).body.slug as string;
 
 /** Opens a socket and resolves with it once the server's hello arrives. */
-const connect = (slug: string, token?: string) =>
+const connect = (slug: string, token?: string, at = port) =>
   new Promise<{ ws: WebSocket; hello: any; next: () => Promise<any> }>((resolve, reject) => {
     const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/${slug}${qs}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${at}/ws/${slug}${qs}`);
     const queue: any[] = [];
     const waiters: ((m: any) => void)[] = [];
     ws.onmessage = e => {
@@ -186,5 +193,53 @@ test('reports scope tracking as off and refuses scope requests without a GitHub 
     const res = await api(method, `/api/plans/${slug}/${route}?url=${url}`);
     assert.equal(res.status, 503);
     assert.equal(res.body.error, 'not_configured');
+  }
+});
+
+test('scope endpoints only serve linked issues in allowed repos', async () => {
+  // A fake token enables the scope routes; every case here is rejected before any GitHub call.
+  const at = await freePort();
+  const dir = mkdtempSync(path.join(tmpdir(), 'planner-scope-test-'));
+  const child = await launch(at, dir, { GITHUB_TOKEN: 'test-token', GITHUB_SCOPE_REPOS: 'acme/allowed' });
+  try {
+    const call = async (method: string, slug: string, url: string | null, token?: string) => {
+      const qs = url === null ? '' : `?url=${encodeURIComponent(url)}`;
+      const route = method === 'GET' ? `/api/plans/${slug}/scope${qs}` : `/api/plans/${slug}/scope/refresh${qs}`;
+      return api(method, route, undefined, token, at);
+    };
+    const slug = (await api('POST', '/api/plans', { name: 'Scope' }, undefined, at)).body.slug as string;
+    const { ws, hello } = await connect(slug, undefined, at);
+    const projects = [
+      { id: 'a', name: 'Allowed', color: '#3b82f6', url: 'https://github.com/acme/allowed/issues/1' },
+      { id: 'b', name: 'Other repo', color: '#ef4444', url: 'https://github.com/acme/other/issues/2' },
+    ];
+    ws.send(JSON.stringify({ type: 'update', state: { ...hello.state, projects } }));
+    for (let i = 0; i < 50 && (await api('GET', `/api/plans/${slug}`, undefined, undefined, at)).body.state.projects[0]?.url !== projects[0].url; i++) {
+      await new Promise(r => setTimeout(r, 20));
+    }
+    ws.close();
+    // Without the saved links, the outside-allowlist case would fail as unlinked, not as disallowed.
+    const saved = (await api('GET', `/api/plans/${slug}`, undefined, undefined, at)).body.state.projects;
+    assert.deepEqual(saved.map((p: any) => p.url), projects.map(p => p.url));
+
+    const locked = (await api('POST', '/api/plans', { name: 'Scope Locked' }, undefined, at)).body.slug as string;
+    assert.equal((await api('POST', `/api/plans/${locked}/password`, { newPassword: 'hunter2' }, undefined, at)).status, 200);
+
+    for (const method of ['GET', 'POST']) {
+      const expect = async (res: Promise<{ status: number; body: any }>, status: number, error?: string) => {
+        const r = await res;
+        assert.equal(r.status, status, `${method} ${JSON.stringify(r.body)}`);
+        if (error) assert.equal(r.body.error, error);
+      };
+      await expect(call(method, 'missing', 'https://github.com/acme/allowed/issues/1'), 404);
+      await expect(call(method, locked, 'https://github.com/acme/allowed/issues/1'), 401, 'auth_required');
+      await expect(call(method, slug, null), 400, 'bad_url');
+      await expect(call(method, slug, 'https://github.com/acme/allowed/pull/1'), 400, 'bad_url');
+      await expect(call(method, slug, 'https://github.com/acme/allowed/issues/99'), 403, 'not_linked');
+      await expect(call(method, slug, 'https://github.com/acme/other/issues/2'), 403, 'not_linked');
+    }
+  } finally {
+    await kill(child);
+    rmSync(dir, { recursive: true, force: true });
   }
 });
