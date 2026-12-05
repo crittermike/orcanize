@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { replaceSearchParam, searchParam } from '../src/router.ts';
+import { navigate, replaceSearchParam, searchParam } from '../src/router.ts';
 
 function withWindow(url: string, run: () => void) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
   let currentUrl = new URL(url);
   const replacements: Array<{ state: unknown; title: string; url: string }> = [];
-  let pushes = 0;
+  const pushedUrls: string[] = [];
+  const events: string[] = [];
 
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
@@ -23,9 +24,14 @@ function withWindow(url: string, run: () => void) {
           replacements.push({ state, title, url });
           currentUrl = new URL(url, currentUrl);
         },
-        pushState() {
-          pushes++;
+        pushState(_state: unknown, _title: string, url: string) {
+          pushedUrls.push(url);
+          currentUrl = new URL(url, currentUrl);
         },
+      },
+      dispatchEvent(event: Event) {
+        events.push(event.type);
+        return true;
       },
     },
   });
@@ -37,7 +43,7 @@ function withWindow(url: string, run: () => void) {
     else delete (globalThis as { window?: unknown }).window;
   }
 
-  return { replacements, pushes, get url() { return currentUrl; } };
+  return { replacements, pushedUrls, events, get pushes() { return pushedUrls.length; }, get url() { return currentUrl; } };
 }
 
 test('searchParam reads the current query string', () => {
@@ -71,4 +77,23 @@ test('replaceSearchParam sets and deletes one parameter without changing other U
       ['/plan/project', '?view=table', '#scope'],
     ],
   );
+});
+
+test('navigate pushes one history entry and dispatches app-navigate when the path changes', () => {
+  const browser = withWindow('https://example.test/plan', () => {
+    navigate('/plan/p/abc');
+  });
+
+  assert.deepEqual(browser.pushedUrls, ['/plan/p/abc']);
+  assert.deepEqual(browser.events, ['app-navigate']);
+  assert.equal(browser.url.pathname, '/plan/p/abc');
+});
+
+test('navigate to the current path neither pushes history nor dispatches an event', () => {
+  const browser = withWindow('https://example.test/plan?milestone=42', () => {
+    navigate('/plan');
+  });
+
+  assert.deepEqual(browser.pushedUrls, []);
+  assert.deepEqual(browser.events, []);
 });
