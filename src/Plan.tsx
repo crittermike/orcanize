@@ -11,7 +11,7 @@ import {
   ensureQuarter,
 } from './Capacity';
 import { exportPlanMarkdown } from './exportMarkdown';
-import { deriveCapacity } from './capacityShared';
+import { deriveCapacity, sortByPriority } from './capacityShared';
 import { ColorPopover, ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -445,17 +445,6 @@ function UnlockPrompt({
       </form>
     </div>
   );
-}
-
-function sortByPriority(active: Project[], allProjects: Project[]): Project[] {
-  const order = new Map(allProjects.map((p, i) => [p.id, i]));
-  return [...active].sort((a, b) => {
-    const pa = a.priority ?? Number.MAX_SAFE_INTEGER;
-    const pb = b.priority ?? Number.MAX_SAFE_INTEGER;
-    if (pa !== pb) return pa - pb;
-    // Tiebreak by original index so legacy projects keep their order.
-    return (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0);
-  });
 }
 
 function PlanView({

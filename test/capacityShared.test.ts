@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveCapacity, fmtNum, WEEKS_PER_EM } from '../src/capacityShared.ts';
-import type { PlanState } from '../src/types.ts';
+import { deriveCapacity, fmtNum, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
   title: 'Test plan',
@@ -92,4 +92,27 @@ test('fmtNum rounds to one decimal by default', () => {
 test('fmtNum honors a custom maxDecimals', () => {
   assert.equal(fmtNum(1.234, 2), '1.23');
   assert.equal(fmtNum(1.6, 0), '2');
+});
+
+const proj = (id: string, priority?: number): Project => ({ id, name: id, color: '#000', driId: null, priority });
+
+test('sortByPriority puts lower priority first and unprioritized projects last', () => {
+  const all = [proj('none'), proj('low', 5), proj('high', 1)];
+
+  assert.deepEqual(sortByPriority(all, all).map(p => p.id), ['high', 'low', 'none']);
+});
+
+test('sortByPriority keeps allProjects order for equal or missing priorities', () => {
+  const all = [proj('a'), proj('b', 2), proj('c'), proj('d', 2)];
+  const active = [all[3], all[2], all[1], all[0]];
+
+  assert.deepEqual(sortByPriority(active, all).map(p => p.id), ['b', 'd', 'a', 'c']);
+});
+
+test('sortByPriority does not mutate its input', () => {
+  const all = [proj('a', 3), proj('b', 1)];
+  const active = [...all];
+
+  sortByPriority(active, all);
+  assert.deepEqual(active.map(p => p.id), ['a', 'b']);
 });
