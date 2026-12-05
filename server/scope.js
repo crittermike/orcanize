@@ -67,7 +67,7 @@ const ISSUE_FIELDS = `
     nodes { ${EVENT_FIELDS} }
   }`;
 
-const closeReason = (r) => (r === 'NOT_PLANNED' ? 'not_planned' : r === 'DUPLICATE' ? 'duplicate' : 'completed');
+export const closeReason = (r) => (r === 'NOT_PLANNED' ? 'not_planned' : r === 'DUPLICATE' ? 'duplicate' : 'completed');
 
 async function graphql(token, query, variables) {
   const controller = new AbortController();
@@ -102,7 +102,7 @@ async function graphql(token, query, variables) {
   return body;
 }
 
-function normalizeEvent(node) {
+export function normalizeEvent(node) {
   switch (node?.__typename) {
     case 'SubIssueAddedEvent':
       return node.subIssue ? { t: 'add', at: node.createdAt, id: node.subIssue.id } : null;
