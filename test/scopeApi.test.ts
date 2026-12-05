@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+// src/ imports siblings without an extension, as Vite allows; Node needs `.ts`.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (/^\.\.?\//.test(specifier) && !/\.[cm]?[jt]sx?$/.test(specifier)) {
+      try { return next(`${specifier}.ts`, context); } catch { /* fall through */ }
+    }
+    return next(specifier, context);
+  },
+});
+
+// The module fetches /api/config when it loads.
+globalThis.fetch = (async () => new Response('{}', { status: 404 })) as typeof fetch;
+const { lastScope, storeScope, onScopeStored } = await import('../src/scopeApi.ts');
+type ScopeResponse = Parameters<typeof storeScope>[2];
+
+const unreadable = (at: string): ScopeResponse => ({ status: 'unreadable', at });
+const URL_A = 'https://github.com/o/r/issues/1';
+const URL_B = 'https://github.com/o/r/issues/2';
+
+test('lastScope is undefined until a response is stored', () => {
+  assert.equal(lastScope('empty-plan', URL_A), undefined);
+  const res = unreadable('2026-01-01T00:00:00Z');
+  storeScope('empty-plan', URL_A, res);
+  assert.equal(lastScope('empty-plan', URL_A), res);
+});
+
+test('responses are keyed by both slug and URL', () => {
+  const res = unreadable('2026-01-02T00:00:00Z');
+  storeScope('plan-a', URL_A, res);
+  assert.equal(lastScope('plan-b', URL_A), undefined);
+  assert.equal(lastScope('plan-a', URL_B), undefined);
+  assert.equal(lastScope('plan-a', URL_A), res);
+});
+
+test('a second store for the same key replaces the first', () => {
+  const first = unreadable('2026-01-03T00:00:00Z');
+  const second: ScopeResponse = { status: 'error', message: 'nope', code: 503 };
+  storeScope('plan-c', URL_A, first);
+  storeScope('plan-c', URL_A, second);
+  assert.equal(lastScope('plan-c', URL_A), second);
+});
+
+test('listeners run once per store and stop after unsubscribing', () => {
+  let a = 0;
+  let b = 0;
+  const offA = onScopeStored(() => a++);
+  const offB = onScopeStored(() => b++);
+  storeScope('plan-d', URL_A, unreadable('2026-01-04T00:00:00Z'));
+  assert.deepEqual([a, b], [1, 1]);
+  offA();
+  storeScope('plan-d', URL_B, unreadable('2026-01-05T00:00:00Z'));
+  assert.deepEqual([a, b], [1, 2]);
+  offB();
+  storeScope('plan-d', URL_A, unreadable('2026-01-06T00:00:00Z'));
+  assert.deepEqual([a, b], [1, 2]);
+});
