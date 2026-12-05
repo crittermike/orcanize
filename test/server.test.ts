@@ -195,6 +195,16 @@ test('password endpoint validates, requires auth to change, and removes', async 
   assert.equal(open.body.hasPassword, false);
 });
 
+test('deletes unprotected plans without a token and ignores missing ones', async () => {
+  const slug = await createPlan('Disposable');
+  assert.deepEqual(await api('DELETE', `/api/plans/${slug}`), { status: 200, body: { ok: true } });
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
+  const list = (await api('GET', '/api/plans')).body as { slug: string }[];
+  assert.ok(!list.some(p => p.slug === slug));
+
+  assert.deepEqual(await api('DELETE', '/api/plans/does-not-exist'), { status: 200, body: { ok: true } });
+});
+
 test('plans and unlock tokens survive a restart', async () => {
   const slug = await createPlan('Durable');
   const { ws, hello } = await connect(slug);
