@@ -1,0 +1,91 @@
+import { fmtNum, WEEKS_PER_EM, type CapacityInfo } from './capacityShared.ts';
+import { milestoneLabel } from './milestones.ts';
+import type { PlanState, Project } from './types.ts';
+
+/** Escape a value for a Markdown table cell: pipes are escaped, newlines become spaces. */
+export function escapeMd(s: string): string {
+  return s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+}
+
+/** Render the plan as Markdown: capacity line, quarter setup, and the
+ *  Committed / Milestones / Descoped tables. */
+export function exportPlanMarkdown(
+  state: PlanState,
+  info: CapacityInfo,
+  activeInitiatives: Project[],
+  descopedInitiatives: Project[],
+): string {
+  const { quarter, capacityEM, demandEM, gap, hasConfiguredQuarter, plannedByProject } = info;
+  const lines: string[] = [];
+  const title = state.title?.trim() || 'Quarter plan';
+  lines.push(`# ${title}`);
+  lines.push('');
+  lines.push(
+    `**Capacity:** ${fmtNum(capacityEM, 1)} EM  ·  **Committed:** ${fmtNum(demandEM, 1)} EM  ·  ` +
+      `**Gap:** ${gap >= 0 ? '+' : ''}${fmtNum(gap, 1)} EM`,
+  );
+  lines.push('');
+
+  if (hasConfiguredQuarter) {
+    lines.push('## Quarter setup');
+    lines.push(`- Engineers: ${fmtNum(quarter.engineers)}`);
+    if (quarter.engineersNote?.trim()) lines.push(`  - ${quarter.engineersNote.trim()}`);
+    lines.push(`- Weeks in quarter: ${quarter.weeksInQuarter}`);
+    if (quarter.firstResponderWeeks > 0) lines.push(`- First responder weeks: ${quarter.firstResponderWeeks}`);
+    lines.push(`- Weeks per EM: ${quarter.weeksPerEM}`);
+    if (quarter.buffers.length > 0) {
+      lines.push('- Buffers:');
+      for (const b of quarter.buffers) {
+        const note = b.note?.trim() ? ` — ${b.note.trim()}` : '';
+        lines.push(`  - ${b.label}: ${fmtNum(b.pct)}%${note}`);
+      }
+    }
+    lines.push('');
+  }
+
+  lines.push('## Committed');
+  if (activeInitiatives.length === 0) {
+    lines.push('_None yet._');
+  } else {
+    lines.push('| # | Project | EM est | EM planned | Release date | Notes |');
+    lines.push('|---|---------|-------:|-----------:|--------------|-------|');
+    activeInitiatives.forEach((p, i) => {
+      const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
+      const plannedEMVal = (plannedByProject[p.id] ?? 0) / WEEKS_PER_EM;
+      const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal) : '0';
+      const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
+      const notes = p.notes ? escapeMd(p.notes) : '';
+      lines.push(`| ${i + 1} | ${escapeMd(p.name)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
+    });
+  }
+  lines.push('');
+
+  const milestoneRows = activeInitiatives.flatMap(p =>
+    (p.milestones ?? []).map(m => ({ project: p, milestone: m })),
+  );
+  if (milestoneRows.length > 0) {
+    lines.push('## Milestones');
+    lines.push('| Project | Milestone | Ship date |');
+    lines.push('|---------|-----------|-----------|');
+    for (const { project, milestone } of milestoneRows) {
+      const shipDate = milestone.releaseDate ? escapeMd(milestone.releaseDate) : '—';
+      lines.push(`| ${escapeMd(project.name)} | ${escapeMd(milestoneLabel(milestone))} | ${shipDate} |`);
+    }
+    lines.push('');
+  }
+
+  if (descopedInitiatives.length > 0) {
+    lines.push('## Descoped');
+    lines.push('| # | Project | EM est | Release date | Notes |');
+    lines.push('|---|---------|-------:|--------------|-------|');
+    descopedInitiatives.forEach((p, i) => {
+      const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
+      const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
+      const notes = p.notes ? escapeMd(p.notes) : '';
+      lines.push(`| ${i + 1} | ${escapeMd(p.name)} | ${est} | ${releaseDate} | ${notes} |`);
+    });
+    lines.push('');
+  }
+
+  return lines.join('\n');
+}
