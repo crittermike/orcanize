@@ -30,7 +30,8 @@ import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
-import { currentWeekId as findCurrentWeekId } from './weeks';
+import { currentWeekId as findCurrentWeekId, openWeeks } from './weeks';
+import { isFlagEnabled } from './featureFlags';
 
 type ID = string;
 
@@ -520,6 +521,16 @@ function PlanView({
     () => findCurrentWeekId(allWeeks, toISODate(startOfToday())),
     [allWeeks],
   );
+  const showOpenWeeks = useMemo(() => isFlagEnabled('open-weeks'), []);
+  const openWeeksByPerson = useMemo<Record<ID, string[]> | null>(() => {
+    if (!showOpenWeeks) return null;
+    const today = toISODate(startOfToday());
+    const labelById = Object.fromEntries(allWeeks.map(w => [w.id, w.label]));
+    return Object.fromEntries(state.people.map(person => [
+      person.id,
+      openWeeks(state, person.id, today).map(w => labelById[w.id] ?? w.startDate),
+    ]));
+  }, [showOpenWeeks, state, allWeeks]);
   const cap = useMemo(() => deriveCapacity(state), [state]);
   const plannedByProject = cap.plannedByProject;
 
@@ -1248,6 +1259,7 @@ function PlanView({
               collapsedIterationIds={collapsedIterationIds}
               currentIterationId={currentIterationId}
               currentWeekId={currentWeekId}
+              openWeeksByPerson={openWeeksByPerson}
               iterationToneById={iterationToneById}
               highlightedProjectId={highlightedProjectId}
               toggleIterationCollapsed={toggleIterationCollapsed}
@@ -1278,6 +1290,7 @@ function PlanView({
               collapsedIterationIds={collapsedIterationIds}
               currentIterationId={currentIterationId}
               currentWeekId={currentWeekId}
+              openWeeksByPerson={openWeeksByPerson}
               iterationToneById={iterationToneById}
               highlightedProjectId={highlightedProjectId}
               toggleIterationCollapsed={toggleIterationCollapsed}
@@ -1986,6 +1999,21 @@ function useRunLayout(
 const ITER_REVEAL =
   'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
 
+/** Muted count of a person's open (unassigned) current and future weeks,
+ *  behind the `open-weeks` feature flag. Hover lists the weeks. */
+function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
+  if (!weeks || weeks.length === 0) return null;
+  return (
+    <span
+      className="shrink-0 cursor-default whitespace-nowrap text-[11px] font-medium text-ink-400"
+      title={`Open weeks (no assignment): ${weeks.join(', ')}`}
+      data-testid="open-weeks"
+    >
+      {weeks.length} open
+    </span>
+  );
+}
+
 function Chart(props: {
   state: State;
   allWeeks: WeekInfo[];
@@ -1995,6 +2023,7 @@ function Chart(props: {
   collapsedIterationIds: Set<ID>;
   currentIterationId: ID | null;
   currentWeekId: string | null;
+  openWeeksByPerson: Record<ID, string[]> | null;
   iterationToneById: Record<ID, IterationTone>;
   highlightedProjectId: ID | null;
   toggleIterationCollapsed: (id: ID) => void;
@@ -2324,6 +2353,7 @@ function Chart(props: {
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
+                  <OpenWeeksBadge weeks={props.openWeeksByPerson?.[person.id]} />
                   <div className="flex flex-col opacity-0 group-hover/row:opacity-100">
                     <button
                       type="button"
@@ -3073,6 +3103,7 @@ function ChartTransposed(props: {
   collapsedIterationIds: Set<ID>;
   currentIterationId: ID | null;
   currentWeekId: string | null;
+  openWeeksByPerson: Record<ID, string[]> | null;
   iterationToneById: Record<ID, IterationTone>;
   highlightedProjectId: ID | null;
   toggleIterationCollapsed: (id: ID) => void;
@@ -3199,6 +3230,7 @@ function ChartTransposed(props: {
                     onBlur={props.onTextBlur}
                     className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
+                  <OpenWeeksBadge weeks={props.openWeeksByPerson?.[person.id]} />
                   <div className="flex opacity-0 group-hover/col:opacity-100">
                     <button
                       type="button"
