@@ -1,4 +1,4 @@
-import type { PlanState, Quarter } from './types';
+import type { PlanState, Project, Quarter } from './types';
 
 const PTO_ID = '__pto__';
 const FR_ID = '__fr__';
@@ -106,4 +106,51 @@ export function fmtNum(n: number, maxDecimals = 1): string {
   const rounded = Math.round(n * Math.pow(10, maxDecimals)) / Math.pow(10, maxDecimals);
   if (Number.isInteger(rounded)) return `${rounded}`;
   return rounded.toString();
+}
+
+export type BarSegment = {
+  id: string;
+  name: string;
+  em: number;
+  color: string;
+  pct: number;
+  startPct: number;
+  overCapacity: boolean;
+};
+
+export function computeSegments(
+  initiatives: Project[],
+  emFor: (p: Project) => number,
+  max: number,
+  capacityEM: number,
+  hasConfiguredQuarter: boolean,
+): BarSegment[] {
+  let cumulative = 0;
+  return initiatives
+    .filter(p => emFor(p) > 0)
+    .map(p => {
+      const em = emFor(p);
+      const start = cumulative;
+      cumulative += em;
+      return {
+        id: p.id,
+        name: p.name,
+        em,
+        color: p.color,
+        pct: (em / max) * 100,
+        startPct: (start / max) * 100,
+        overCapacity: hasConfiguredQuarter && start >= capacityEM,
+      };
+    });
+}
+
+export function sortByPriority(active: Project[], allProjects: Project[]): Project[] {
+  const order = new Map(allProjects.map((p, i) => [p.id, i]));
+  return [...active].sort((a, b) => {
+    const pa = a.priority ?? Number.MAX_SAFE_INTEGER;
+    const pb = b.priority ?? Number.MAX_SAFE_INTEGER;
+    if (pa !== pb) return pa - pb;
+    // Tiebreak by original index so legacy projects keep their order.
+    return (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0);
+  });
 }

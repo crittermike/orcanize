@@ -1,25 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { fmtNum, WEEKS_PER_EM, type CapacityInfo } from './capacityShared';
+import { computeSegments, fmtNum, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ProjectEditModal, ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
+import { inkFor } from './palette';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-
-const PALETTE_BG = [
-  '#fecaca', '#fed7aa', '#fef3c7', '#d9f99d', '#bbf7d0',
-  '#a5f3fc', '#bfdbfe', '#ddd6fe', '#fbcfe8', '#e2e8f0',
-];
-
-const PALETTE_INK: Record<string, string> = {
-  '#fecaca': '#7f1d1d', '#fed7aa': '#7c2d12', '#fef3c7': '#713f12',
-  '#d9f99d': '#365314', '#bbf7d0': '#14532d', '#a5f3fc': '#155e75',
-  '#bfdbfe': '#1e3a8a', '#ddd6fe': '#4c1d95', '#fbcfe8': '#831843',
-  '#e2e8f0': '#1e293b',
-};
-const inkFor = (bg: string) => PALETTE_INK[bg.toLowerCase()] ?? '#1e293b';
 
 export const DEFAULT_QUARTER: Quarter = {
   engineers: 5,
@@ -43,42 +31,6 @@ export function ensureQuarter(s: PlanState): Quarter {
 /* ============================================================ */
 /* Capacity bars (Estimate + Actual stacked in one section)      */
 /* ============================================================ */
-
-type BarSegment = {
-  id: string;
-  name: string;
-  em: number;
-  color: string;
-  pct: number;
-  startPct: number;
-  overCapacity: boolean;
-};
-
-function computeSegments(
-  initiatives: Project[],
-  emFor: (p: Project) => number,
-  max: number,
-  capacityEM: number,
-  hasConfiguredQuarter: boolean,
-): BarSegment[] {
-  let cumulative = 0;
-  return initiatives
-    .filter(p => emFor(p) > 0)
-    .map(p => {
-      const em = emFor(p);
-      const start = cumulative;
-      cumulative += em;
-      return {
-        id: p.id,
-        name: p.name,
-        em,
-        color: p.color,
-        pct: (em / max) * 100,
-        startPct: (start / max) * 100,
-        overCapacity: hasConfiguredQuarter && start >= capacityEM,
-      };
-    });
-}
 
 function BarRow({
   label,
