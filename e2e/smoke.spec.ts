@@ -47,4 +47,16 @@ test('open-weeks tooltip stays in the viewport and can be hovered', async ({ pag
   await expect(tip).toBeVisible();
   await page.mouse.move(5, 5);
   await expect(tip).toBeHidden();
+
+  // Escape while hovering the tooltip must not leave it stuck open on the next hover.
+  await badges.first().hover();
+  await expect(tip).toBeVisible();
+  const tipBox2 = (await tip.boundingBox())!;
+  await page.mouse.move(tipBox2.x + tipBox2.width / 2, tipBox2.y + tipBox2.height / 2, { steps: 4 });
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await badges.first().hover();
+  await expect(tip).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
 });

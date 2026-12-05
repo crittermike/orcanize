@@ -2046,6 +2046,8 @@ function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
       if (e.key !== 'Escape') return;
       if (document.activeElement === triggerRef.current) e.stopPropagation();
       window.clearTimeout(hideTimer.current);
+      // The tooltip unmounts without a mouseleave, so forget that it was hovered.
+      active.current.tipHover = false;
       setRect(null);
     };
     document.addEventListener('keydown', onKey, true);
