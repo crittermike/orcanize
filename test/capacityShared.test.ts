@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSegments, deriveCapacity, fmtNum, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { computeSegments, deriveCapacity, fmtNum, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -94,11 +94,11 @@ test('fmtNum honors a custom maxDecimals', () => {
   assert.equal(fmtNum(1.6, 0), '2');
 });
 
-const proj = (id: string, em: number): Project => ({ id, name: id.toUpperCase(), color: '#bfdbfe', driId: null, estimateEM: em });
+const segProj = (id: string, em: number): Project => ({ id, name: id.toUpperCase(), color: '#bfdbfe', driId: null, estimateEM: em });
 const estimate = (p: Project) => p.estimateEM ?? 0;
 
 test('computeSegments skips zero-EM projects and stacks the rest', () => {
-  const segments = computeSegments([proj('a', 2), proj('b', 0), proj('c', 3), proj('d', 5)], estimate, 20, 100, true);
+  const segments = computeSegments([segProj('a', 2), segProj('b', 0), segProj('c', 3), segProj('d', 5)], estimate, 20, 100, true);
 
   assert.deepEqual(segments.map(s => s.id), ['a', 'c', 'd']);
   assert.deepEqual(segments.map(s => s.pct), [10, 15, 25]);
@@ -108,7 +108,7 @@ test('computeSegments skips zero-EM projects and stacks the rest', () => {
 });
 
 test('computeSegments marks segments starting at or past capacity as over capacity', () => {
-  const projects = [proj('a', 2), proj('b', 3), proj('c', 1), proj('d', 1)];
+  const projects = [segProj('a', 2), segProj('b', 3), segProj('c', 1), segProj('d', 1)];
 
   const segments = computeSegments(projects, estimate, 10, 5, true);
   assert.deepEqual(segments.map(s => s.overCapacity), [false, false, true, true]);
@@ -118,7 +118,30 @@ test('computeSegments marks segments starting at or past capacity as over capaci
 });
 
 test('computeSegments never marks over capacity without a configured quarter', () => {
-  const segments = computeSegments([proj('a', 2), proj('b', 3)], estimate, 10, 0, false);
+  const segments = computeSegments([segProj('a', 2), segProj('b', 3)], estimate, 10, 0, false);
 
   assert.deepEqual(segments.map(s => s.overCapacity), [false, false]);
+});
+
+const proj = (id: string, priority?: number): Project => ({ id, name: id, color: '#000', driId: null, priority });
+
+test('sortByPriority puts lower priority first and unprioritized projects last', () => {
+  const all = [proj('none'), proj('low', 5), proj('high', 1)];
+
+  assert.deepEqual(sortByPriority(all, all).map(p => p.id), ['high', 'low', 'none']);
+});
+
+test('sortByPriority keeps allProjects order for equal or missing priorities', () => {
+  const all = [proj('a'), proj('b', 2), proj('c'), proj('d', 2)];
+  const active = [all[3], all[2], all[1], all[0]];
+
+  assert.deepEqual(sortByPriority(active, all).map(p => p.id), ['b', 'd', 'a', 'c']);
+});
+
+test('sortByPriority does not mutate its input', () => {
+  const all = [proj('a', 3), proj('b', 1)];
+  const active = [...all];
+
+  sortByPriority(active, all);
+  assert.deepEqual(active.map(p => p.id), ['a', 'b']);
 });

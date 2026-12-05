@@ -143,3 +143,14 @@ export function computeSegments(
       };
     });
 }
+
+export function sortByPriority(active: Project[], allProjects: Project[]): Project[] {
+  const order = new Map(allProjects.map((p, i) => [p.id, i]));
+  return [...active].sort((a, b) => {
+    const pa = a.priority ?? Number.MAX_SAFE_INTEGER;
+    const pb = b.priority ?? Number.MAX_SAFE_INTEGER;
+    if (pa !== pb) return pa - pb;
+    // Tiebreak by original index so legacy projects keep their order.
+    return (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0);
+  });
+}
