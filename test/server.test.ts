@@ -162,6 +162,23 @@ test('password protects HTTP and WebSocket access', async () => {
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
 });
 
+test('unlock rate limits wrong passwords and resets after a correct one', async () => {
+  const lockedSlug = await createPlan('Brute forced');
+  await api('POST', `/api/plans/${lockedSlug}/password`, { newPassword: 'hunter2' });
+  const unlock = (slug: string, password: string) => api('POST', `/api/plans/${slug}/unlock`, { password });
+
+  for (let i = 0; i < 8; i++) assert.equal((await unlock(lockedSlug, 'nope')).status, 401);
+  const limited = await unlock(lockedSlug, 'hunter2');
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error, 'too_many_attempts');
+
+  const resetSlug = await createPlan('Forgetful');
+  await api('POST', `/api/plans/${resetSlug}/password`, { newPassword: 'hunter2' });
+  for (let i = 0; i < 3; i++) assert.equal((await unlock(resetSlug, 'nope')).status, 401);
+  assert.equal((await unlock(resetSlug, 'hunter2')).status, 200);
+  for (let i = 0; i < 8; i++) assert.equal((await unlock(resetSlug, 'nope')).status, 401);
+});
+
 test('password endpoint validates, requires auth to change, and removes', async () => {
   assert.equal((await api('POST', '/api/plans/missing/password', { newPassword: 'hunter2' })).status, 404);
 
