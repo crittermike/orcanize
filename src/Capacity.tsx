@@ -2,24 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { computeSegments, fmtNum, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ProjectEditModal, ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
+import { inkFor } from './palette';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-
-const PALETTE_BG = [
-  '#fecaca', '#fed7aa', '#fef3c7', '#d9f99d', '#bbf7d0',
-  '#a5f3fc', '#bfdbfe', '#ddd6fe', '#fbcfe8', '#e2e8f0',
-];
-
-const PALETTE_INK: Record<string, string> = {
-  '#fecaca': '#7f1d1d', '#fed7aa': '#7c2d12', '#fef3c7': '#713f12',
-  '#d9f99d': '#365314', '#bbf7d0': '#14532d', '#a5f3fc': '#155e75',
-  '#bfdbfe': '#1e3a8a', '#ddd6fe': '#4c1d95', '#fbcfe8': '#831843',
-  '#e2e8f0': '#1e293b',
-};
-const inkFor = (bg: string) => PALETTE_INK[bg.toLowerCase()] ?? '#1e293b';
 
 export const DEFAULT_QUARTER: Quarter = {
   engineers: 5,

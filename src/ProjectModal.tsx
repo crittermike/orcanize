@@ -6,23 +6,11 @@ import { useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
 import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
+import { COLORS, inkFor } from './palette';
 
 /** Chip-style EM values offered in the picker. Must stay in sync with the
  *  EM_CHIPS used in Capacity.tsx (the picker logic mirrors what's there). */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
-
-/** Project color palette. Must match the bg colors in Plan.tsx PALETTE. */
-const COLORS = [
-  '#fecaca', '#fed7aa', '#fef3c7', '#d9f99d', '#bbf7d0',
-  '#a5f3fc', '#bfdbfe', '#ddd6fe', '#fbcfe8', '#e2e8f0',
-];
-const INK_BY_BG: Record<string, string> = {
-  '#fecaca': '#7f1d1d', '#fed7aa': '#7c2d12', '#fef3c7': '#713f12',
-  '#d9f99d': '#365314', '#bbf7d0': '#14532d', '#a5f3fc': '#155e75',
-  '#bfdbfe': '#1e3a8a', '#ddd6fe': '#4c1d95', '#fbcfe8': '#831843',
-  '#e2e8f0': '#1e293b',
-};
-const inkFor = (bg: string) => INK_BY_BG[bg.toLowerCase()] ?? '#1e293b';
 
 const fmtWk = (n: number): string => `${Math.round(n * 10) / 10}`;
 
