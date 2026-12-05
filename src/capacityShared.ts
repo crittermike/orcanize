@@ -108,6 +108,42 @@ export function fmtNum(n: number, maxDecimals = 1): string {
   return rounded.toString();
 }
 
+export type BarSegment = {
+  id: string;
+  name: string;
+  em: number;
+  color: string;
+  pct: number;
+  startPct: number;
+  overCapacity: boolean;
+};
+
+export function computeSegments(
+  initiatives: Project[],
+  emFor: (p: Project) => number,
+  max: number,
+  capacityEM: number,
+  hasConfiguredQuarter: boolean,
+): BarSegment[] {
+  let cumulative = 0;
+  return initiatives
+    .filter(p => emFor(p) > 0)
+    .map(p => {
+      const em = emFor(p);
+      const start = cumulative;
+      cumulative += em;
+      return {
+        id: p.id,
+        name: p.name,
+        em,
+        color: p.color,
+        pct: (em / max) * 100,
+        startPct: (start / max) * 100,
+        overCapacity: hasConfiguredQuarter && start >= capacityEM,
+      };
+    });
+}
+
 export function sortByPriority(active: Project[], allProjects: Project[]): Project[] {
   const order = new Map(allProjects.map((p, i) => [p.id, i]));
   return [...active].sort((a, b) => {
