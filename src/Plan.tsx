@@ -9,8 +9,8 @@ import {
   PrioritizationTable,
   QuarterModal,
   ensureQuarter,
-  exportPlanMarkdown,
 } from './Capacity';
+import { exportPlanMarkdown } from './exportMarkdown';
 import { deriveCapacity } from './capacityShared';
 import { ColorPopover, ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';

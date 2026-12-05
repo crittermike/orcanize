@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { deriveCapacity, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { escapeMd, exportPlanMarkdown } from '../src/exportMarkdown.ts';
+import type { PlanState, Project } from '../src/types.ts';
+
+const state = (overrides: Partial<PlanState> = {}): PlanState => ({
+  title: 'Q3 plan',
+  people: [],
+  projects: [],
+  iterations: [],
+  assignments: [],
+  ...overrides,
+});
+
+const project = (id: string, overrides: Partial<Project> = {}): Project => ({
+  id,
+  name: `Project ${id}`,
+  color: '#000000',
+  ...overrides,
+} as Project);
+
+const exportOf = (s: PlanState, active: Project[] = [], descoped: Project[] = []) =>
+  exportPlanMarkdown(s, deriveCapacity(s), active, descoped);
+
+test('escapeMd escapes pipes and flattens newlines', () => {
+  assert.equal(escapeMd('a|b\nc'), 'a\\|b c');
+});
+
+test('unconfigured quarter omits quarter setup and shows empty committed section', () => {
+  const md = exportOf(state({ title: '  ' }));
+  const lines = md.split('\n');
+
+  assert.equal(lines[0], '# Quarter plan');
+  assert.match(md, /\*\*Capacity:\*\* 0 EM/);
+  assert.ok(!md.includes('## Quarter setup'));
+  assert.match(md, /## Committed\n_None yet\._/);
+  assert.ok(!md.includes('## Milestones'));
+  assert.ok(!md.includes('## Descoped'));
+});
+
+test('configured quarter lists setup, first-responder weeks only when > 0, and buffers', () => {
+  const base = {
+    engineers: 4,
+    weeksInQuarter: 12,
+    weeksPerEM: WEEKS_PER_EM,
+    buffers: [
+      { id: 'b1', label: 'Meetings', pct: 10 },
+      { id: 'b2', label: 'Support', pct: 5, note: ' On-call ' },
+    ],
+  };
+  const withFR = exportOf(state({ quarter: { ...base, firstResponderWeeks: 3 } }));
+  assert.match(withFR, /## Quarter setup\n- Engineers: 4\n- Weeks in quarter: 12\n- First responder weeks: 3\n- Weeks per EM: 4\n/);
+  assert.match(withFR, /- Buffers:\n {2}- Meetings: 10%\n {2}- Support: 5% — On-call\n/);
+
+  const noFR = exportOf(state({ quarter: { ...base, firstResponderWeeks: 0, buffers: [] } }));
+  assert.ok(noFR.includes('## Quarter setup'));
+  assert.ok(!noFR.includes('First responder weeks'));
+  assert.ok(!noFR.includes('- Buffers:'));
+});
+
+test('committed rows use planned weeks / WEEKS_PER_EM, dash for missing estimate, and escape cells', () => {
+  const a = project('a', { name: 'Pipe | name', estimateEM: 2, notes: 'line1\nline2', releaseDate: '2026-09-01' });
+  const b = project('b');
+  const s = state({
+    projects: [a, b],
+    iterations: [{ id: 'it1', startDate: '2026-07-06' }],
+    assignments: [
+      { id: 'x1', personId: 'p1', weekId: 'it1:0', projectId: 'a' },
+      { id: 'x2', personId: 'p1', weekId: 'it1:1', projectId: 'a' },
+    ],
+  });
+  const md = exportOf(s, [a, b]);
+
+  const planned = deriveCapacity(s).plannedByProject.a / WEEKS_PER_EM;
+  assert.equal(planned, 0.5);
+  assert.ok(md.includes('| 1 | Pipe \\| name | 2 | 0.5 | 2026-09-01 | line1 line2 |'));
+  assert.ok(md.includes('| 2 | Project b | — | 0 | — |  |'));
+  assert.ok(!md.includes('_None yet._'));
+});
+
+test('milestones and descoped sections appear only when they have rows', () => {
+  const a = project('a', {
+    milestones: [
+      { id: 'm1', name: 'Beta | 1', releaseDate: '2026-08-01' },
+      { id: 'm2', name: 'GA' },
+    ],
+  });
+  const d = project('d', { name: 'Dropped', estimateEM: 1.5, descoped: true, notes: 'n|o' });
+  const md = exportOf(state({ projects: [a, d] }), [a], [d]);
+
+  assert.match(md, /## Milestones\n\| Project \| Milestone \| Ship date \|\n/);
+  assert.ok(md.includes('| Project a | Beta \\| 1 | 2026-08-01 |'));
+  assert.ok(md.includes('| Project a | GA | — |'));
+  assert.match(md, /## Descoped\n/);
+  assert.ok(md.includes('| 1 | Dropped | 1.5 | — | n\\|o |'));
+
+  const none = exportOf(state({ projects: [project('a')] }), [project('a')]);
+  assert.ok(!none.includes('## Milestones'));
+  assert.ok(!none.includes('## Descoped'));
+});
