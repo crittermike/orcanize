@@ -37,6 +37,7 @@ Run `npm run build` before claiming code changes are complete — it both typech
 - `src/usePlan.ts`: HTTP/WS plan loading, optimistic local updates, debounced syncing (`SEND_DEBOUNCE_MS = 120`), reconnect behavior, visit tracking, and password unlock/change. Runs `migrateState` (from `src/migrate.ts`) on every plan it reads.
 - `src/migrate.ts`: `migrateState`, the pure shim that upgrades older saved plans on read (tested in `test/migrate.test.ts`).
 - `src/milestones.ts`: pure helpers for project milestones — slot uniqueness (`sameSlot`), retargeting and removing milestones without orphaning assignments, migration sanitizers, URL-deduped import, and `releasesByWeek` (project and milestone ship dates per chart week, calendar-day arithmetic).
+- `src/featureFlags.ts`: minimal per-browser feature flags. `isFlagEnabled(name)` is true when `localStorage['ff:<name>'] === '1'`; visiting with `?ff=<name>` sets it. Current flags: `open-weeks` (each person's count of open current/future weeks, from `openWeeks` in `src/weeks.ts`, next to their name in both chart orientations).
 - `src/useModalFocus.ts`: focus trap and focus return for modals (`role="dialog"`, `aria-modal`). Use it for new modals.
 - `src/palette.ts`: the project color palette (`PALETTE` with bg / ink / darkBg, `COLORS`, `inkFor`, `darkBgFor`), shared by the chart, projects table, capacity bars and project modal (tested in `test/palette.test.ts`).
 - `src/types.ts`: shared plan data shapes (`PlanState`, `Project`, `Quarter`, `Buffer`, etc.).

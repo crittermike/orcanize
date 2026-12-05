@@ -19,3 +19,87 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   await page.reload();
   await expect(cells.first()).toContainText('PTO');
 });
+
+test('open-weeks tooltip stays in the viewport and can be hovered', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Open weeks' } })).json();
+  await page.goto(`/${slug}?ff=open-weeks`);
+  const badges = page.getByTestId('open-weeks');
+  const tip = page.getByTestId('open-weeks-tooltip');
+
+  // Too little room below the last row: the tooltip flips above it.
+  await page.setViewportSize({ width: 1280, height: 330 });
+  await badges.last().focus();
+  await expect(tip).toBeVisible();
+  const box = (await tip.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(330);
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await badges.last().blur();
+
+  // The pointer can move from the badge onto the tooltip without it closing.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await badges.first().hover();
+  await expect(tip).toBeVisible();
+  const tipBox = (await tip.boundingBox())!;
+  await page.mouse.move(tipBox.x + tipBox.width / 2, tipBox.y + tipBox.height / 2, { steps: 4 });
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
+
+  // Escape while hovering the tooltip must not leave it stuck open on the next hover.
+  await badges.first().hover();
+  await expect(tip).toBeVisible();
+  const tipBox2 = (await tip.boundingBox())!;
+  await page.mouse.move(tipBox2.x + tipBox2.width / 2, tipBox2.y + tipBox2.height / 2, { steps: 4 });
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await badges.first().hover();
+  await expect(tip).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
+});
+
+test('open-weeks tooltip does not reappear after a live update fills and reopens the weeks', async ({ page, request, baseURL }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Open weeks live' } })).json();
+  await page.goto(`/${slug}?ff=open-weeks`);
+  const badges = page.getByTestId('open-weeks');
+  const tip = page.getByTestId('open-weeks-tooltip');
+  await expect(badges.first()).toBeVisible();
+  const count = await badges.count();
+
+  const ws = new WebSocket(`${baseURL!.replace(/^http/, 'ws')}/ws/${slug}`);
+  const original = await new Promise<any>((resolve, reject) => {
+    ws.onmessage = e => {
+      const msg = JSON.parse(String(e.data));
+      if (msg.type === 'hello') resolve(msg.state);
+    };
+    ws.onerror = reject;
+  });
+  const person = original.people[0].id;
+  const filled = {
+    ...original,
+    assignments: original.iterations.flatMap((it: { id: string }) =>
+      [0, 1].map(i => ({ id: `fill-${it.id}-${i}`, personId: person, weekId: `${it.id}:${i}`, projectId: '__pto__' })),
+    ),
+  };
+
+  await badges.first().hover();
+  await badges.first().focus();
+  await expect(tip).toBeVisible();
+  ws.send(JSON.stringify({ type: 'update', state: filled }));
+  await expect(badges).toHaveCount(count - 1);
+  await expect(tip).toBeHidden();
+
+  ws.send(JSON.stringify({ type: 'update', state: original }));
+  await expect(badges).toHaveCount(count);
+  ws.close();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(300);
+  await expect(tip).toBeHidden();
+  await badges.first().hover();
+  await expect(tip).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
+});

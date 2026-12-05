@@ -30,7 +30,8 @@ import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
-import { currentWeekId as findCurrentWeekId } from './weeks';
+import { currentWeekId as findCurrentWeekId, openWeeks } from './weeks';
+import { isFlagEnabled } from './featureFlags';
 import { COLORS, darkBgFor, inkFor } from './palette';
 
 type ID = string;
@@ -480,6 +481,17 @@ function PlanView({
     () => findCurrentWeekId(allWeeks, toISODate(startOfToday())),
     [allWeeks],
   );
+  const showOpenWeeks = useMemo(() => isFlagEnabled('open-weeks'), []);
+  const todayISO = useTodayISO(showOpenWeeks);
+  const openWeeksByPerson = useMemo<Record<ID, string[]> | null>(() => {
+    if (!showOpenWeeks) return null;
+    const today = todayISO;
+    const labelById = Object.fromEntries(allWeeks.map(w => [w.id, w.label]));
+    return Object.fromEntries(state.people.map(person => [
+      person.id,
+      openWeeks(state, person.id, today).map(w => labelById[w.id] ?? w.startDate),
+    ]));
+  }, [showOpenWeeks, todayISO, state, allWeeks]);
   const cap = useMemo(() => deriveCapacity(state), [state]);
   const plannedByProject = cap.plannedByProject;
 
@@ -1208,6 +1220,7 @@ function PlanView({
               collapsedIterationIds={collapsedIterationIds}
               currentIterationId={currentIterationId}
               currentWeekId={currentWeekId}
+              openWeeksByPerson={openWeeksByPerson}
               iterationToneById={iterationToneById}
               highlightedProjectId={highlightedProjectId}
               toggleIterationCollapsed={toggleIterationCollapsed}
@@ -1238,6 +1251,7 @@ function PlanView({
               collapsedIterationIds={collapsedIterationIds}
               currentIterationId={currentIterationId}
               currentWeekId={currentWeekId}
+              openWeeksByPerson={openWeeksByPerson}
               iterationToneById={iterationToneById}
               highlightedProjectId={highlightedProjectId}
               toggleIterationCollapsed={toggleIterationCollapsed}
@@ -1946,6 +1960,147 @@ function useRunLayout(
 const ITER_REVEAL =
   'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
 
+/** Today's local date (`YYYY-MM-DD`) that updates at local midnight and when
+ *  a suspended tab becomes visible again. */
+function useTodayISO(enabled: boolean): string {
+  const [today, setToday] = useState(() => toISODate(startOfToday()));
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
+      setToday(toISODate(startOfToday()));
+      clearTimeout(timer);
+      const now = new Date();
+      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(sync, nextMidnight.getTime() - now.getTime() + 1000);
+    };
+    sync();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', sync);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', sync);
+    };
+  }, [enabled]);
+  return today;
+}
+
+/** Muted count of a person's open (unassigned) current and future weeks,
+ *  behind the `open-weeks` feature flag. Hover or focus lists the weeks. */
+function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
+  const descId = React.useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  // The tooltip stays open while the trigger or the tooltip is hovered, or the trigger has focus.
+  const active = useRef({ hover: false, tipHover: false, focus: false });
+  const hideTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hideTimer.current), []);
+  const open = rect !== null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (document.activeElement === triggerRef.current) e.stopPropagation();
+      window.clearTimeout(hideTimer.current);
+      // The tooltip unmounts without a mouseleave, so forget that it was hovered.
+      active.current.tipHover = false;
+      setRect(null);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [open]);
+  const empty = !weeks || weeks.length === 0;
+  // The badge unmounts without mouseleave/blur when its last open week fills, so forget its state.
+  useEffect(() => {
+    if (!empty) return;
+    window.clearTimeout(hideTimer.current);
+    active.current = { hover: false, tipHover: false, focus: false };
+    setRect(null);
+  }, [empty]);
+  if (!weeks || weeks.length === 0) return null;
+  const description = `Open weeks (no assignment): ${weeks.join(', ')}`;
+  const update = (patch: Partial<typeof active.current>, reopen: boolean) => {
+    Object.assign(active.current, patch);
+    window.clearTimeout(hideTimer.current);
+    const { hover, tipHover, focus } = active.current;
+    if (hover || tipHover || focus) {
+      if (reopen) {
+        const r = triggerRef.current?.getBoundingClientRect();
+        if (r) setRect(r);
+      }
+    } else {
+      // Short grace period so the pointer can cross the gap onto the tooltip.
+      hideTimer.current = window.setTimeout(() => setRect(null), 150);
+    }
+  };
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="shrink-0 cursor-default whitespace-nowrap rounded px-0.5 text-[11px] font-medium text-ink-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-200"
+        aria-describedby={descId}
+        data-testid="open-weeks"
+        onMouseEnter={() => update({ hover: true }, true)}
+        onMouseLeave={() => update({ hover: false }, false)}
+        onFocus={() => update({ focus: true }, true)}
+        onBlur={() => update({ focus: false }, false)}
+      >
+        {weeks.length} open
+      </button>
+      <span id={descId} className="sr-only">{description}</span>
+      {rect && (
+        <OpenWeeksTooltip
+          rect={rect}
+          text={description}
+          onHover={tipHover => update({ tipHover }, false)}
+        />
+      )}
+    </>
+  );
+}
+
+function OpenWeeksTooltip({ rect, text, onHover }: {
+  rect: DOMRect;
+  text: string;
+  onHover: (hovered: boolean) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: Math.max(8, rect.left), top: rect.bottom + 4 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    let top = rect.bottom + 4;
+    if (top + h > window.innerHeight - 8) {
+      const above = rect.top - 4 - h;
+      top = above >= 8 ? above : Math.max(8, window.innerHeight - 8 - h);
+    }
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - 8 - w));
+    setPos({ left, top });
+  }, [rect]);
+  return createPortal(
+    <div
+      ref={ref}
+      className="fixed z-50 max-w-[280px] rounded-md bg-ink-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg"
+      style={pos}
+      role="tooltip"
+      aria-hidden
+      data-testid="open-weeks-tooltip"
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+    >
+      {text}
+    </div>,
+    document.body,
+  );
+}
+
 function Chart(props: {
   state: State;
   allWeeks: WeekInfo[];
@@ -1955,6 +2110,7 @@ function Chart(props: {
   collapsedIterationIds: Set<ID>;
   currentIterationId: ID | null;
   currentWeekId: string | null;
+  openWeeksByPerson: Record<ID, string[]> | null;
   iterationToneById: Record<ID, IterationTone>;
   highlightedProjectId: ID | null;
   toggleIterationCollapsed: (id: ID) => void;
@@ -2284,6 +2440,7 @@ function Chart(props: {
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
+                  <OpenWeeksBadge weeks={props.openWeeksByPerson?.[person.id]} />
                   <div className="flex flex-col opacity-0 group-hover/row:opacity-100">
                     <button
                       type="button"
@@ -3033,6 +3190,7 @@ function ChartTransposed(props: {
   collapsedIterationIds: Set<ID>;
   currentIterationId: ID | null;
   currentWeekId: string | null;
+  openWeeksByPerson: Record<ID, string[]> | null;
   iterationToneById: Record<ID, IterationTone>;
   highlightedProjectId: ID | null;
   toggleIterationCollapsed: (id: ID) => void;
@@ -3159,6 +3317,7 @@ function ChartTransposed(props: {
                     onBlur={props.onTextBlur}
                     className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
+                  <OpenWeeksBadge weeks={props.openWeeksByPerson?.[person.id]} />
                   <div className="flex opacity-0 group-hover/col:opacity-100">
                     <button
                       type="button"
