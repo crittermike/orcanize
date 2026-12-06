@@ -144,14 +144,9 @@ export function usePlan(slug: string | null): UsePlan {
           return;
         }
         setConn('closed');
-        // If we have a password set and the WS closed unexpectedly, verify auth before
-        // entering an infinite reconnect loop with a stale token.
-        if (hasPassword) {
-          probeAuth();
-          return;
-        }
-        retryTimer = window.setTimeout(openWs, retryDelay);
-        retryDelay = Math.min(retryDelay * 2, 8000);
+        // Check the plan over HTTP before reconnecting: it may have been deleted while this
+        // tab was offline (no 4404 reaches us), or our token may have gone stale.
+        probeAuth();
       };
 
       ws.onerror = () => { /* onclose follows */ };
@@ -237,8 +232,8 @@ export function usePlan(slug: string | null): UsePlan {
         try { ws.close(); } catch {}
       }
     };
-    // We intentionally exclude `hasPassword` and `flush` — they're refs/derived
-    // and including them would trigger duplicate reconnects.
+    // We intentionally exclude `flush` — it's derived from refs, and
+    // including it would trigger duplicate reconnects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, reloadKey]);
 

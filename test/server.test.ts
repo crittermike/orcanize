@@ -249,7 +249,7 @@ test('deletes unprotected plans without a token and ignores missing ones', async
   assert.deepEqual(await api('DELETE', '/api/plans/does-not-exist'), { status: 200, body: { ok: true } });
 });
 
-test('deleting a plan closes its open sockets with 4404', async () => {
+test('deleting a plan closes its open sockets with 4404', { timeout: 5000 }, async () => {
   const slug = await createPlan('Closing');
   const a = await connect(slug);
   const b = await connect(slug);
