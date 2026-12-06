@@ -7,6 +7,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
+import { createRateLimiter } from './rateLimit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Local secrets such as GITHUB_TOKEN. Real environment variables take precedence.
@@ -161,21 +162,9 @@ const tokenFromUrl = (rawUrl) => {
 };
 
 // --- Crude per-slug+IP rate limit for /unlock to slow brute force. ---
-const attempts = new Map(); // key -> { count, resetAt }
-const ATTEMPT_WINDOW_MS = 60_000;
-const ATTEMPT_MAX = 8;
-const checkRateLimit = (key) => {
-  const now = Date.now();
-  const cur = attempts.get(key);
-  if (!cur || cur.resetAt < now) {
-    attempts.set(key, { count: 1, resetAt: now + ATTEMPT_WINDOW_MS });
-    return true;
-  }
-  if (cur.count >= ATTEMPT_MAX) return false;
-  cur.count++;
-  return true;
-};
-const clearRateLimit = (key) => attempts.delete(key);
+const unlockLimiter = createRateLimiter({ windowMs: 60_000, max: 8 });
+const checkRateLimit = (key) => unlockLimiter.check(key);
+const clearRateLimit = (key) => unlockLimiter.clear(key);
 
 const MS_PER_DAY = 86400000;
 const mondayOf = (d) => {
