@@ -1,9 +1,27 @@
 import { useEffect, useState } from 'react';
-import type { ScopeHistory } from './scope';
+import { parseGitHubIssueUrl, type GitHubIssueRef, type ScopeHistory } from './scope';
+import { isDemoIssue } from './scopeDemo';
 import { planAuthHeaders } from './usePlan';
 
 /** Whether the server can read GitHub, and which repos it may read. */
 export type ScopeConfig = { enabled: boolean; repos: string[] };
+
+export type ScopeSource = 'demo' | 'github';
+
+/** Where a project's scope comes from: demo data for the fictional demo issues (dev
+ *  builds only), GitHub for issues in repos the server can read, otherwise nowhere. */
+export function scopeSourceFor(
+  url: string | undefined,
+  config: ScopeConfig | null,
+): { issue: GitHubIssueRef; source: ScopeSource } | null {
+  const issue = parseGitHubIssueUrl(url);
+  if (!issue) return null;
+  // `env` is undefined outside Vite (e.g. under node --test).
+  if (import.meta.env?.DEV && isDemoIssue(issue)) return { issue, source: 'demo' };
+  const repo = `${issue.owner}/${issue.repo}`.toLowerCase();
+  if (config?.enabled && (config.repos.length === 0 || config.repos.includes(repo))) return { issue, source: 'github' };
+  return null;
+}
 
 const DISABLED: ScopeConfig = { enabled: false, repos: [] };
 

@@ -7,6 +7,8 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
+import { initialIterationDates } from './dates.js';
+import { createRateLimiter } from './rateLimit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Local secrets such as GITHUB_TOKEN. Real environment variables take precedence.
@@ -95,6 +97,7 @@ const deletePlan = db.prepare('DELETE FROM plans WHERE slug = ?');
 
 // --- Password hashing (scrypt; encoded as scrypt$<saltHex>$<hashHex>). ---
 const SCRYPT_KEYLEN = 32;
+const MAX_NAME_LENGTH = 200;
 const hashPassword = (plaintext) => {
   const salt = crypto.randomBytes(16);
   const hash = crypto.scryptSync(plaintext, salt, SCRYPT_KEYLEN);
@@ -161,39 +164,14 @@ const tokenFromUrl = (rawUrl) => {
 };
 
 // --- Crude per-slug+IP rate limit for /unlock to slow brute force. ---
-const attempts = new Map(); // key -> { count, resetAt }
-const ATTEMPT_WINDOW_MS = 60_000;
-const ATTEMPT_MAX = 8;
-const checkRateLimit = (key) => {
-  const now = Date.now();
-  const cur = attempts.get(key);
-  if (!cur || cur.resetAt < now) {
-    attempts.set(key, { count: 1, resetAt: now + ATTEMPT_WINDOW_MS });
-    return true;
-  }
-  if (cur.count >= ATTEMPT_MAX) return false;
-  cur.count++;
-  return true;
-};
-const clearRateLimit = (key) => attempts.delete(key);
+const unlockLimiter = createRateLimiter({ windowMs: 60_000, max: 8 });
+const checkRateLimit = (key) => unlockLimiter.check(key);
+const clearRateLimit = (key) => unlockLimiter.clear(key);
 
-const MS_PER_DAY = 86400000;
-const mondayOf = (d) => {
-  const day = d.getDay();
-  const offset = day === 0 ? -6 : 1 - day;
-  return new Date(d.getTime() + offset * MS_PER_DAY);
-};
-const toISODate = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-const initialIterations = () => {
-  const start = mondayOf(new Date());
-  return [0, 1, 2].map((i) => ({
-    id: uid(),
-    startDate: toISODate(new Date(start.getTime() + i * 14 * MS_PER_DAY)),
-  }));
-};
+const initialIterations = () =>
+  initialIterationDates().map((startDate) => ({ id: uid(), startDate }));
 
 const initialPeople = () => [1, 2, 3].map((n) => ({ id: uid(), name: `Person ${n}` }));
 
@@ -217,7 +195,7 @@ app.get('/api/config', (_req, res) => res.json({ scope: { enabled: scope.enabled
 app.get('/api/plans', (_req, res) => res.json(listPlans()));
 
 app.post('/api/plans', (req, res) => {
-  const name = String(req.body?.name ?? '').trim();
+  const name = String(req.body?.name ?? '').trim().slice(0, MAX_NAME_LENGTH);
   if (!name) return res.status(400).json({ error: 'name required' });
   const base = slugify(name);
   const slug = uniqueSlug(base);
@@ -317,6 +295,7 @@ app.delete('/api/plans/:slug', (req, res) => {
     }
   }
   deletePlan.run(req.params.slug);
+  closeRoom(row.slug);
   res.json({ ok: true });
 });
 
@@ -416,6 +395,15 @@ const broadcast = (slug, fromWs, payload) => {
   }
 };
 
+// Custom close code so open tabs show "plan not found" instead of reconnecting.
+const PLAN_MISSING_CLOSE = 4404;
+function closeRoom(slug) {
+  const set = rooms.get(slug);
+  if (!set) return;
+  rooms.delete(slug);
+  for (const ws of set) ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
+}
+
 server.on('upgrade', (req, socket, head) => {
   const m = req.url && req.url.match(/^\/ws\/([^/?#]+)/);
   if (!m) {
@@ -452,8 +440,12 @@ server.on('upgrade', (req, socket, head) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (msg.type === 'update' && msg.state && typeof msg.state === 'object') {
-        const name = String(msg.state.title ?? row.name).slice(0, 200) || row.name;
-        updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
+        const name = String(msg.state.title ?? row.name).slice(0, MAX_NAME_LENGTH) || row.name;
+        const { changes } = updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
+        if (changes === 0) {
+          ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
+          return;
+        }
         broadcast(slug, ws, { type: 'state', state: msg.state });
       }
     });

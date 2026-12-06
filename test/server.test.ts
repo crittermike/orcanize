@@ -116,6 +116,14 @@ test('creates plans with unique slugs and serves them', async () => {
   assert.equal((await api('GET', '/api/plans/missing')).status, 404);
 });
 
+test('caps plan names at 200 characters on create', async () => {
+  const { body: created } = await api('POST', '/api/plans', { name: 'n'.repeat(1000) });
+  assert.equal(created.name.length, 200);
+  const { body } = await api('GET', `/api/plans/${created.slug}`);
+  assert.equal(body.name, created.name);
+  assert.equal(body.state.title, created.name);
+});
+
 test('syncs updates between clients and saves them', async () => {
   const slug = await createPlan('Sync');
   const a = await connect(slug);
@@ -239,6 +247,18 @@ test('deletes unprotected plans without a token and ignores missing ones', async
   assert.ok(!list.some(p => p.slug === slug));
 
   assert.deepEqual(await api('DELETE', '/api/plans/does-not-exist'), { status: 200, body: { ok: true } });
+});
+
+test('deleting a plan closes its open sockets with 4404', { timeout: 5000 }, async () => {
+  const slug = await createPlan('Closing');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  const closed = (ws: WebSocket) =>
+    new Promise<number>(resolve => ws.addEventListener('close', e => resolve(e.code)));
+  const codes = Promise.all([closed(a.ws), closed(b.ws)]);
+  assert.equal((await api('DELETE', `/api/plans/${slug}`)).status, 200);
+  assert.deepEqual(await codes, [4404, 4404]);
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
 });
 
 test('plans and unlock tokens survive a restart', async () => {

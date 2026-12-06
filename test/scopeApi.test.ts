@@ -58,3 +58,30 @@ test('listeners run once per store and stop after unsubscribing', () => {
   storeScope('plan-d', URL_A, unreadable('2026-01-06T00:00:00Z'));
   assert.deepEqual([a, b], [1, 2]);
 });
+
+const { scopeSourceFor } = await import('../src/scopeApi.ts');
+const ISSUE = 'https://github.com/Acme/Repo/issues/7';
+const on = (repos: string[]) => ({ enabled: true, repos });
+
+test('scopeSourceFor ignores URLs that are not GitHub issues', () => {
+  assert.equal(scopeSourceFor(undefined, on([])), null);
+  assert.equal(scopeSourceFor('https://example.com/acme/repo/issues/7', on([])), null);
+  assert.equal(scopeSourceFor('https://github.com/acme/repo/pull/7', on([])), null);
+});
+
+test('scopeSourceFor returns null when GitHub access is unknown or off', () => {
+  assert.equal(scopeSourceFor(ISSUE, null), null);
+  assert.equal(scopeSourceFor(ISSUE, { enabled: false, repos: [] }), null);
+});
+
+test('scopeSourceFor reads any repo when the allowlist is empty', () => {
+  const src = scopeSourceFor(ISSUE, on([]));
+  assert.equal(src?.source, 'github');
+  assert.equal(src?.issue.number, 7);
+});
+
+test('scopeSourceFor matches the allowlist case-insensitively and rejects other repos', () => {
+  assert.equal(scopeSourceFor(ISSUE, on(['acme/repo']))?.source, 'github');
+  assert.equal(scopeSourceFor('https://github.com/acme/repo/issues/7', on(['other/repo', 'acme/repo']))?.source, 'github');
+  assert.equal(scopeSourceFor(ISSUE, on(['acme/other'])), null);
+});
