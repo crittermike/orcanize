@@ -31,6 +31,8 @@ export type UsePlan = {
 };
 
 const SEND_DEBOUNCE_MS = 120;
+// WebSocket close code the server sends when the plan was deleted.
+const PLAN_MISSING_CLOSE = 4404;
 
 const tokenKey = (slug: string) => `plan-token:${slug}`;
 const readToken = (slug: string) => {
@@ -134,18 +136,17 @@ export function usePlan(slug: string | null): UsePlan {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         if (stopped) return;
         wsRef.current = null;
-        setConn('closed');
-        // If we have a password set and the WS closed unexpectedly, verify auth before
-        // entering an infinite reconnect loop with a stale token.
-        if (hasPassword) {
-          probeAuth();
+        if (ev.code === PLAN_MISSING_CLOSE) {
+          setConn('missing');
           return;
         }
-        retryTimer = window.setTimeout(openWs, retryDelay);
-        retryDelay = Math.min(retryDelay * 2, 8000);
+        setConn('closed');
+        // Check the plan over HTTP before reconnecting: it may have been deleted while this
+        // tab was offline (no 4404 reaches us), or our token may have gone stale.
+        probeAuth();
       };
 
       ws.onerror = () => { /* onclose follows */ };
@@ -157,7 +158,9 @@ export function usePlan(slug: string | null): UsePlan {
         if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
         const r = await fetch(`/api/plans/${encodeURIComponent(slug)}`, { headers });
         if (stopped) return;
-        if (r.status === 401) {
+        if (r.status === 404) {
+          setConn('missing');
+        } else if (r.status === 401) {
           writeToken(slug, null);
           tokenRef.current = null;
           setPasswordRequired(true);
@@ -166,8 +169,9 @@ export function usePlan(slug: string | null): UsePlan {
             if (body?.name) setPlanName(body.name);
           } catch {}
           setHasPassword(true);
-        } else if (r.ok) {
-          // Still authorized — reopen WS.
+        } else {
+          // Still authorized, or a transient server error (e.g. 502/503 during a deploy):
+          // reopen WS with backoff.
           retryTimer = window.setTimeout(openWs, retryDelay);
           retryDelay = Math.min(retryDelay * 2, 8000);
         }
@@ -229,8 +233,8 @@ export function usePlan(slug: string | null): UsePlan {
         try { ws.close(); } catch {}
       }
     };
-    // We intentionally exclude `hasPassword` and `flush` — they're refs/derived
-    // and including them would trigger duplicate reconnects.
+    // We intentionally exclude `flush` — it's derived from refs, and
+    // including it would trigger duplicate reconnects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, reloadKey]);
 
