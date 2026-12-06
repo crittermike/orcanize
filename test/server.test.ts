@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -49,6 +49,38 @@ const kill = (child: ChildProcess | null) =>
 
 const stop = () => kill(proc);
 
+test('closes malformed WebSocket paths without stopping the server', async () => {
+  await new Promise<void>((resolve, reject) => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new Error('malformed WebSocket upgrade was not closed'));
+    }, 2000);
+    socket.once('connect', () => {
+      socket.write([
+        'GET /ws/%E0%A4%A HTTP/1.1',
+        `Host: 127.0.0.1:${port}`,
+        'Connection: Upgrade',
+        'Upgrade: websocket',
+        'Sec-WebSocket-Version: 13',
+        'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+        '',
+        '',
+      ].join('\r\n'));
+    });
+    socket.once('close', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    socket.once('error', error => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+
+  assert.equal((await api('GET', '/api/health')).status, 200);
+});
+
 const api = async (method: string, url: string, body?: unknown, token?: string, at = port) => {
   const res = await fetch(base(at) + url, {
     method,
@@ -84,7 +116,7 @@ const connect = (slug: string, token?: string, at = port) =>
             setTimeout(() => fail(new Error('no message within 2s')), 2000).unref();
           });
     ws.onerror = () => reject(new Error('socket error'));
-    next().then(hello => resolve({ ws, hello, next }));
+    next().then(hello => resolve({ ws, hello, next }), reject);
   });
 
 before(async () => {
