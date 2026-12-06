@@ -395,6 +395,11 @@ const broadcast = (slug, fromWs, payload) => {
   }
 };
 
+// Light shape check for client updates: a malformed state would replace the whole plan.
+const isPlanState = state =>
+  !!state && typeof state === 'object' && !Array.isArray(state) &&
+  ['people', 'projects', 'iterations', 'assignments'].every(key => Array.isArray(state[key]));
+
 // Custom close code so open tabs show "plan not found" instead of reconnecting.
 const PLAN_MISSING_CLOSE = 4404;
 function closeRoom(slug) {
@@ -439,7 +444,7 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('message', (raw) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
-      if (msg.type === 'update' && msg.state && typeof msg.state === 'object') {
+      if (msg.type === 'update' && isPlanState(msg.state)) {
         const name = String(msg.state.title ?? row.name).slice(0, MAX_NAME_LENGTH) || row.name;
         const { changes } = updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
         if (changes === 0) {
