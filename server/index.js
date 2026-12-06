@@ -65,8 +65,8 @@ const slugify = (s) =>
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80) || 'plan';
+    .slice(0, 80)
+    .replace(/^-+|-+$/g, '') || 'plan';
 
 const uniqueSlug = (base) => {
   const exists = db.prepare('SELECT 1 FROM plans WHERE slug = ?');

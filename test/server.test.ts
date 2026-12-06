@@ -116,6 +116,11 @@ test('creates plans with unique slugs and serves them', async () => {
   assert.equal((await api('GET', '/api/plans/missing')).status, 404);
 });
 
+test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
+  const { body } = await api('POST', '/api/plans', { name: 'a'.repeat(79) + ' b' });
+  assert.equal(body.slug, 'a'.repeat(79));
+});
+
 test('caps plan names at 200 characters on create', async () => {
   const { body: created } = await api('POST', '/api/plans', { name: 'n'.repeat(1000) });
   assert.equal(created.name.length, 200);
