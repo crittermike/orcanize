@@ -1991,7 +1991,7 @@ function useTodayISO(enabled: boolean): string {
 
 /** Muted count of a person's open (unassigned) current and future weeks,
  *  behind the `open-weeks` feature flag. Hover or focus lists the weeks. */
-function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
+function OpenWeeksBadge({ weeks, ownLineBelowSm = false }: { weeks: string[] | undefined; ownLineBelowSm?: boolean }) {
   const descId = React.useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -2039,10 +2039,11 @@ function OpenWeeksBadge({ weeks }: { weeks: string[] | undefined }) {
   };
   return (
     <>
+      {ownLineBelowSm && <span aria-hidden className="order-last basis-full sm:hidden" />}
       <button
         ref={triggerRef}
         type="button"
-        className="shrink-0 cursor-default whitespace-nowrap rounded px-0.5 text-[11px] font-medium text-ink-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-200"
+        className={'shrink-0 cursor-default whitespace-nowrap rounded px-0.5 text-[11px] font-medium text-ink-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-200' + (ownLineBelowSm ? ' order-last ml-1.5 sm:order-none sm:ml-0' : '')}
         aria-describedby={descId}
         data-testid="open-weeks"
         onMouseEnter={() => update({ hover: true }, true)}
@@ -2083,7 +2084,7 @@ function OpenWeeksTooltip({ rect, text, onHover }: {
     }
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - 8 - w));
     setPos({ left, top });
-  }, [rect]);
+  }, [rect, text]);
   return createPortal(
     <div
       ref={ref}
@@ -2432,7 +2433,7 @@ function Chart(props: {
                   (rowIdx % 2 === 0 ? 'bg-white' : 'bg-ink-50')
                 }
               >
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1 sm:flex-nowrap">
                   <input
                     value={person.name}
                     onChange={e => props.renamePerson(person.id, e.target.value)}
@@ -2440,7 +2441,8 @@ function Chart(props: {
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <OpenWeeksBadge weeks={props.openWeeksByPerson?.[person.id]} />
+                  {/* Below sm the 128px column is too narrow to share, so the badge takes its own line. */}
+                  <OpenWeeksBadge weeks={props.openWeeksByPerson?.[person.id]} ownLineBelowSm />
                   <div className="flex flex-col opacity-0 group-hover/row:opacity-100">
                     <button
                       type="button"

@@ -61,6 +61,25 @@ test('open-weeks tooltip stays in the viewport and can be hovered', async ({ pag
   await expect(tip).toBeHidden();
 });
 
+test('below sm the open-weeks badge takes its own line under the name', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow' } })).json();
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto(`/${slug}`);
+  const withoutBadge = (await page.locator('input[value="Person 1"]').boundingBox())!;
+  await page.goto(`/${slug}?ff=open-weeks`);
+  const name = (await page.locator('input[value="Person 1"]').boundingBox())!;
+  const badge = (await page.getByTestId('open-weeks').first().boundingBox())!;
+  expect(badge.y).toBeGreaterThanOrEqual(name.y + name.height);
+  // The badge doesn't take any width from the name.
+  expect(Math.abs(name.width - withoutBadge.width)).toBeLessThan(1);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const wideName = (await page.locator('input[value="Person 1"]').boundingBox())!;
+  const wideBadge = (await page.getByTestId('open-weeks').first().boundingBox())!;
+  expect(wideBadge.y).toBeLessThan(wideName.y + wideName.height);
+  expect(wideBadge.x).toBeGreaterThan(wideName.x);
+});
+
 test('open-weeks tooltip does not reappear after a live update fills and reopens the weeks', async ({ page, request, baseURL }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Open weeks live' } })).json();
   await page.goto(`/${slug}?ff=open-weeks`);
