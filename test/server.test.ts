@@ -180,7 +180,17 @@ test('creates a plan from a given starting state and rejects a malformed one', a
   assert.equal(body.hasPassword, false);
   assert.deepEqual(body.state, { ...state, title: 'Next Quarter' });
 
-  for (const bad of [null, [], 'x', { ...state, assignments: undefined }]) {
+  for (const bad of [
+    null,
+    [],
+    'x',
+    { ...state, assignments: undefined },
+    { ...state, projects: [null] },
+    { ...state, people: [{ id: 'p1' }] },
+    { ...state, iterations: [{ id: 'i1' }] },
+    { ...state, assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0' }] },
+    { ...state, quarter: { ...state.quarter, buffers: [null] } },
+  ]) {
     assert.equal((await api('POST', '/api/plans', { name: 'Bad', state: bad })).status, 400);
   }
 });

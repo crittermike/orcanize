@@ -218,7 +218,7 @@ app.post('/api/plans', (req, res) => {
   const slug = uniqueSlug(base);
   // An optional starting state (e.g. next quarter's copy of a plan) replaces the fresh one.
   const given = req.body?.state;
-  if (given !== undefined && !isPlanState(given)) return res.status(400).json({ error: 'invalid state' });
+  if (given !== undefined && !isStartingState(given)) return res.status(400).json({ error: 'invalid state' });
   const now = Date.now();
   const state = given === undefined ? freshState(name) : { ...given, title: name };
   insertPlan.run(slug, name, JSON.stringify(state), now, now);
@@ -419,6 +419,27 @@ const broadcast = (slug, fromWs, payload) => {
 const isPlanState = state =>
   !!state && typeof state === 'object' && !Array.isArray(state) &&
   ['people', 'projects', 'iterations', 'assignments'].every(key => Array.isArray(state[key]));
+
+const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const hasStrings = (value, keys) => isRecord(value) && keys.every(key => typeof value[key] === 'string');
+const isQuarter = q =>
+  isRecord(q) &&
+  ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'].every(key => Number.isFinite(q[key])) &&
+  Array.isArray(q.buffers) &&
+  q.buffers.every(b => hasStrings(b, ['id', 'label']) && Number.isFinite(b.pct));
+
+// A supplied starting state is stored as-is, so check every entry the planner reads.
+const isStartingState = state =>
+  isPlanState(state) &&
+  state.people.every(p => hasStrings(p, ['id', 'name'])) &&
+  state.projects.every(p =>
+    hasStrings(p, ['id', 'name', 'color']) &&
+    (p.driId === null || p.driId === undefined || typeof p.driId === 'string') &&
+    (p.milestones === undefined || (Array.isArray(p.milestones) && p.milestones.every(m => hasStrings(m, ['id', 'name']))))) &&
+  state.iterations.every(i => hasStrings(i, ['id', 'startDate'])) &&
+  state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])) &&
+  (state.weekNotes === undefined || isRecord(state.weekNotes)) &&
+  (state.quarter === undefined || isQuarter(state.quarter));
 
 // Custom close code so open tabs show "plan not found" instead of reconnecting.
 const PLAN_MISSING_CLOSE = 4404;
