@@ -241,6 +241,18 @@ test('deletes unprotected plans without a token and ignores missing ones', async
   assert.deepEqual(await api('DELETE', '/api/plans/does-not-exist'), { status: 200, body: { ok: true } });
 });
 
+test('deleting a plan closes its open sockets with 4404', async () => {
+  const slug = await createPlan('Closing');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  const closed = (ws: WebSocket) =>
+    new Promise<number>(resolve => ws.addEventListener('close', e => resolve(e.code)));
+  const codes = Promise.all([closed(a.ws), closed(b.ws)]);
+  assert.equal((await api('DELETE', `/api/plans/${slug}`)).status, 200);
+  assert.deepEqual(await codes, [4404, 4404]);
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
+});
+
 test('plans and unlock tokens survive a restart', async () => {
   const slug = await createPlan('Durable');
   const { ws, hello } = await connect(slug);

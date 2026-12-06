@@ -31,6 +31,8 @@ export type UsePlan = {
 };
 
 const SEND_DEBOUNCE_MS = 120;
+// WebSocket close code the server sends when the plan was deleted.
+const PLAN_MISSING_CLOSE = 4404;
 
 const tokenKey = (slug: string) => `plan-token:${slug}`;
 const readToken = (slug: string) => {
@@ -134,9 +136,13 @@ export function usePlan(slug: string | null): UsePlan {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         if (stopped) return;
         wsRef.current = null;
+        if (ev.code === PLAN_MISSING_CLOSE) {
+          setConn('missing');
+          return;
+        }
         setConn('closed');
         // If we have a password set and the WS closed unexpectedly, verify auth before
         // entering an infinite reconnect loop with a stale token.
@@ -157,7 +163,9 @@ export function usePlan(slug: string | null): UsePlan {
         if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
         const r = await fetch(`/api/plans/${encodeURIComponent(slug)}`, { headers });
         if (stopped) return;
-        if (r.status === 401) {
+        if (r.status === 404) {
+          setConn('missing');
+        } else if (r.status === 401) {
           writeToken(slug, null);
           tokenRef.current = null;
           setPasswordRequired(true);

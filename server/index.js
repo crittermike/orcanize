@@ -294,6 +294,7 @@ app.delete('/api/plans/:slug', (req, res) => {
     }
   }
   deletePlan.run(req.params.slug);
+  closeRoom(row.slug);
   res.json({ ok: true });
 });
 
@@ -393,6 +394,15 @@ const broadcast = (slug, fromWs, payload) => {
   }
 };
 
+// Custom close code so open tabs show "plan not found" instead of reconnecting.
+const PLAN_MISSING_CLOSE = 4404;
+function closeRoom(slug) {
+  const set = rooms.get(slug);
+  if (!set) return;
+  rooms.delete(slug);
+  for (const ws of set) ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
+}
+
 server.on('upgrade', (req, socket, head) => {
   const m = req.url && req.url.match(/^\/ws\/([^/?#]+)/);
   if (!m) {
@@ -430,7 +440,11 @@ server.on('upgrade', (req, socket, head) => {
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (msg.type === 'update' && msg.state && typeof msg.state === 'object') {
         const name = String(msg.state.title ?? row.name).slice(0, 200) || row.name;
-        updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
+        const { changes } = updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
+        if (changes === 0) {
+          ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
+          return;
+        }
         broadcast(slug, ws, { type: 'state', state: msg.state });
       }
     });
