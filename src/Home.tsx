@@ -13,6 +13,9 @@ const slugifyClient = (s: string) =>
     .slice(0, 80)
     .replace(/^-+|-+$/g, '') || 'plan';
 
+// Matches the server's cap on `GET /api/plans?slugs=`.
+const MAX_CHECKED_SLUGS = 100;
+
 const fmtTime = (ms: number) => {
   const d = new Date(ms);
   const now = Date.now();
@@ -28,6 +31,8 @@ const fmtTime = (ms: number) => {
 export function Home() {
   const [name, setName] = useState('');
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
+  // Visited slugs sent with the last successful load; only these can be judged deleted.
+  const [checkedSlugs, setCheckedSlugs] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visited, setVisited] = useState(() => getVisited());
@@ -37,12 +42,18 @@ export function Home() {
   useEffect(() => {
     let alive = true;
     setLoadFailed(false);
-    fetch('/api/plans')
+    const slugs = getVisited().slice(0, MAX_CHECKED_SLUGS).map(v => v.slug);
+    const qs = slugs.length ? `?slugs=${encodeURIComponent(slugs.join(','))}` : '';
+    fetch('/api/plans' + qs)
       .then(r => {
         if (!r.ok) throw new Error(String(r.status));
         return r.json();
       })
-      .then(data => { if (alive) setPlans(data); })
+      .then(data => {
+        if (!alive) return;
+        setCheckedSlugs(slugs);
+        setPlans(data);
+      })
       .catch(() => { if (alive) setLoadFailed(true); });
     return () => { alive = false; };
   }, [reloadKey]);
@@ -58,8 +69,9 @@ export function Home() {
   const missingVisited = useMemo(() => {
     if (!plans) return [] as string[];
     const known = new Set(plans.map(p => p.slug));
-    return visited.map(v => v.slug).filter(s => !known.has(s));
-  }, [plans, visited]);
+    const visitedSlugs = new Set(visited.map(v => v.slug));
+    return checkedSlugs.filter(s => visitedSlugs.has(s) && !known.has(s));
+  }, [plans, visited, checkedSlugs]);
 
   useEffect(() => {
     if (missingVisited.length === 0) return;

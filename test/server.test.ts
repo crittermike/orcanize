@@ -129,6 +129,23 @@ after(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
+test('lists requested plans outside the 100 most recently updated', async () => {
+  const oldest = await createPlan('Long Ago Plan');
+  await new Promise(r => setTimeout(r, 5));
+  for (let i = 0; i < 100; i++) await createPlan(`Filler ${i}`);
+
+  const recent = (await api('GET', '/api/plans')).body as { slug: string }[];
+  assert.equal(recent.length, 100);
+  assert.ok(!recent.some(p => p.slug === oldest));
+
+  const qs = encodeURIComponent([oldest, 'never-existed', oldest, recent[0].slug].join(','));
+  const list = (await api('GET', `/api/plans?slugs=${qs}`)).body as { slug: string; name: string }[];
+  assert.equal(list.length, 101);
+  assert.equal(list.filter(p => p.slug === oldest).length, 1);
+  assert.equal(list.find(p => p.slug === oldest)?.name, 'Long Ago Plan');
+  assert.ok(!list.some(p => p.slug === 'never-existed'));
+});
+
 test('creates plans with unique slugs and serves them', async () => {
   const slug = await createPlan('Team Plan');
   assert.equal(slug, 'team-plan');

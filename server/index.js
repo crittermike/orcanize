@@ -84,6 +84,13 @@ const getPlan = (slug) =>
   ).get(slug);
 const listPlans = () =>
   db.prepare('SELECT slug, name, updated_at FROM plans ORDER BY updated_at DESC LIMIT 100').all();
+const MAX_LISTED_SLUGS = 100;
+const plansBySlug = (slugs) =>
+  slugs.length === 0
+    ? []
+    : db
+        .prepare(`SELECT slug, name, updated_at FROM plans WHERE slug IN (${slugs.map(() => '?').join(',')})`)
+        .all(...slugs);
 const insertPlan = db.prepare(
   'INSERT INTO plans (slug, name, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
 );
@@ -193,7 +200,16 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 app.get('/api/config', (_req, res) => res.json({ scope: { enabled: scope.enabled, repos: scope.repos } }));
 
-app.get('/api/plans', (_req, res) => res.json(listPlans()));
+// `?slugs=a,b` also returns those plans (e.g. this browser's visited ones) even when
+// they fall outside the recent list, so the client can tell "old" from "deleted".
+app.get('/api/plans', (req, res) => {
+  const raw = typeof req.query.slugs === 'string' ? req.query.slugs : '';
+  const slugs = [...new Set(raw.split(',').map(s => s.trim()).filter(Boolean))].slice(0, MAX_LISTED_SLUGS);
+  const plans = listPlans();
+  const listed = new Set(plans.map(p => p.slug));
+  const extra = plansBySlug(slugs.filter(s => !listed.has(s)));
+  res.json([...plans, ...extra]);
+});
 
 app.post('/api/plans', (req, res) => {
   const name = String(req.body?.name ?? '').trim().slice(0, MAX_NAME_LENGTH);
