@@ -60,3 +60,9 @@ test('passes other top-level fields through unchanged', () => {
   assert.equal(s.quarter, quarter);
   assert.equal(s.weekNotes, weekNotes);
 });
+
+test('caps an over-long title at the server plan-name length', () => {
+  const long = 'x'.repeat(250);
+  assert.equal(migrateState(base({ title: long })).title, long.slice(0, 200));
+  assert.equal(migrateState(base({ title: 'Short' })).title, 'Short');
+});

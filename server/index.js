@@ -97,7 +97,7 @@ const deletePlan = db.prepare('DELETE FROM plans WHERE slug = ?');
 
 // --- Password hashing (scrypt; encoded as scrypt$<saltHex>$<hashHex>). ---
 const SCRYPT_KEYLEN = 32;
-const MAX_NAME_LENGTH = 200;
+const MAX_NAME_LENGTH = 200; // MAX_PLAN_NAME_LENGTH in src/planName.ts
 const hashPassword = (plaintext) => {
   const salt = crypto.randomBytes(16);
   const hash = crypto.scryptSync(plaintext, salt, SCRYPT_KEYLEN);
