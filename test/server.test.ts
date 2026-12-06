@@ -190,6 +190,9 @@ test('creates a plan from a given starting state and rejects a malformed one', a
     { ...state, iterations: [{ id: 'i1' }] },
     { ...state, assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0' }] },
     { ...state, quarter: { ...state.quarter, buffers: [null] } },
+    { ...state, projects: [{ id: 'x', name: 'X', color: 'blue', releaseDate: 20270101 }] },
+    { ...state, projects: [{ id: 'x', name: 'X', color: 'blue', milestones: [{ id: 'm', name: 'M', releaseDate: 1 }] }] },
+    { ...state, weekNotes: { 'i1:0': {} } },
   ]) {
     assert.equal((await api('POST', '/api/plans', { name: 'Bad', state: bad })).status, 400);
   }

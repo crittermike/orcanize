@@ -422,6 +422,7 @@ const isPlanState = state =>
 
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const hasStrings = (value, keys) => isRecord(value) && keys.every(key => typeof value[key] === 'string');
+const optionalStrings = (value, keys) => keys.every(key => value[key] === undefined || typeof value[key] === 'string');
 const isQuarter = q =>
   isRecord(q) &&
   ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'].every(key => Number.isFinite(q[key])) &&
@@ -434,11 +435,12 @@ const isStartingState = state =>
   state.people.every(p => hasStrings(p, ['id', 'name'])) &&
   state.projects.every(p =>
     hasStrings(p, ['id', 'name', 'color']) &&
+    optionalStrings(p, ['releaseDate', 'url', 'notes']) &&
     (p.driId === null || p.driId === undefined || typeof p.driId === 'string') &&
-    (p.milestones === undefined || (Array.isArray(p.milestones) && p.milestones.every(m => hasStrings(m, ['id', 'name']))))) &&
+    (p.milestones === undefined || (Array.isArray(p.milestones) && p.milestones.every(m => hasStrings(m, ['id', 'name']) && optionalStrings(m, ['releaseDate', 'url']))))) &&
   state.iterations.every(i => hasStrings(i, ['id', 'startDate'])) &&
   state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])) &&
-  (state.weekNotes === undefined || isRecord(state.weekNotes)) &&
+  (state.weekNotes === undefined || (isRecord(state.weekNotes) && Object.values(state.weekNotes).every(n => typeof n === 'string'))) &&
   (state.quarter === undefined || isQuarter(state.quarter));
 
 // Custom close code so open tabs show "plan not found" instead of reconnecting.
