@@ -54,7 +54,7 @@ test('passes other top-level fields through unchanged', () => {
   const people = [{ id: 'x', name: 'X' }];
   const quarter = { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [] };
   const weekNotes = { 'i:0': 'note' };
-  const s = migrateState(base({ title: 'Plan', people, quarter, weekNotes }));
+  const s = migrateState(base({ title: 'Plan', people, quarter, weekNotes, iterations: [{ id: 'i', startDate: '2026-01-05' }] }));
   assert.equal(s.title, 'Plan');
   assert.equal(s.people, people);
   assert.equal(s.quarter, quarter);
@@ -65,4 +65,12 @@ test('caps an over-long title at the server plan-name length', () => {
   const long = 'x'.repeat(250);
   assert.equal(migrateState(base({ title: long })).title, long.slice(0, 200));
   assert.equal(migrateState(base({ title: 'Short' })).title, 'Short');
+});
+
+test('drops week notes whose iteration no longer exists', () => {
+  const s = migrateState(base({
+    iterations: [{ id: 'a', startDate: '2026-01-05' }],
+    weekNotes: { 'a:0': 'keep', 'a:1': 'keep too', 'gone:0': 'orphan', 'gone:1': 'orphan' },
+  }));
+  assert.deepEqual(s.weekNotes, { 'a:0': 'keep', 'a:1': 'keep too' });
 });
