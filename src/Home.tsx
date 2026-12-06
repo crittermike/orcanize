@@ -10,8 +10,8 @@ const slugifyClient = (s: string) =>
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
+    .slice(0, 80)
+    .replace(/^-+|-+$/g, '') || 'plan';
 
 const fmtTime = (ms: number) => {
   const d = new Date(ms);
@@ -67,7 +67,8 @@ export function Home() {
     setVisited(getVisited());
   }, [missingVisited]);
 
-  const slugPreview = slugifyClient(name);
+  const trimmedName = name.trim();
+  const slugPreview = trimmedName ? slugifyClient(trimmedName) : '';
 
   const create = async () => {
     if (!name.trim() || submitting) return;
