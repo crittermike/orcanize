@@ -445,7 +445,8 @@ server.on('upgrade', (req, socket, head) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (msg.type === 'update' && isPlanState(msg.state)) {
-        const name = String(msg.state.title ?? row.name).slice(0, MAX_NAME_LENGTH) || row.name;
+        const title = msg.state.title;
+        const name = (typeof title === 'string' ? title.trim().slice(0, MAX_NAME_LENGTH) : '') || row.name;
         const { changes } = updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
         if (changes === 0) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
