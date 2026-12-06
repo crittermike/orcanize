@@ -83,9 +83,15 @@ test('the URL preview matches the slug the server creates for a padded name', as
 test('an edit made right before leaving the plan in-app is saved', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Leave' } })).json();
 
+  // The plan renders from HTTP before the socket's hello; edits only send after it.
+  const hello = page.waitForEvent('websocket').then(ws =>
+    ws.waitForEvent('framereceived', f => String(f.payload).includes('"type":"hello"')),
+  );
   await page.goto(`/${slug}`);
   const name = page.locator('input[value="Person 1"]');
   await expect(name).toBeVisible();
+  await hello;
+  await page.evaluate(() => new Promise(r => setTimeout(r, 0)));
 
   // Rename, then navigate home well inside the send debounce window.
   await name.evaluate(async (el: HTMLInputElement) => {
