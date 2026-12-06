@@ -33,6 +33,8 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
+import { featureEnabled } from './featureFlags';
+import { nextQuarterState } from './nextQuarter';
 
 type ID = string;
 
@@ -1051,6 +1053,27 @@ function PlanView({
       window.prompt('Copy plan markdown:', md);
     }
   }, [state, cap, activeInitiatives, descopedInitiatives]);
+  const nextQuarterEnabled = useMemo(() => featureEnabled('next-quarter'), []);
+  const startNextQuarter = useCallback(async () => {
+    const name = `${state.title.trim() || 'Plan'} (next)`.slice(0, MAX_PLAN_NAME_LENGTH);
+    const ok = window.confirm(
+      `Create "${name}" with this plan's people, projects and quarter setup?\n\n` +
+      'The chart and week notes start empty. The password is not copied, so anyone with the new plan\'s link can open it. This plan stays unchanged.',
+    );
+    if (!ok) return;
+    try {
+      const r = await fetch('/api/plans', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name, state: nextQuarterState(state, name, uid) }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      const { slug: nextSlug } = await r.json();
+      navigate('/' + nextSlug);
+    } catch {
+      window.alert('Could not create the next quarter\'s plan. Try again.');
+    }
+  }, [state]);
   useEffect(() => {
     try { localStorage.setItem(TRANSPOSED_KEY, transposed ? '1' : '0'); } catch {}
     // re-trigger auto-scroll on layout swap
@@ -1181,6 +1204,9 @@ function PlanView({
               title: cap.hasConfiguredQuarter ? 'Edit team size, weeks, buffers' : 'Set up your quarter to enable capacity tracking',
             },
             { label: 'Copy markdown', icon: <IconClipboard />, onClick: copyMarkdown, title: 'Copy a markdown summary of the plan to share with stakeholders' },
+            ...(nextQuarterEnabled
+              ? [{ label: 'Start next quarter from this plan', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' } as OverflowItem]
+              : []),
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
@@ -1522,6 +1548,7 @@ const iconSvg = (path: React.ReactNode) => (
 const IconUndo = () => iconSvg(<><path d="M5.5 3.5L2.5 6.5l3 3" /><path d="M2.5 6.5h7a3.5 3.5 0 0 1 0 7H7" /></>);
 const IconRedo = () => iconSvg(<><path d="M10.5 3.5l3 3-3 3" /><path d="M13.5 6.5h-7a3.5 3.5 0 0 0 0 7H9" /></>);
 const IconArrowLeft = () => iconSvg(<><path d="M12.5 8H3.5" /><path d="M7 4l-3.5 4L7 12" /></>);
+const IconArrowRight = () => iconSvg(<><path d="M3.5 8h9" /><path d="M9 4l3.5 4L9 12" /></>);
 const IconGear = () => iconSvg(<>
   <circle cx="8" cy="8" r="2.25" />
   <path d="M8 1.5v1.7M8 12.8v1.7M14.5 8h-1.7M3.2 8H1.5M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2M12.6 12.6l-1.2-1.2M4.6 4.6L3.4 3.4" />

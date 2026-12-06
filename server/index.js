@@ -216,8 +216,11 @@ app.post('/api/plans', (req, res) => {
   if (!name) return res.status(400).json({ error: 'name required' });
   const base = slugify(name);
   const slug = uniqueSlug(base);
+  // An optional starting state (e.g. next quarter's copy of a plan) replaces the fresh one.
+  const given = req.body?.state;
+  if (given !== undefined && !isPlanState(given)) return res.status(400).json({ error: 'invalid state' });
   const now = Date.now();
-  const state = freshState(name);
+  const state = given === undefined ? freshState(name) : { ...given, title: name };
   insertPlan.run(slug, name, JSON.stringify(state), now, now);
   res.json({ slug, name });
 });

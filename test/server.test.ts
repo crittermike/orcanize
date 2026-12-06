@@ -165,6 +165,26 @@ test('creates plans with unique slugs and serves them', async () => {
   assert.equal((await api('GET', '/api/plans/missing')).status, 404);
 });
 
+test('creates a plan from a given starting state and rejects a malformed one', async () => {
+  const state = {
+    title: 'ignored',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', driId: 'p1' }],
+    iterations: [{ id: 'i1', startDate: '2026-09-28' }],
+    assignments: [],
+    quarter: { engineers: 4, weeksInQuarter: 13, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [] },
+  };
+  const { status, body: created } = await api('POST', '/api/plans', { name: '  Next Quarter  ', state });
+  assert.equal(status, 200);
+  const { body } = await api('GET', `/api/plans/${created.slug}`);
+  assert.equal(body.hasPassword, false);
+  assert.deepEqual(body.state, { ...state, title: 'Next Quarter' });
+
+  for (const bad of [null, [], 'x', { ...state, assignments: undefined }]) {
+    assert.equal((await api('POST', '/api/plans', { name: 'Bad', state: bad })).status, 400);
+  }
+});
+
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
   const { body } = await api('POST', '/api/plans', { name: 'a'.repeat(79) + ' b' });
   assert.equal(body.slug, 'a'.repeat(79));
