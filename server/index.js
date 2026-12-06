@@ -416,7 +416,13 @@ server.on('upgrade', (req, socket, head) => {
     socket.destroy();
     return;
   }
-  const slug = decodeURIComponent(m[1]);
+  let slug;
+  try {
+    slug = decodeURIComponent(m[1]);
+  } catch {
+    socket.destroy();
+    return;
+  }
   const row = getPlan(slug);
   if (!row) {
     socket.destroy();
