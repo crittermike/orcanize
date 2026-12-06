@@ -70,3 +70,12 @@ test('a tab reconnects when the post-close probe hits a transient server error',
   await expect.poll(() => sockets, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
 });
+
+test('the URL preview matches the slug the server creates for a padded name', async ({ page, request }) => {
+  const name = ` ${'a'.repeat(78)} b `;
+  await page.goto('/');
+  await page.getByPlaceholder('e.g. Q4 Big Orca Plan').fill(name);
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  await expect(page.getByText('URL preview:').locator('span')).toHaveText(`/${slug}`);
+  expect((await request.delete(`/api/plans/${slug}`)).status()).toBe(200);
+});

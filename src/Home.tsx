@@ -67,7 +67,8 @@ export function Home() {
     setVisited(getVisited());
   }, [missingVisited]);
 
-  const slugPreview = name.trim() ? slugifyClient(name) : '';
+  const trimmedName = name.trim();
+  const slugPreview = trimmedName ? slugifyClient(trimmedName) : '';
 
   const create = async () => {
     if (!name.trim() || submitting) return;
