@@ -144,6 +144,26 @@ test('syncs updates between clients and saves them', async () => {
   b.ws.close();
 });
 
+test('ignores malformed plan state from WebSocket updates', async () => {
+  const slug = await createPlan('Shape');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  assert.equal((await a.next()).peers, 2);
+  const before = (await api('GET', `/api/plans/${slug}`)).body.state;
+
+  b.ws.send(JSON.stringify({ type: 'update', state: [] }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { title: 'x' } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: {} } }));
+  // Updates are handled in order, so the next broadcast must be this valid one.
+  const valid = { ...before, title: 'Valid' };
+  b.ws.send(JSON.stringify({ type: 'update', state: valid }));
+  const msg = await a.next();
+  assert.deepEqual(msg.state, valid);
+  assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, valid);
+  a.ws.close();
+  b.ws.close();
+});
+
 test('password protects HTTP and WebSocket access', async () => {
   const slug = await createPlan('Secret');
   const set = await api('POST', `/api/plans/${slug}/password`, { newPassword: 'hunter2' });
