@@ -44,6 +44,7 @@ Run `npm run build` before claiming code changes are complete — it both typech
 
 ### Backend / infra
 - `server/index.js`: SQLite schema + migrations (password columns are idempotent `ALTER TABLE`s), REST API, static frontend serving, WebSocket room management (one room per slug), and the initial plan state used when a new plan is created. Loads `.env` from the repo root when present.
+- `server/dates.js`: calendar-day date helpers for new plans' first iterations (`initialIterationDates`; tested in `test/dates.test.ts`).
 - `server/scope.js`: GitHub connector for scope tracking. Reads an issue's sub-issue tree and each issue's history over GraphQL with `GITHUB_TOKEN` (a milestone's small parent epic is fetched too, for moves and finished milestones' pace), caches the last complete result per issue in the `scope_cache` table, and refreshes in the background after 15 minutes. Partial or failed fetches never replace cached data.
 - `Dockerfile`, `fly.toml`: Fly.io deployment and production container setup. `min_machines_running = 1` keeps WS reconnects snappy.
 - `.github/workflows/ci.yml`: typecheck, build, unit/server tests, and Playwright smoke test (`e2e/`, Chromium only) on push to `main` and on PRs; deploys `main` to Fly after they pass.
