@@ -97,6 +97,7 @@ const deletePlan = db.prepare('DELETE FROM plans WHERE slug = ?');
 
 // --- Password hashing (scrypt; encoded as scrypt$<saltHex>$<hashHex>). ---
 const SCRYPT_KEYLEN = 32;
+const MAX_NAME_LENGTH = 200;
 const hashPassword = (plaintext) => {
   const salt = crypto.randomBytes(16);
   const hash = crypto.scryptSync(plaintext, salt, SCRYPT_KEYLEN);
@@ -194,7 +195,7 @@ app.get('/api/config', (_req, res) => res.json({ scope: { enabled: scope.enabled
 app.get('/api/plans', (_req, res) => res.json(listPlans()));
 
 app.post('/api/plans', (req, res) => {
-  const name = String(req.body?.name ?? '').trim();
+  const name = String(req.body?.name ?? '').trim().slice(0, MAX_NAME_LENGTH);
   if (!name) return res.status(400).json({ error: 'name required' });
   const base = slugify(name);
   const slug = uniqueSlug(base);
@@ -429,7 +430,7 @@ server.on('upgrade', (req, socket, head) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (msg.type === 'update' && msg.state && typeof msg.state === 'object') {
-        const name = String(msg.state.title ?? row.name).slice(0, 200) || row.name;
+        const name = String(msg.state.title ?? row.name).slice(0, MAX_NAME_LENGTH) || row.name;
         updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
         broadcast(slug, ws, { type: 'state', state: msg.state });
       }
