@@ -88,7 +88,8 @@ const insertPlan = db.prepare(
   'INSERT INTO plans (slug, name, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
 );
 const updatePlan = db.prepare(
-  'UPDATE plans SET state = ?, name = ?, updated_at = ? WHERE slug = ?',
+  // A blank name keeps the stored one, so a stale socket can't revert a rename.
+  "UPDATE plans SET state = ?, name = COALESCE(NULLIF(?, ''), name), updated_at = ? WHERE slug = ?",
 );
 const updatePlanPassword = db.prepare(
   'UPDATE plans SET password_hash = ?, password_version = password_version + 1, updated_at = ? WHERE slug = ?',
@@ -446,7 +447,7 @@ server.on('upgrade', (req, socket, head) => {
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (msg.type === 'update' && isPlanState(msg.state)) {
         const title = msg.state.title;
-        const name = (typeof title === 'string' ? title.trim().slice(0, MAX_NAME_LENGTH) : '') || row.name;
+        const name = typeof title === 'string' ? title.trim().slice(0, MAX_NAME_LENGTH) : '';
         const { changes } = updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
         if (changes === 0) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
