@@ -42,3 +42,31 @@ test('a tab that misses the delete close shows the plan is gone instead of recon
 
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
 });
+
+test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Flaky' } })).json();
+
+  let sockets = 0;
+  let first: import('@playwright/test').WebSocketRoute | null = null;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    sockets++;
+    if (!first) first = ws;
+    ws.connectToServer();
+  });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect.poll(() => sockets).toBe(1);
+
+  // The first probe after the close sees a 503, as during a deploy restart.
+  let probes = 0;
+  await page.route(`**/api/plans/${slug}`, route => {
+    if (probes++ === 0) return route.fulfill({ status: 503, body: 'unavailable' });
+    return route.continue();
+  });
+  await first!.close({ code: 4000, reason: 'connection lost' });
+
+  await expect.poll(() => probes).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => sockets, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+});

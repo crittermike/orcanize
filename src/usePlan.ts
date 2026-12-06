@@ -169,8 +169,9 @@ export function usePlan(slug: string | null): UsePlan {
             if (body?.name) setPlanName(body.name);
           } catch {}
           setHasPassword(true);
-        } else if (r.ok) {
-          // Still authorized — reopen WS.
+        } else {
+          // Still authorized, or a transient server error (e.g. 502/503 during a deploy):
+          // reopen WS with backoff.
           retryTimer = window.setTimeout(openWs, retryDelay);
           retryDelay = Math.min(retryDelay * 2, 8000);
         }
