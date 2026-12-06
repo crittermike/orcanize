@@ -95,6 +95,11 @@ export function usePlan(slug: string | null): UsePlan {
     [flush],
   );
 
+  // Send a debounced edit before leaving the plan in-app (unmount or slug change). Declared
+  // before the connect effect so this cleanup runs while its socket is still open. A
+  // `reloadKey` reload doesn't re-run this; it resends `pendingRef` after the next hello.
+  useEffect(() => () => flush(), [slug, flush]);
+
   useEffect(() => {
     if (!slug) return;
     let stopped = false;

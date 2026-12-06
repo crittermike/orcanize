@@ -79,3 +79,30 @@ test('the URL preview matches the slug the server creates for a padded name', as
   await expect(page.getByText('URL preview:').locator('span')).toHaveText(`/${slug}`);
   expect((await request.delete(`/api/plans/${slug}`)).status()).toBe(200);
 });
+
+test('an edit made right before leaving the plan in-app is saved', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Leave' } })).json();
+
+  // The plan renders from HTTP before the socket's hello; edits only send after it.
+  const hello = page.waitForEvent('websocket').then(ws =>
+    ws.waitForEvent('framereceived', f => String(f.payload).includes('"type":"hello"')),
+  );
+  await page.goto(`/${slug}`);
+  const name = page.locator('input[value="Person 1"]');
+  await expect(name).toBeVisible();
+  await hello;
+  await page.evaluate(() => new Promise(r => setTimeout(r, 0)));
+
+  // Rename, then navigate home well inside the send debounce window.
+  await name.evaluate(async (el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, 'Renamed');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 0));
+    window.history.pushState(null, '', '/');
+    window.dispatchEvent(new Event('app-navigate'));
+  });
+
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people[0].name)
+    .toBe('Renamed');
+});
