@@ -149,6 +149,25 @@ test('syncs updates between clients and saves them', async () => {
   b.ws.close();
 });
 
+test('derives the plan name from WebSocket titles like plan creation does', async () => {
+  const slug = await createPlan('Original');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  assert.equal((await a.next()).peers, 2);
+  const listedName = async () =>
+    ((await api('GET', '/api/plans')).body as { slug: string; name: string }[]).find(p => p.slug === slug)?.name;
+
+  for (const [title, expected] of [['   ', 'Original'], [42, 'Original'], [{}, 'Original'], ['  Roadmap  ', 'Roadmap'], ['   ', 'Roadmap'], [42, 'Roadmap']]) {
+    const state = { ...b.hello.state, title };
+    b.ws.send(JSON.stringify({ type: 'update', state }));
+    assert.deepEqual((await a.next()).state, state);
+    assert.equal(await listedName(), expected);
+    assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, state);
+  }
+  a.ws.close();
+  b.ws.close();
+});
+
 test('ignores malformed plan state from WebSocket updates', async () => {
   const slug = await createPlan('Shape');
   const a = await connect(slug);
