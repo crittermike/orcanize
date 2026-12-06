@@ -5,7 +5,8 @@ import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
 /** Migrate plan state from older schemas so old plans keep working.
  *  Convert legacy estimates to EM, leave release dates unset on older plans, and
  *  drop milestone references that no longer match a milestone of their project,
- *  and cap the title at the server's plan-name length so it matches the plans list. */
+ *  cap the title at the server's plan-name length so it matches the plans list,
+ *  and drop week notes whose iteration was removed. */
 export function migrateState(raw: any): PlanState {
   if (!raw || typeof raw !== 'object') return raw;
   const projects = Array.isArray(raw.projects)
@@ -27,5 +28,17 @@ export function migrateState(raw: any): PlanState {
   const title = typeof raw.title === 'string' && raw.title.length > MAX_PLAN_NAME_LENGTH
     ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
     : raw.title;
-  return { ...raw, title, projects, assignments } as PlanState;
+  const weekNotes = pruneWeekNotes(raw.weekNotes, raw.iterations);
+  return { ...raw, title, projects, assignments, weekNotes } as PlanState;
+}
+
+/** Drop notes for weeks (`<iterationId>:<n>`) whose iteration no longer exists.
+ *  Returns the same object when nothing is dropped. */
+function pruneWeekNotes(weekNotes: any, iterations: any): any {
+  if (!weekNotes || typeof weekNotes !== 'object' || !Array.isArray(iterations)) return weekNotes;
+  const ids = new Set(iterations.filter(Boolean).map((i: any) => i.id));
+  const keys = Object.keys(weekNotes);
+  const kept = keys.filter(k => ids.has(k.slice(0, k.lastIndexOf(':'))));
+  if (kept.length === keys.length) return weekNotes;
+  return Object.fromEntries(kept.map(k => [k, weekNotes[k]]));
 }

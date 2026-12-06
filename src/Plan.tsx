@@ -824,10 +824,16 @@ function PlanView({
     showUndoToast('Removed iteration');
     setState(s => {
       const weekIds = new Set([`${iterationId}:0`, `${iterationId}:1`]);
+      let weekNotes = s.weekNotes;
+      if (weekNotes && [...weekIds].some(w => w in weekNotes!)) {
+        weekNotes = { ...weekNotes };
+        for (const w of weekIds) delete weekNotes[w];
+      }
       return {
         ...s,
         iterations: s.iterations.filter(i => i.id !== iterationId),
         assignments: s.assignments.filter(a => !weekIds.has(a.weekId)),
+        weekNotes,
       };
     });
   };
