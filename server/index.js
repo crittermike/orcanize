@@ -7,6 +7,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
+import { initialIterationDates } from './dates.js';
 import { createRateLimiter } from './rateLimit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -166,23 +167,10 @@ const unlockLimiter = createRateLimiter({ windowMs: 60_000, max: 8 });
 const checkRateLimit = (key) => unlockLimiter.check(key);
 const clearRateLimit = (key) => unlockLimiter.clear(key);
 
-const MS_PER_DAY = 86400000;
-const mondayOf = (d) => {
-  const day = d.getDay();
-  const offset = day === 0 ? -6 : 1 - day;
-  return new Date(d.getTime() + offset * MS_PER_DAY);
-};
-const toISODate = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-const initialIterations = () => {
-  const start = mondayOf(new Date());
-  return [0, 1, 2].map((i) => ({
-    id: uid(),
-    startDate: toISODate(new Date(start.getTime() + i * 14 * MS_PER_DAY)),
-  }));
-};
+const initialIterations = () =>
+  initialIterationDates().map((startDate) => ({ id: uid(), startDate }));
 
 const initialPeople = () => [1, 2, 3].map((n) => ({ id: uid(), name: `Person ${n}` }));
 
