@@ -37,3 +37,16 @@ test('unlock limiter resets a key after its own window between sweeps, and on cl
   limiter.clear('k');
   assert.equal(limiter.check('k'), true);
 });
+
+test('unlock limiter clears every key for a renamed slug', () => {
+  const limiter = createRateLimiter({ windowMs: 1000, max: 1 });
+  limiter.check('unlock:old:ip1');
+  limiter.check('unlock:old:ip2');
+  limiter.check('unlock:other:ip1');
+
+  limiter.clearPrefix('unlock:old:');
+
+  assert.equal(limiter.size, 1);
+  assert.equal(limiter.check('unlock:old:ip1'), true);
+  assert.equal(limiter.check('unlock:other:ip1'), false);
+});
