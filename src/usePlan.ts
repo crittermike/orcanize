@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlanState } from './types';
-import { recordVisit } from './visited';
+import { recordVisit, renameVisit } from './visited';
 import { migrateState } from './migrate';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'missing';
@@ -27,6 +27,9 @@ export type UsePlan = {
   /** Set / change / clear (newPassword === null) the plan password. */
   changePassword: (args: { currentPassword?: string; newPassword: string | null }) => Promise<
     { ok: true } | { ok: false; error: PasswordError; message?: string }
+  >;
+  renameSlug: (newSlug: string) => Promise<
+    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'unknown' }
   >;
 };
 
@@ -338,6 +341,38 @@ export function usePlan(slug: string | null): UsePlan {
     [slug],
   );
 
+  const renameSlug = useCallback(
+    async (newSlug: string) => {
+      if (!slug) return { ok: false as const, error: 'unknown' as const };
+      let r: Response;
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
+        r = await fetch(`/api/plans/${encodeURIComponent(slug)}/rename`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ slug: newSlug }),
+        });
+      } catch {
+        return { ok: false as const, error: 'unknown' as const };
+      }
+      if (r.status === 400) return { ok: false as const, error: 'invalid_slug' as const };
+      if (r.status === 401) return { ok: false as const, error: 'auth_required' as const };
+      if (r.status === 404) return { ok: false as const, error: 'unknown' as const };
+      if (r.status === 409) return { ok: false as const, error: 'slug_exists' as const };
+      if (!r.ok) return { ok: false as const, error: 'unknown' as const };
+      const body = await r.json();
+      if (body?.token) {
+        writeToken(newSlug, body.token);
+        writeToken(slug, null);
+        tokenRef.current = body.token;
+      }
+      renameVisit(slug, newSlug);
+      return { ok: true as const };
+    },
+    [slug],
+  );
+
   return {
     state,
     setState,
@@ -350,5 +385,6 @@ export function usePlan(slug: string | null): UsePlan {
     retryLoad,
     submitPassword,
     changePassword,
+    renameSlug,
   };
 }

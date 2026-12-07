@@ -296,6 +296,40 @@ test('password protects HTTP and WebSocket access', async () => {
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
 });
 
+test('renames a plan atomically, preserves password access, and closes old sockets', async () => {
+  const slug = await createPlan('Rename source');
+  const conflictSlug = await createPlan('Already taken');
+  const token = (await api('POST', `/api/plans/${slug}/password`, { newPassword: 'hunter2' })).body.token as string;
+  const { ws } = await connect(slug, token);
+  const closed = new Promise<{ code: number; reason: string }>(resolve => {
+    ws.onclose = event => resolve({ code: event.code, reason: event.reason });
+  });
+  const url = `/api/plans/${slug}/rename`;
+
+  assert.equal((await api('POST', url, { slug: 'another-name' })).status, 401);
+  assert.equal((await api('POST', url, { slug: 'another-name' }, 'invalid-token')).status, 401);
+  assert.equal((await api('POST', url, { slug: conflictSlug }, token)).status, 409);
+
+  for (const invalidSlug of ['', 'Uppercase', '-leading', 'trailing-', 'two words', 'a'.repeat(81)]) {
+    assert.equal((await api('POST', url, { slug: invalidSlug }, token)).status, 400);
+  }
+  assert.equal((await api('POST', '/api/plans/missing/rename', { slug: 'another-name' })).status, 404);
+
+  const renamed = await api('POST', url, { slug: 'another-name' }, token);
+  assert.equal(renamed.status, 200);
+  assert.equal(renamed.body.slug, 'another-name');
+  assert.equal(typeof renamed.body.token, 'string');
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
+  assert.equal((await api('GET', '/api/plans/another-name')).status, 401);
+  assert.equal((await api('GET', '/api/plans/another-name', undefined, token)).status, 401);
+  const saved = await api('GET', '/api/plans/another-name', undefined, renamed.body.token);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.name, 'Rename source');
+  assert.equal(saved.body.hasPassword, true);
+  assert.deepEqual(saved.body.state.people.map((person: { name: string }) => person.name), ['Person 1', 'Person 2', 'Person 3']);
+  assert.deepEqual(await closed, { code: 4404, reason: 'plan_renamed' });
+});
+
 test('unlock rate limits wrong passwords and resets after a correct one', async () => {
   const lockedSlug = await createPlan('Brute forced');
   await api('POST', `/api/plans/${lockedSlug}/password`, { newPassword: 'hunter2' });

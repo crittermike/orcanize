@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forgetVisit, getVisited, recordVisit } from '../src/visited.ts';
+import { forgetVisit, getVisited, recordVisit, renameVisit } from '../src/visited.ts';
 
 function setup(initialValue: string | null = null) {
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -63,6 +63,22 @@ test('forgetVisit removes only the requested slug', (t) => {
   forgetVisit('remove');
 
   assert.deepEqual(getVisited(), [{ slug: 'keep', visitedAt: 100 }]);
+});
+
+test('renameVisit moves the current browser’s visit to the new slug', (t) => {
+  const env = setup();
+  t.after(env.restore);
+  env.setNow(100);
+  recordVisit('old-plan');
+  env.setNow(200);
+  recordVisit('other');
+
+  renameVisit('old-plan', 'new-plan');
+
+  assert.deepEqual(getVisited(), [
+    { slug: 'other', visitedAt: 200 },
+    { slug: 'new-plan', visitedAt: 100 },
+  ]);
 });
 
 test('malformed stored JSON is ignored and can be replaced by a new visit', (t) => {
