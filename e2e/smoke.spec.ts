@@ -58,6 +58,22 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   expect(next.iterations).toHaveLength(sourceState.iterations.length);
 });
 
+test('changes a plan URL from the overflow menu', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Change URL' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  const changeUrl = page.getByRole('button', { name: 'Change URL' });
+  await expect(changeUrl).toBeVisible();
+
+  page.once('dialog', dialog => dialog.accept('renamed-plan'));
+  await changeUrl.click();
+  await expect(page).toHaveURL(/\/renamed-plan$/);
+  expect((await request.get(`/api/plans/${slug}`)).status()).toBe(404);
+  expect((await request.get('/api/plans/renamed-plan')).status()).toBe(200);
+});
+
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone' } })).json();
 

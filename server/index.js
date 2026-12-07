@@ -102,6 +102,7 @@ const updatePlanPassword = db.prepare(
   'UPDATE plans SET password_hash = ?, password_version = password_version + 1, updated_at = ? WHERE slug = ?',
 );
 const deletePlan = db.prepare('DELETE FROM plans WHERE slug = ?');
+const renamePlan = db.prepare('UPDATE plans SET slug = ?, updated_at = ? WHERE slug = ?');
 
 // --- Password hashing (scrypt; encoded as scrypt$<saltHex>$<hashHex>). ---
 const SCRYPT_KEYLEN = 32;
@@ -175,6 +176,7 @@ const tokenFromUrl = (rawUrl) => {
 const unlockLimiter = createRateLimiter({ windowMs: 60_000, max: 8 });
 const checkRateLimit = (key) => unlockLimiter.check(key);
 const clearRateLimit = (key) => unlockLimiter.clear(key);
+const clearRateLimitPrefix = (prefix) => unlockLimiter.clearPrefix(prefix);
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -303,6 +305,41 @@ app.post('/api/plans/:slug/password', (req, res) => {
     return res.json({ token: null, hasPassword: false });
   }
   res.json({ token: issueToken(after.slug, after.password_version), hasPassword: true });
+});
+
+app.post('/api/plans/:slug/rename', (req, res) => {
+  const row = getPlan(req.params.slug);
+  if (!row) return res.status(404).json({ error: 'not found' });
+
+  if (row.password_hash && !verifyToken(row.slug, row.password_version, tokenFromReq(req))) {
+    return res.status(401).json({ error: 'auth_required' });
+  }
+
+  const newSlug = req.body?.slug;
+  if (typeof newSlug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug) || newSlug.length > 80) {
+    return res.status(400).json({ error: 'invalid_slug' });
+  }
+  if (newSlug !== row.slug && getPlan(newSlug)) {
+    return res.status(409).json({ error: 'slug_exists' });
+  }
+
+  try {
+    renamePlan.run(newSlug, Date.now(), row.slug);
+  } catch (error) {
+    if (error?.code === 'SQLITE_CONSTRAINT_PRIMARYKEY' || error?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      return res.status(409).json({ error: 'slug_exists' });
+    }
+    throw error;
+  }
+
+  if (newSlug !== row.slug) {
+    closeRoom(row.slug, 'plan_renamed');
+    clearRateLimitPrefix(`unlock:${row.slug}:`);
+  }
+  res.json({
+    slug: newSlug,
+    token: issueToken(newSlug, row.password_version),
+  });
 });
 
 app.delete('/api/plans/:slug', (req, res) => {
@@ -443,13 +480,13 @@ const isStartingState = state =>
   (state.weekNotes === undefined || (isRecord(state.weekNotes) && Object.values(state.weekNotes).every(n => typeof n === 'string'))) &&
   (state.quarter === undefined || isQuarter(state.quarter));
 
-// Custom close code so open tabs show "plan not found" instead of reconnecting.
+// Custom close code so open tabs show "plan not found" after deletion or rename.
 const PLAN_MISSING_CLOSE = 4404;
-function closeRoom(slug) {
+function closeRoom(slug, reason = 'plan_deleted') {
   const set = rooms.get(slug);
   if (!set) return;
   rooms.delete(slug);
-  for (const ws of set) ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
+  for (const ws of set) ws.close(PLAN_MISSING_CLOSE, reason);
 }
 
 server.on('upgrade', (req, socket, head) => {

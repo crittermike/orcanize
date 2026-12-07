@@ -24,6 +24,11 @@ export const createRateLimiter = ({ windowMs, max, now = Date.now }) => {
       return true;
     },
     clear: (key) => attempts.delete(key),
+    clearPrefix(prefix) {
+      for (const key of attempts.keys()) {
+        if (key.startsWith(prefix)) attempts.delete(key);
+      }
+    },
     get size() {
       return attempts.size;
     },
