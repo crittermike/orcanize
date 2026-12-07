@@ -181,3 +181,28 @@ test('the projects table numbers active projects by position after a descope', a
   await expect(page.locator('tr', { hasText: 'Bravo' }).locator('[data-rank]')).toHaveText('1');
   await expect(page.locator('tr', { hasText: 'Charlie' }).locator('[data-rank]')).toHaveText('2');
 });
+
+test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo notes' } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
+  await dialog.getByPlaceholder('e.g. SE1 backfill').pressSequentially('hello world');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(async () => (await quarterOf())?.engineersNote).toBe('hello world');
+
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await undo.click();
+  await expect.poll(async () => (await quarterOf())?.engineersNote ?? '').toBe('');
+  expect((await quarterOf()).buffers).toHaveLength(1);
+
+  await undo.click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
+});
