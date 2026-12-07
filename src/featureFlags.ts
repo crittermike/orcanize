@@ -19,9 +19,10 @@ export function applyFlagParams(search: string, storage: Pick<Storage, 'setItem'
   }
 }
 
-export function isFlagOn(flag: FeatureFlag, storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): boolean {
+export function isFlagOn(flag: FeatureFlag, storage?: Pick<Storage, 'getItem'>): boolean {
   try {
-    return storage?.getItem(storageKey(flag)) === '1';
+    // Reading globalThis.localStorage can itself throw when browser policy blocks storage.
+    return (storage ?? globalThis.localStorage)?.getItem(storageKey(flag)) === '1';
   } catch {
     return false;
   }

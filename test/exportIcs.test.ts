@@ -76,3 +76,14 @@ test('feature flag is off by default and toggled by ?ff=', () => {
   applyFlagParams('?ff=-release-ics', storage);
   assert.equal(isFlagOn('release-ics', storage), false);
 });
+
+test('feature flag stays off when localStorage access throws', () => {
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+  try {
+    assert.equal(isFlagOn('release-ics'), false);
+  } finally {
+    if (desc) Object.defineProperty(globalThis, 'localStorage', desc);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});
