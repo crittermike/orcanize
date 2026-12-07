@@ -48,3 +48,12 @@ export function forgetVisit(slug: string) {
     write(s);
   }
 }
+
+export function renameVisit(oldSlug: string, newSlug: string) {
+  const s = read();
+  if (oldSlug in s) {
+    s[newSlug] = Math.max(s[oldSlug], s[newSlug] ?? 0);
+    delete s[oldSlug];
+    write(s);
+  }
+}

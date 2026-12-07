@@ -338,10 +338,14 @@ export function QuarterModal({
   onClose,
   info,
   updateQuarter,
+  editQuarterText,
   addBuffer,
   updateBuffer,
+  editBufferText,
   removeBuffer,
   installDefaultBuffers,
+  onTextFocus,
+  onTextBlur,
 }: {
   open: boolean;
   onClose: () => void;
@@ -349,9 +353,19 @@ export function QuarterModal({
   updateQuarter: (patch: Partial<Quarter>) => void;
   addBuffer: () => void;
   updateBuffer: (id: ID, patch: Partial<Buffer>) => void;
+  /** Free-text edits that don't push undo; onTextFocus / onTextBlur record one step per edit. */
+  editQuarterText: (patch: Partial<Quarter>) => void;
+  editBufferText: (id: ID, patch: Partial<Pick<Buffer, 'label' | 'note'>>) => void;
   removeBuffer: (id: ID) => void;
   installDefaultBuffers: () => void;
+  onTextFocus: () => void;
+  onTextBlur: () => void;
 }) {
+  // Escape can close the modal mid-edit without a blur; still record the edit.
+  const onTextBlurRef = useRef(onTextBlur);
+  onTextBlurRef.current = onTextBlur;
+  useEffect(() => () => onTextBlurRef.current(), []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -448,7 +462,9 @@ export function QuarterModal({
             </span>
             <textarea
               value={quarter.engineersNote ?? ''}
-              onChange={e => updateQuarter({ engineersNote: e.target.value })}
+              onChange={e => editQuarterText({ engineersNote: e.target.value })}
+              onFocus={onTextFocus}
+              onBlur={onTextBlur}
               rows={2}
               placeholder="e.g. SE1 backfill, Sofia ramp 0.75, Steve off-team"
               className="block w-full resize-y rounded-lg border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
@@ -498,7 +514,9 @@ export function QuarterModal({
                         <td className="px-3 py-1.5">
                           <input
                             value={b.label}
-                            onChange={e => updateBuffer(b.id, { label: e.target.value })}
+                            onChange={e => editBufferText(b.id, { label: e.target.value })}
+                            onFocus={onTextFocus}
+                            onBlur={onTextBlur}
                             className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink-900 outline-none transition hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
@@ -517,7 +535,9 @@ export function QuarterModal({
                         <td className="px-3 py-1.5">
                           <input
                             value={b.note ?? ''}
-                            onChange={e => updateBuffer(b.id, { note: e.target.value || undefined })}
+                            onChange={e => editBufferText(b.id, { note: e.target.value || undefined })}
+                            onFocus={onTextFocus}
+                            onBlur={onTextBlur}
                             placeholder="optional note"
                             className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-300 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />

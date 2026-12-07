@@ -288,6 +288,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     retryLoad,
     submitPassword,
     changePassword,
+    renameSlug,
   } = usePlan(slug);
 
   if (conn === 'missing') {
@@ -334,6 +335,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
         peers={peers}
         hasPassword={hasPassword}
         changePassword={changePassword}
+        renameSlug={renameSlug}
       />
       <OfflineBanner conn={conn} />
     </>
@@ -431,6 +433,7 @@ function PlanView({
   peers,
   hasPassword,
   changePassword,
+  renameSlug,
 }: {
   slug: string;
   /** Project to open on load, from a /<slug>/p/<projectId> link. */
@@ -442,6 +445,9 @@ function PlanView({
   hasPassword: boolean;
   changePassword: (args: { currentPassword?: string; newPassword: string | null }) => Promise<
     { ok: true } | { ok: false; error: PasswordError; message?: string }
+  >;
+  renameSlug: (newSlug: string) => Promise<
+    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'unknown' }
   >;
 }) {
   // Set page title to plan name
@@ -721,6 +727,23 @@ function PlanView({
       };
     });
   };
+  // Text edits; undo is captured via onTextFocus / onTextBlur
+  const editQuarterText = (patch: Partial<NonNullable<State['quarter']>>) =>
+    setState(s => {
+      const current = ensureQuarter(s);
+      return { ...s, quarter: { ...current, ...patch } };
+    });
+  const editBufferText = (bufferId: ID, patch: Partial<{ label: string; note?: string }>) =>
+    setState(s => {
+      const current = ensureQuarter(s);
+      return {
+        ...s,
+        quarter: {
+          ...current,
+          buffers: current.buffers.map(b => (b.id === bufferId ? { ...b, ...patch } : b)),
+        },
+      };
+    });
   const updateQuarter = (patch: Partial<NonNullable<State['quarter']>>) => {
     pushUndo();
     setState(s => {
@@ -1088,6 +1111,28 @@ function PlanView({
       window.alert('Could not create the next quarter\'s plan. Try again.');
     }
   }, [state]);
+  const changeUrl = useCallback(async () => {
+    const newSlug = window.prompt(
+      'Change this plan’s URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):',
+      slug,
+    );
+    if (newSlug === null || newSlug === slug) return;
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug) || newSlug.length > 80) {
+      window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+      return;
+    }
+    const result = await renameSlug(newSlug);
+    if (!result.ok) {
+      window.alert(
+        result.error === 'slug_exists' ? 'That URL is already in use.'
+          : result.error === 'invalid_slug' ? 'Use lowercase letters, numbers, and hyphens, up to 80 characters.'
+          : result.error === 'auth_required' ? 'Unlock this plan before changing its URL.'
+          : 'Could not change the plan URL. Try again.',
+      );
+      return;
+    }
+    navigate('/' + newSlug);
+  }, [renameSlug, slug]);
   useEffect(() => {
     try { localStorage.setItem(TRANSPOSED_KEY, transposed ? '1' : '0'); } catch {}
     // re-trigger auto-scroll on layout swap
@@ -1221,11 +1266,12 @@ function PlanView({
             ...(releaseIcsEnabled
               ? [{ label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' } as OverflowItem]
               : []),
-            { label: 'Start next quarter from this plan', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
+            { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
             { sectionLabel: 'Sharing' },
+            { label: 'Change URL', icon: <IconArrowRight />, onClick: changeUrl, title: 'Change this plan’s URL slug' },
             hasPassword
               ? { label: 'Change password', icon: <IconLock />, onClick: () => setPasswordDialog('change'), title: 'Change the password required to view this plan' }
               : { label: 'Set password', icon: <IconLock />, onClick: () => setPasswordDialog('set'), title: 'Require a password to view this plan' },
@@ -1434,8 +1480,12 @@ function PlanView({
         onClose={() => setQuarterModalOpen(false)}
         info={cap}
         updateQuarter={updateQuarter}
+        editQuarterText={editQuarterText}
         addBuffer={addBuffer}
         updateBuffer={updateBuffer}
+        editBufferText={editBufferText}
+        onTextFocus={onTextFocus}
+        onTextBlur={onTextBlur}
         removeBuffer={removeBuffer}
         installDefaultBuffers={installDefaultBuffers}
       />

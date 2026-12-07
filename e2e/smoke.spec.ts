@@ -37,7 +37,7 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   await page.goto(`/${sourceSlug}`);
   await expect(page.locator('input[value="Ada"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
-  const startNext = page.getByRole('button', { name: 'Start next quarter from this plan' });
+  const startNext = page.getByRole('button', { name: 'Start next quarter' });
   await expect(startNext).toBeVisible();
 
   page.once('dialog', dialog => dialog.accept());
@@ -56,6 +56,22 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   expect(next.assignments).toEqual([]);
   expect(next.weekNotes).toBeUndefined();
   expect(next.iterations).toHaveLength(sourceState.iterations.length);
+});
+
+test('changes a plan URL from the overflow menu', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Change URL' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  const changeUrl = page.getByRole('button', { name: 'Change URL' });
+  await expect(changeUrl).toBeVisible();
+
+  page.once('dialog', dialog => dialog.accept('renamed-plan'));
+  await changeUrl.click();
+  await expect(page).toHaveURL(/\/renamed-plan$/);
+  expect((await request.get(`/api/plans/${slug}`)).status()).toBe(404);
+  expect((await request.get('/api/plans/renamed-plan')).status()).toBe(200);
 });
 
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
@@ -180,4 +196,29 @@ test('the projects table numbers active projects by position after a descope', a
   await page.goto(`/${slug}`);
   await expect(page.locator('tr', { hasText: 'Bravo' }).locator('[data-rank]')).toHaveText('1');
   await expect(page.locator('tr', { hasText: 'Charlie' }).locator('[data-rank]')).toHaveText('2');
+});
+
+test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo notes' } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
+  await dialog.getByPlaceholder('e.g. SE1 backfill').pressSequentially('hello world');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(async () => (await quarterOf())?.engineersNote).toBe('hello world');
+
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await undo.click();
+  await expect.poll(async () => (await quarterOf())?.engineersNote ?? '').toBe('');
+  expect((await quarterOf()).buffers).toHaveLength(1);
+
+  await undo.click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
 });
