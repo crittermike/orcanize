@@ -33,7 +33,6 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
-import { featureEnabled } from './featureFlags';
 import { nextQuarterState } from './nextQuarter';
 
 type ID = string;
@@ -1053,7 +1052,6 @@ function PlanView({
       window.prompt('Copy plan markdown:', md);
     }
   }, [state, cap, activeInitiatives, descopedInitiatives]);
-  const nextQuarterEnabled = useMemo(() => featureEnabled('next-quarter'), []);
   const startNextQuarter = useCallback(async () => {
     const name = `${state.title.trim() || 'Plan'} (next)`.slice(0, MAX_PLAN_NAME_LENGTH);
     const ok = window.confirm(
@@ -1204,9 +1202,7 @@ function PlanView({
               title: cap.hasConfiguredQuarter ? 'Edit team size, weeks, buffers' : 'Set up your quarter to enable capacity tracking',
             },
             { label: 'Copy markdown', icon: <IconClipboard />, onClick: copyMarkdown, title: 'Copy a markdown summary of the plan to share with stakeholders' },
-            ...(nextQuarterEnabled
-              ? [{ label: 'Start next quarter from this plan', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' } as OverflowItem]
-              : []),
+            { label: 'Start next quarter from this plan', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
