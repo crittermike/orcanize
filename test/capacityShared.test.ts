@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSegments, deriveCapacity, fmtNum, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { computeSegments, deriveCapacity, fmtNum, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -144,4 +144,28 @@ test('sortByPriority does not mutate its input', () => {
 
   sortByPriority(active, all);
   assert.deepEqual(active.map(p => p.id), ['a', 'b']);
+});
+
+test('restoring a descoped project gives it a unique priority after every active project', () => {
+  const proj = (id: string, priority: number, descoped = false): Project =>
+    ({ id, name: id, color: 'blue', priority, descoped });
+  // A was descoped at priority 1; B and C were then renumbered to 1 and 2.
+  const projects = [proj('a', 1, true), proj('b', 1), proj('c', 2)];
+
+  const restored = restoreProjectInList(projects, 'a');
+
+  assert.deepEqual(restored.map(p => [p.id, p.priority, p.descoped]), [['a', 3, false], ['b', 1, false], ['c', 2, false]]);
+  assert.deepEqual(sortByPriority(restored, restored).map(p => p.id), ['b', 'c', 'a']);
+  assert.equal(restoreProjectInList(restored, 'b'), restored);
+});
+
+test('restoring a project into a plan with unranked projects still puts it last with unique ranks', () => {
+  const proj = (id: string, priority?: number, descoped = false): Project =>
+    ({ id, name: id, color: 'blue', priority, descoped });
+  const projects = [proj('a', 1, true), proj('b', undefined), proj('c', 1), proj('d', undefined)];
+
+  const restored = restoreProjectInList(projects, 'a');
+
+  assert.deepEqual(sortByPriority(restored, restored).map(p => p.id), ['c', 'b', 'd', 'a']);
+  assert.deepEqual(restored.map(p => [p.id, p.priority]), [['a', 4], ['b', 2], ['c', 1], ['d', 3]]);
 });
