@@ -11,7 +11,7 @@ import {
   ensureQuarter,
 } from './Capacity';
 import { exportPlanMarkdown } from './exportMarkdown';
-import { deriveCapacity, sortByPriority } from './capacityShared';
+import { deriveCapacity, nextActivePriority, restoreProjectInList, sortByPriority } from './capacityShared';
 import { ColorPopover, ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -637,18 +637,13 @@ function PlanView({
   const addProject = (): ID => {
     pushUndo();
     const id = uid();
-    setState(s => {
-      const maxPriority = s.projects
-        .filter(p => !p.descoped)
-        .reduce((m, p) => Math.max(m, p.priority ?? 0), 0);
-      return {
-        ...s,
-        projects: [
-          ...s.projects,
-          { id, name: 'New project', color: COLORS[s.projects.length % COLORS.length], driId: null, priority: maxPriority + 1 },
-        ],
-      };
-    });
+    setState(s => ({
+      ...s,
+      projects: [
+        ...s.projects,
+        { id, name: 'New project', color: COLORS[s.projects.length % COLORS.length], driId: null, priority: nextActivePriority(s.projects) },
+      ],
+    }));
     return id;
   };
   const removeProject = (id: ID) => {
@@ -703,10 +698,7 @@ function PlanView({
   };
   const restoreProject = (id: ID) => {
     pushUndo();
-    setState(s => ({
-      ...s,
-      projects: s.projects.map(p => (p.id === id ? { ...p, descoped: false } : p)),
-    }));
+    setState(s => ({ ...s, projects: restoreProjectInList(s.projects, id) }));
   };
   const moveProjectToIndex = (id: ID, targetIndex: number) => {
     pushUndo();

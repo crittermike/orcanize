@@ -154,3 +154,18 @@ export function sortByPriority(active: Project[], allProjects: Project[]): Proje
     return (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0);
   });
 }
+
+/** The priority for a project joining the bottom of the active list. */
+export function nextActivePriority(projects: Project[]): number {
+  return projects
+    .filter(p => !p.descoped)
+    .reduce((m, p) => Math.max(m, p.priority ?? 0), 0) + 1;
+}
+
+/** Restores a descoped project to the bottom of the active list with a unique priority. */
+export function restoreProjectInList(projects: Project[], id: string): Project[] {
+  const target = projects.find(p => p.id === id);
+  if (!target || !target.descoped) return projects;
+  const priority = nextActivePriority(projects);
+  return projects.map(p => (p.id === id ? { ...p, descoped: false, priority } : p));
+}
