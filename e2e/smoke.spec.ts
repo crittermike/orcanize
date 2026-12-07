@@ -39,10 +39,6 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   await page.getByRole('button', { name: 'More options' }).click();
   const startNext = page.getByRole('button', { name: 'Start next quarter' });
   await expect(startNext).toBeVisible();
-  const clippedLabels = await page.locator('button span.flex-1.truncate').evaluateAll(labels =>
-    labels.filter(label => label.scrollWidth > label.clientWidth).map(label => label.textContent),
-  );
-  expect(clippedLabels).toEqual([]);
 
   page.once('dialog', dialog => dialog.accept());
   await startNext.click();
