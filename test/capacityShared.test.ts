@@ -158,3 +158,14 @@ test('restoring a descoped project gives it a unique priority after every active
   assert.deepEqual(sortByPriority(restored, restored).map(p => p.id), ['b', 'c', 'a']);
   assert.equal(restoreProjectInList(restored, 'b'), restored);
 });
+
+test('restoring a project into a plan with unranked projects still puts it last with unique ranks', () => {
+  const proj = (id: string, priority?: number, descoped = false): Project =>
+    ({ id, name: id, color: 'blue', priority, descoped });
+  const projects = [proj('a', 1, true), proj('b', undefined), proj('c', 1), proj('d', undefined)];
+
+  const restored = restoreProjectInList(projects, 'a');
+
+  assert.deepEqual(sortByPriority(restored, restored).map(p => p.id), ['c', 'b', 'd', 'a']);
+  assert.deepEqual(restored.map(p => [p.id, p.priority]), [['a', 4], ['b', 2], ['c', 1], ['d', 3]]);
+});
