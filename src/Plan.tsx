@@ -719,6 +719,23 @@ function PlanView({
       };
     });
   };
+  // Text edits; undo is captured via onTextFocus / onTextBlur
+  const editQuarterText = (patch: Partial<NonNullable<State['quarter']>>) =>
+    setState(s => {
+      const current = ensureQuarter(s);
+      return { ...s, quarter: { ...current, ...patch } };
+    });
+  const editBufferText = (bufferId: ID, patch: Partial<{ label: string; note?: string }>) =>
+    setState(s => {
+      const current = ensureQuarter(s);
+      return {
+        ...s,
+        quarter: {
+          ...current,
+          buffers: current.buffers.map(b => (b.id === bufferId ? { ...b, ...patch } : b)),
+        },
+      };
+    });
   const updateQuarter = (patch: Partial<NonNullable<State['quarter']>>) => {
     pushUndo();
     setState(s => {
@@ -1412,8 +1429,12 @@ function PlanView({
         onClose={() => setQuarterModalOpen(false)}
         info={cap}
         updateQuarter={updateQuarter}
+        editQuarterText={editQuarterText}
         addBuffer={addBuffer}
         updateBuffer={updateBuffer}
+        editBufferText={editBufferText}
+        onTextFocus={onTextFocus}
+        onTextBlur={onTextBlur}
         removeBuffer={removeBuffer}
         installDefaultBuffers={installDefaultBuffers}
       />
