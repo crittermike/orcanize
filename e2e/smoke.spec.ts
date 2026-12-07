@@ -20,6 +20,44 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   await expect(cells.first()).toContainText('PTO');
 });
 
+test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
+  const sourceState = {
+    title: 'Carryover',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', driId: 'p1', estimateEM: 3 }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14', goal: 'Ship' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    weekNotes: { 'i1:0': 'Keep this on the source plan' },
+    quarter: { engineers: 4, weeksInQuarter: 13, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug: sourceSlug } = await (await request.post('/api/plans', {
+    data: { name: 'Carryover', state: sourceState },
+  })).json();
+
+  await page.goto(`/${sourceSlug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  const startNext = page.getByRole('button', { name: 'Start next quarter from this plan' });
+  await expect(startNext).toBeVisible();
+
+  page.once('dialog', dialog => dialog.accept());
+  await startNext.click();
+  await expect(page).not.toHaveURL(new RegExp(`/${sourceSlug}$`));
+
+  const nextSlug = new URL(page.url()).pathname.slice(1);
+  const source = (await (await request.get(`/api/plans/${sourceSlug}`)).json()).state;
+  const next = (await (await request.get(`/api/plans/${nextSlug}`)).json()).state;
+  expect(source.assignments).toHaveLength(1);
+  expect(source.weekNotes).toEqual(sourceState.weekNotes);
+  expect(next.title).toBe('Carryover (next)');
+  expect(next.people).toEqual(sourceState.people);
+  expect(next.projects).toEqual(sourceState.projects);
+  expect(next.quarter).toEqual(sourceState.quarter);
+  expect(next.assignments).toEqual([]);
+  expect(next.weekNotes).toBeUndefined();
+  expect(next.iterations).toHaveLength(sourceState.iterations.length);
+});
+
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone' } })).json();
 
