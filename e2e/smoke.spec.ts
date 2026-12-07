@@ -100,6 +100,56 @@ test('other open tabs follow a renamed plan to its new URL', async ({ page, cont
   expect(await page.evaluate(() => (window as unknown as { sawMissing?: boolean }).sawMissing ?? false)).toBe(false);
 });
 
+test('an edit still waiting to send when another tab renames the plan is kept', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Pending rename' } })).json();
+  const other = await context.newPage();
+  // A paused clock keeps the edit inside its send debounce until the rename lands.
+  await other.clock.install();
+
+  await other.goto(`/${slug}`);
+  await page.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await other.clock.pauseAt(Date.now() + 1000);
+  await other.locator('input[value="Person 1"]').fill('Pending Pat');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.accept('pending-renamed'));
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(other).toHaveURL(/\/pending-renamed$/);
+  await expect(other.locator('input[value="Pending Pat"]')).toBeVisible();
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/pending-renamed')).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toContain('Pending Pat');
+});
+
+test('the renaming tab follows the new URL when the request fails after the server renamed', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Lost reply' } })).json();
+  const socket = page.waitForEvent('websocket');
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const ws = await socket;
+
+  await page.route('**/rename', async route => {
+    const closed = ws.waitForEvent('close');
+    await route.fetch();
+    await closed;
+    await route.abort('connectionreset');
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.accept('lost-reply-renamed'));
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(page).toHaveURL(/\/lost-reply-renamed$/);
+  await page.locator('input[value="Person 1"]').fill('Saved Sam');
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/lost-reply-renamed')).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toContain('Saved Sam');
+});
+
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone' } })).json();
 

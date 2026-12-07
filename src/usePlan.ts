@@ -45,6 +45,10 @@ export function renamedSlugFromClose(code: number, reason: string): string | nul
   return RENAMED_REASON.exec(reason)?.[1] ?? null;
 }
 
+// Edits not yet sent when the plan was renamed, keyed by the new slug. The next hook
+// instance for that slug replays them after its hello.
+const carriedEdits = new Map<string, PlanState>();
+
 const tokenKey = (slug: string) => `plan-token:${slug}`;
 const readToken = (slug: string) => {
   try { return localStorage.getItem(tokenKey(slug)); } catch { return null; }
@@ -71,13 +75,15 @@ export function usePlan(slug: string | null): UsePlan {
   const [hasPassword, setHasPassword] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
-  const pendingRef = useRef<PlanState | null>(null);
+  const pendingRef = useRef<PlanState | null>(slug ? carriedEdits.get(slug) ?? null : null);
   // Set once the server's hello arrives. Edits sent earlier would be overwritten by that hello.
   const helloRef = useRef(false);
   const sendTimerRef = useRef<number | null>(null);
   const tokenRef = useRef<string | null>(slug ? readToken(slug) : null);
   // Slug this tab is renaming the plan to; its own socket close is then expected.
   const renamingToRef = useRef<string | null>(null);
+  // Set when the server's rename close arrives, so a failed request still follows it.
+  const renameClosedToRef = useRef<string | null>(null);
   // Bumped to trigger the load/connect effect to re-run (e.g. after unlock).
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -112,6 +118,19 @@ export function usePlan(slug: string | null): UsePlan {
   // before the connect effect so this cleanup runs while its socket is still open. A
   // `reloadKey` reload doesn't re-run this; it resends `pendingRef` after the next hello.
   useEffect(() => () => flush(), [slug, flush]);
+
+  useEffect(() => {
+    if (slug) carriedEdits.delete(slug);
+  }, [slug]);
+
+  const carryPending = useCallback((newSlug: string) => {
+    if (sendTimerRef.current != null) {
+      window.clearTimeout(sendTimerRef.current);
+      sendTimerRef.current = null;
+    }
+    if (pendingRef.current) carriedEdits.set(newSlug, pendingRef.current);
+    pendingRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!slug) return;
@@ -160,7 +179,11 @@ export function usePlan(slug: string | null): UsePlan {
         const renamedTo = renamedSlugFromClose(ev.code, ev.reason);
         if (renamedTo) {
           // This tab's own rename navigates once the request resolves.
-          if (renamingToRef.current === renamedTo) return;
+          if (renamingToRef.current === renamedTo) {
+            renameClosedToRef.current = renamedTo;
+            return;
+          }
+          carryPending(renamedTo);
           renameVisit(slug, renamedTo);
           replaceSlug(renamedTo);
           return;
@@ -232,7 +255,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (!r.ok) throw new Error('http ' + r.status);
         const data = await r.json();
         if (stopped) return;
-        setLocalState(migrateState(data.state));
+        setLocalState(pendingRef.current ?? migrateState(data.state));
         setPlanName(data.name ?? null);
         setHasPassword(!!data.hasPassword);
         setPasswordRequired(false);
@@ -364,6 +387,14 @@ export function usePlan(slug: string | null): UsePlan {
       if (!slug) return { ok: false as const, error: 'unknown' as const };
       let r: Response;
       renamingToRef.current = newSlug;
+      renameClosedToRef.current = null;
+      // The server already closed our socket for this rename, so it went through.
+      const followConfirmed = () => {
+        if (renameClosedToRef.current !== newSlug) return false;
+        carryPending(newSlug);
+        renameVisit(slug, newSlug);
+        return true;
+      };
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
@@ -374,9 +405,13 @@ export function usePlan(slug: string | null): UsePlan {
         });
       } catch {
         renamingToRef.current = null;
+        if (followConfirmed()) return { ok: true as const };
         return { ok: false as const, error: 'unknown' as const };
       }
-      if (!r.ok) renamingToRef.current = null;
+      if (!r.ok) {
+        renamingToRef.current = null;
+        if (followConfirmed()) return { ok: true as const };
+      }
       if (r.status === 400) return { ok: false as const, error: 'invalid_slug' as const };
       if (r.status === 401) return { ok: false as const, error: 'auth_required' as const };
       if (r.status === 404) return { ok: false as const, error: 'unknown' as const };
@@ -388,10 +423,11 @@ export function usePlan(slug: string | null): UsePlan {
         writeToken(slug, null);
         tokenRef.current = body.token;
       }
+      carryPending(newSlug);
       renameVisit(slug, newSlug);
       return { ok: true as const };
     },
-    [slug],
+    [slug, carryPending],
   );
 
   return {
