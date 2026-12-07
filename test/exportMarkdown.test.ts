@@ -25,6 +25,8 @@ const exportOf = (s: PlanState, active: Project[] = [], descoped: Project[] = []
 
 test('escapeMd escapes pipes and flattens newlines', () => {
   assert.equal(escapeMd('a|b\nc'), 'a\\|b c');
+  assert.equal(escapeMd('a\r\nb'), 'a b');
+  assert.equal(escapeMd('a\rb'), 'a b');
 });
 
 test('unconfigured quarter omits quarter setup and shows empty committed section', () => {
