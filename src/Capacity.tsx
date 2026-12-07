@@ -852,7 +852,7 @@ function InitiativeRow({
                 </g>
               </svg>
             </button>
-            <span className="text-[12px] font-semibold tabular-nums text-ink-700">{project.priority ?? index + 1}</span>
+            <span className="text-[12px] font-semibold tabular-nums text-ink-700" data-rank>{index + 1}</span>
           </div>
         </td>
         <td className="px-2 py-2">

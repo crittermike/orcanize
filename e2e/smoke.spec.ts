@@ -106,3 +106,40 @@ test('an edit made right before leaving the plan in-app is saved', async ({ page
     .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people[0].name)
     .toBe('Renamed');
 });
+
+test('the projects table numbers active projects by position after a descope', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Ranks' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const project = (id: string, name: string, extra: object) => ({ id, name, color: 'blue', driId: null, ...extra });
+  const next = {
+    ...state,
+    projects: [
+      project('a', 'Alpha', { priority: 1, descoped: true }),
+      project('b', 'Bravo', { priority: 2 }),
+      project('c', 'Charlie', {}),
+    ],
+  };
+
+  await page.goto('/');
+  await page.evaluate(
+    ({ slug, next }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+        ws.onmessage = e => {
+          if (JSON.parse(e.data).type !== 'hello') return;
+          ws.send(JSON.stringify({ type: 'update', state: next }));
+          ws.close();
+          resolve();
+        };
+        ws.onerror = () => reject(new Error('ws error'));
+      }),
+    { slug, next },
+  );
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.length)
+    .toBe(3);
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('tr', { hasText: 'Bravo' }).locator('[data-rank]')).toHaveText('1');
+  await expect(page.locator('tr', { hasText: 'Charlie' }).locator('[data-rank]')).toHaveText('2');
+});
