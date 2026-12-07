@@ -11,7 +11,7 @@ import {
   ensureQuarter,
 } from './Capacity';
 import { exportPlanMarkdown } from './exportMarkdown';
-import { deriveCapacity, nextActivePriority, restoreProjectInList, sortByPriority } from './capacityShared';
+import { addProjectToList, deriveCapacity, restoreProjectInList, sortByPriority } from './capacityShared';
 import { ColorPopover, ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -639,10 +639,9 @@ function PlanView({
     const id = uid();
     setState(s => ({
       ...s,
-      projects: [
-        ...s.projects,
-        { id, name: 'New project', color: COLORS[s.projects.length % COLORS.length], driId: null, priority: nextActivePriority(s.projects) },
-      ],
+      projects: addProjectToList(s.projects, {
+        id, name: 'New project', color: COLORS[s.projects.length % COLORS.length], driId: null,
+      }),
     }));
     return id;
   };

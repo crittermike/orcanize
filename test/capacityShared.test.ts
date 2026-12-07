@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSegments, deriveCapacity, fmtNum, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { addProjectToList, computeSegments, deriveCapacity, fmtNum, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -168,4 +168,27 @@ test('restoring a project into a plan with unranked projects still puts it last 
 
   assert.deepEqual(sortByPriority(restored, restored).map(p => p.id), ['c', 'b', 'd', 'a']);
   assert.deepEqual(restored.map(p => [p.id, p.priority]), [['a', 4], ['b', 2], ['c', 1], ['d', 3]]);
+});
+
+test('adding a project to an all-ranked list gives it the next priority', () => {
+  const proj = (id: string, priority?: number, descoped = false): Project =>
+    ({ id, name: id, color: 'blue', priority, descoped });
+  const projects = [proj('a', 2), proj('b', 1), proj('x', 5, true)];
+
+  const added = addProjectToList(projects, { id: 'c', name: 'c', color: 'blue' });
+
+  assert.deepEqual(added.map(p => [p.id, p.priority]), [['a', 2], ['b', 1], ['x', 5], ['c', 3]]);
+  assert.equal(added[0], projects[0]);
+});
+
+test('adding a project to a plan with unranked projects puts it last with unique ranks', () => {
+  const proj = (id: string, priority?: number, descoped = false): Project =>
+    ({ id, name: id, color: 'blue', priority, descoped });
+  const projects = [proj('a', 1), proj('b', undefined), proj('x', 2, true), proj('d', undefined)];
+
+  const added = addProjectToList(projects, { id: 'c', name: 'c', color: 'blue' });
+  const active = added.filter(p => !p.descoped);
+
+  assert.deepEqual(sortByPriority(active, added).map(p => p.id), ['a', 'b', 'd', 'c']);
+  assert.deepEqual(active.map(p => [p.id, p.priority]), [['a', 1], ['b', 2], ['d', 3], ['c', 4]]);
 });
