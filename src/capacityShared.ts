@@ -162,22 +162,34 @@ export function nextActivePriority(projects: Project[]): number {
     .reduce((m, p) => Math.max(m, p.priority ?? 0), 0) + 1;
 }
 
+/**
+ * Makes room at the bottom of the active list. Legacy plans may have unranked
+ * active projects, which sort after every ranked one; rank them in their
+ * current order first so a project given the returned priority lands last.
+ */
+function rankForBottom(projects: Project[]): { projects: Project[]; priority: number } {
+  const active = projects.filter(p => !p.descoped);
+  if (active.every(p => p.priority != null)) return { projects, priority: nextActivePriority(projects) };
+  const ranks = new Map(sortByPriority(active, projects).map((p, i) => [p.id, i + 1]));
+  return {
+    projects: projects.map(p => {
+      const priority = ranks.get(p.id);
+      return priority === undefined || p.priority === priority ? p : { ...p, priority };
+    }),
+    priority: active.length + 1,
+  };
+}
+
+/** Appends a new active project to the bottom of the active list with a unique priority. */
+export function addProjectToList(projects: Project[], project: Project): Project[] {
+  const ranked = rankForBottom(projects);
+  return [...ranked.projects, { ...project, priority: ranked.priority }];
+}
+
 /** Restores a descoped project to the bottom of the active list with a unique priority. */
 export function restoreProjectInList(projects: Project[], id: string): Project[] {
   const target = projects.find(p => p.id === id);
   if (!target || !target.descoped) return projects;
-  const active = projects.filter(p => !p.descoped);
-  if (active.every(p => p.priority != null)) {
-    const priority = nextActivePriority(projects);
-    return projects.map(p => (p.id === id ? { ...p, descoped: false, priority } : p));
-  }
-  // Legacy plans may have unranked active projects, which sort after every
-  // ranked one. Rank them in their current order first so the restored
-  // project still lands last.
-  const ranks = new Map(sortByPriority(active, projects).map((p, i) => [p.id, i + 1]));
-  return projects.map(p => {
-    if (p.id === id) return { ...p, descoped: false, priority: active.length + 1 };
-    const priority = ranks.get(p.id);
-    return priority === undefined || p.priority === priority ? p : { ...p, priority };
-  });
+  const ranked = rankForBottom(projects);
+  return ranked.projects.map(p => (p.id === id ? { ...p, descoped: false, priority: ranked.priority } : p));
 }
