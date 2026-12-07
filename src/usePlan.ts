@@ -417,7 +417,14 @@ export function usePlan(slug: string | null): UsePlan {
       if (r.status === 404) return { ok: false as const, error: 'unknown' as const };
       if (r.status === 409) return { ok: false as const, error: 'slug_exists' as const };
       if (!r.ok) return { ok: false as const, error: 'unknown' as const };
-      const body = await r.json();
+      let body: { token?: string } | null = null;
+      try {
+        body = await r.json();
+      } catch {
+        // A 200 means the server renamed the plan; only its reply was lost, so the
+        // token can't move and the new URL may ask for the password again.
+        renamingToRef.current = null;
+      }
       if (body?.token) {
         writeToken(newSlug, body.token);
         writeToken(slug, null);

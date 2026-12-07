@@ -150,6 +150,27 @@ test('the renaming tab follows the new URL when the request fails after the serv
   }).toContain('Saved Sam');
 });
 
+test('the renaming tab follows the new URL when the rename reply body cannot be read', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Broken reply' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.route('**/rename', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: '{"ok":tr' });
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.accept('broken-reply-renamed'));
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(page).toHaveURL(/\/broken-reply-renamed$/);
+  await page.locator('input[value="Person 1"]').fill('Kept Kim');
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/broken-reply-renamed')).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toContain('Kept Kim');
+});
+
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone' } })).json();
 
