@@ -327,7 +327,7 @@ test('renames a plan atomically, preserves password access, and closes old socke
   assert.equal(saved.body.name, 'Rename source');
   assert.equal(saved.body.hasPassword, true);
   assert.deepEqual(saved.body.state.people.map((person: { name: string }) => person.name), ['Person 1', 'Person 2', 'Person 3']);
-  assert.deepEqual(await closed, { code: 4404, reason: 'plan_renamed' });
+  assert.deepEqual(await closed, { code: 4404, reason: 'plan_renamed:another-name' });
 });
 
 test('unlock rate limits wrong passwords and resets after a correct one', async () => {

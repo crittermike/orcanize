@@ -333,7 +333,8 @@ app.post('/api/plans/:slug/rename', (req, res) => {
   }
 
   if (newSlug !== row.slug) {
-    closeRoom(row.slug, 'plan_renamed');
+    // Open tabs follow the new slug from the close reason (see renamedSlugFromClose in src/usePlan.ts).
+    closeRoom(row.slug, `plan_renamed:${newSlug}`);
     clearRateLimitPrefix(`unlock:${row.slug}:`);
   }
   res.json({
@@ -480,7 +481,7 @@ const isStartingState = state =>
   (state.weekNotes === undefined || (isRecord(state.weekNotes) && Object.values(state.weekNotes).every(n => typeof n === 'string'))) &&
   (state.quarter === undefined || isQuarter(state.quarter));
 
-// Custom close code so open tabs show "plan not found" after deletion or rename.
+// Custom close code for a deleted or renamed plan. Renames send `plan_renamed:<newSlug>` so open tabs follow.
 const PLAN_MISSING_CLOSE = 4404;
 function closeRoom(slug, reason = 'plan_deleted') {
   const set = rooms.get(slug);

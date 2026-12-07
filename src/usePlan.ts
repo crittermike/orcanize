@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlanState } from './types';
 import { recordVisit, renameVisit } from './visited';
 import { migrateState } from './migrate';
+import { replaceSlug } from './router';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'missing';
 
@@ -34,8 +35,15 @@ export type UsePlan = {
 };
 
 const SEND_DEBOUNCE_MS = 120;
-// WebSocket close code the server sends when the plan was deleted.
+// WebSocket close code the server sends when the plan was deleted or renamed.
 const PLAN_MISSING_CLOSE = 4404;
+const RENAMED_REASON = /^plan_renamed:([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
+/** The plan's new slug when a socket close means it was renamed, else null. */
+export function renamedSlugFromClose(code: number, reason: string): string | null {
+  if (code !== PLAN_MISSING_CLOSE) return null;
+  return RENAMED_REASON.exec(reason)?.[1] ?? null;
+}
 
 const tokenKey = (slug: string) => `plan-token:${slug}`;
 const readToken = (slug: string) => {
@@ -68,6 +76,8 @@ export function usePlan(slug: string | null): UsePlan {
   const helloRef = useRef(false);
   const sendTimerRef = useRef<number | null>(null);
   const tokenRef = useRef<string | null>(slug ? readToken(slug) : null);
+  // Slug this tab is renaming the plan to; its own socket close is then expected.
+  const renamingToRef = useRef<string | null>(null);
   // Bumped to trigger the load/connect effect to re-run (e.g. after unlock).
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -147,6 +157,14 @@ export function usePlan(slug: string | null): UsePlan {
       ws.onclose = (ev) => {
         if (stopped) return;
         wsRef.current = null;
+        const renamedTo = renamedSlugFromClose(ev.code, ev.reason);
+        if (renamedTo) {
+          // This tab's own rename navigates once the request resolves.
+          if (renamingToRef.current === renamedTo) return;
+          renameVisit(slug, renamedTo);
+          replaceSlug(renamedTo);
+          return;
+        }
         if (ev.code === PLAN_MISSING_CLOSE) {
           setConn('missing');
           return;
@@ -345,6 +363,7 @@ export function usePlan(slug: string | null): UsePlan {
     async (newSlug: string) => {
       if (!slug) return { ok: false as const, error: 'unknown' as const };
       let r: Response;
+      renamingToRef.current = newSlug;
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
@@ -354,8 +373,10 @@ export function usePlan(slug: string | null): UsePlan {
           body: JSON.stringify({ slug: newSlug }),
         });
       } catch {
+        renamingToRef.current = null;
         return { ok: false as const, error: 'unknown' as const };
       }
+      if (!r.ok) renamingToRef.current = null;
       if (r.status === 400) return { ok: false as const, error: 'invalid_slug' as const };
       if (r.status === 401) return { ok: false as const, error: 'auth_required' as const };
       if (r.status === 404) return { ok: false as const, error: 'unknown' as const };

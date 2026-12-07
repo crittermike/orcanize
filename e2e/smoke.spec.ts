@@ -74,6 +74,32 @@ test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   expect((await request.get('/api/plans/renamed-plan')).status()).toBe(200);
 });
 
+test('other open tabs follow a renamed plan to its new URL', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Shared rename' } })).json();
+  const other = await context.newPage();
+
+  await other.goto(`/${slug}`);
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  await page.evaluate(() => {
+    const flag = window as unknown as { sawMissing?: boolean };
+    new MutationObserver(() => {
+      if (document.body.textContent?.includes('Plan not found')) flag.sawMissing = true;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.accept('followed-plan'));
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(page).toHaveURL(/\/followed-plan$/);
+  await expect(other).toHaveURL(/\/followed-plan$/);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { sawMissing?: boolean }).sawMissing ?? false)).toBe(false);
+});
+
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone' } })).json();
 

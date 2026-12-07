@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { navigate, replaceSearchParam, searchParam } from '../src/router.ts';
+import { navigate, replaceSearchParam, replaceSlug, searchParam } from '../src/router.ts';
 
 function withWindow(url: string, run: () => void) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -17,6 +17,7 @@ function withWindow(url: string, run: () => void) {
           get href() { return currentUrl.href; },
           get pathname() { return currentUrl.pathname; },
           get search() { return currentUrl.search; },
+          get hash() { return currentUrl.hash; },
         };
       },
       history: {
@@ -96,4 +97,14 @@ test('navigate to the current path neither pushes history nor dispatches an even
 
   assert.deepEqual(browser.pushedUrls, []);
   assert.deepEqual(browser.events, []);
+});
+
+test('replaceSlug swaps the slug in place and keeps the rest of the URL', () => {
+  const browser = withWindow('https://example.test/old-plan/p/abc?milestone=42#scope', () => {
+    replaceSlug('new-plan');
+  });
+
+  assert.deepEqual(browser.replacements.map(({ url }) => url), ['/new-plan/p/abc?milestone=42#scope']);
+  assert.equal(browser.pushes, 0);
+  assert.deepEqual(browser.events, ['app-navigate']);
 });
