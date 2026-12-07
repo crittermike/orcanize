@@ -2,9 +2,9 @@ import { fmtNum, WEEKS_PER_EM, type CapacityInfo } from './capacityShared.ts';
 import { milestoneLabel } from './milestones.ts';
 import type { PlanState, Project } from './types.ts';
 
-/** Escape a value for a Markdown table cell: pipes are escaped, line endings (LF, CRLF, lone CR) become spaces. */
+/** Escape a value for a Markdown table cell: backslashes and pipes are escaped, line endings (LF, CRLF, lone CR) become spaces. */
 export function escapeMd(s: string): string {
-  return s.replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, ' ');
+  return s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, ' ');
 }
 
 /** Render the plan as Markdown: capacity line, quarter setup, and the
