@@ -29,6 +29,15 @@ test('escapeMd escapes pipes and flattens newlines', () => {
   assert.equal(escapeMd('a\rb'), 'a b');
 });
 
+test('escapeMd escapes backslashes so an escaped pipe stays in its cell', () => {
+  assert.equal(escapeMd('a\\|b'), 'a\\\\\\|b');
+  assert.equal(escapeMd('C:\\x'), 'C:\\\\x');
+  const row = `| 1 | ${escapeMd('a\\|b')} | x |`;
+  // A pipe separates cells unless an odd number of backslashes precedes it.
+  const separators = row.match(/(?<!\\)(?:\\\\)*\|/g) ?? [];
+  assert.equal(separators.length, 4);
+});
+
 test('unconfigured quarter omits quarter setup and shows empty committed section', () => {
   const md = exportOf(state({ title: '  ' }));
   const lines = md.split('\n');
