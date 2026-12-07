@@ -37,7 +37,7 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   await page.goto(`/${sourceSlug}`);
   await expect(page.locator('input[value="Ada"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
-  const startNext = page.getByRole('button', { name: 'Start next quarter from this plan' });
+  const startNext = page.getByRole('button', { name: 'Start next quarter' });
   await expect(startNext).toBeVisible();
 
   page.once('dialog', dialog => dialog.accept());
