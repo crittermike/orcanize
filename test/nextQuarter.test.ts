@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextQuarterState } from '../src/nextQuarter.ts';
+import { nextQuarterName, nextQuarterState } from '../src/nextQuarter.ts';
 import type { PlanState } from '../src/types.ts';
 
 const source = (): PlanState => ({
@@ -60,4 +60,15 @@ test('keeps no iterations when the source plan has none', () => {
   const s = source();
   s.iterations = [];
   assert.deepEqual(nextQuarterState(s, 'n', ids()).iterations, []);
+});
+
+test('nextQuarterName keeps the whole " (next)" suffix within the name limit', () => {
+  assert.equal(nextQuarterName('  Q3 '), 'Q3 (next)');
+  assert.equal(nextQuarterName(''), 'Plan (next)');
+  assert.equal(nextQuarterName('   '), 'Plan (next)');
+  const long = nextQuarterName('x'.repeat(200));
+  assert.equal(long.length, 200);
+  assert.ok(long.endsWith('x (next)'));
+  // A cut that lands on a space doesn't leave a double space before the suffix.
+  assert.equal(nextQuarterName(`${'y'.repeat(192)} zzzz`), `${'y'.repeat(192)} (next)`);
 });
