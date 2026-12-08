@@ -12,7 +12,7 @@ registerHooks({
   },
 });
 
-const { planAuthHeaders } = await import('../src/usePlan.ts');
+const { planAuthHeaders, renamedSlugFromClose } = await import('../src/usePlan.ts');
 
 const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 
@@ -52,4 +52,12 @@ test('sends no header for an empty saved token', () => {
 test('sends no header when storage throws', () => {
   stubStorage(() => { throw new Error('storage disabled'); });
   assert.deepEqual(planAuthHeaders('team'), {});
+});
+
+test('reads the new slug from a rename close and nothing from other closes', () => {
+  assert.equal(renamedSlugFromClose(4404, 'plan_renamed:new-plan'), 'new-plan');
+  assert.equal(renamedSlugFromClose(4404, 'plan_renamed'), null);
+  assert.equal(renamedSlugFromClose(4404, 'plan_deleted'), null);
+  assert.equal(renamedSlugFromClose(4404, 'plan_renamed:../evil'), null);
+  assert.equal(renamedSlugFromClose(1006, 'plan_renamed:new-plan'), null);
 });

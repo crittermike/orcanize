@@ -22,6 +22,14 @@ export function navigate(path: string) {
   }
 }
 
+/** Swaps the plan slug (first path segment) in place, keeping the rest of the URL, without adding a history entry. */
+export function replaceSlug(newSlug: string) {
+  const { pathname, search, hash } = window.location;
+  const rest = pathname.replace(/^\/+[^/]*/, '');
+  window.history.replaceState(null, '', '/' + newSlug + rest + search + hash);
+  window.dispatchEvent(new Event('app-navigate'));
+}
+
 export function searchParam(name: string): string | null {
   return new URLSearchParams(window.location.search).get(name);
 }

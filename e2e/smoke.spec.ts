@@ -74,6 +74,142 @@ test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   expect((await request.get('/api/plans/renamed-plan')).status()).toBe(200);
 });
 
+test('other open tabs follow a renamed plan to its new URL', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Shared rename' } })).json();
+  const other = await context.newPage();
+
+  await other.goto(`/${slug}`);
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  await page.evaluate(() => {
+    const flag = window as unknown as { sawMissing?: boolean };
+    new MutationObserver(() => {
+      if (document.body.textContent?.includes('Plan not found')) flag.sawMissing = true;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.accept('followed-plan'));
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(page).toHaveURL(/\/followed-plan$/);
+  await expect(other).toHaveURL(/\/followed-plan$/);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { sawMissing?: boolean }).sawMissing ?? false)).toBe(false);
+});
+
+test('an edit still waiting to send when another tab renames the plan is kept', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Pending rename' } })).json();
+  const other = await context.newPage();
+  // A paused clock keeps the edit inside its send debounce until the rename lands.
+  await other.clock.install();
+
+  await other.goto(`/${slug}`);
+  await page.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await other.clock.pauseAt(Date.now() + 1000);
+  await other.locator('input[value="Person 1"]').fill('Pending Pat');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.accept('pending-renamed'));
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(other).toHaveURL(/\/pending-renamed$/);
+  await expect(other.locator('input[value="Pending Pat"]')).toBeVisible();
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/pending-renamed')).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toContain('Pending Pat');
+});
+
+test('an edit carried over a rename keeps changes others saved while it waited to unlock', async ({ page, browser, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Carried rebase' } })).json();
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  // A separate context has its own localStorage, so it gets no token for the new slug.
+  const otherContext = await browser.newContext();
+  await otherContext.addInitScript(([key, value]) => localStorage.setItem(key, value), [`plan-token:${slug}`, token]);
+  const other = await otherContext.newPage();
+  await other.clock.install();
+  await other.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  await other.clock.pauseAt(Date.now() + 1000);
+  await other.locator('input[value="Person 1"]').fill('Pending Pat');
+
+  const renamed = await (await request.post(`/api/plans/${slug}/rename`, {
+    data: { slug: 'carried-rebase-renamed' },
+    headers: { authorization: `Bearer ${token}` },
+  })).json();
+  await expect(other).toHaveURL(/\/carried-rebase-renamed$/);
+  await expect(other.locator('input[type="password"]')).toBeVisible();
+
+  await page.addInitScript(value => localStorage.setItem('plan-token:carried-rebase-renamed', value), renamed.token);
+  await page.goto('/carried-rebase-renamed');
+  await page.locator('input[value="Person 2"]').fill('Saved Sue');
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/carried-rebase-renamed', { headers: { authorization: `Bearer ${renamed.token}` } })).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toContain('Saved Sue');
+
+  await other.locator('input[type="password"]').fill('hunter2');
+  await other.getByRole('button', { name: 'Unlock' }).click();
+  await expect(other.locator('input[value="Pending Pat"]')).toBeVisible();
+  await expect(other.locator('input[value="Saved Sue"]')).toBeVisible();
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/carried-rebase-renamed', { headers: { authorization: `Bearer ${renamed.token}` } })).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toEqual(['Pending Pat', 'Saved Sue', 'Person 3']);
+  await otherContext.close();
+});
+
+test('the renaming tab follows the new URL when the request fails after the server renamed', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Lost reply' } })).json();
+  const socket = page.waitForEvent('websocket');
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const ws = await socket;
+
+  await page.route('**/rename', async route => {
+    const closed = ws.waitForEvent('close');
+    await route.fetch();
+    await closed;
+    await route.abort('connectionreset');
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.accept('lost-reply-renamed'));
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(page).toHaveURL(/\/lost-reply-renamed$/);
+  await page.locator('input[value="Person 1"]').fill('Saved Sam');
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/lost-reply-renamed')).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toContain('Saved Sam');
+});
+
+test('the renaming tab follows the new URL when the rename reply body cannot be read', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Broken reply' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.route('**/rename', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: '{"ok":tr' });
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.accept('broken-reply-renamed'));
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(page).toHaveURL(/\/broken-reply-renamed$/);
+  await page.locator('input[value="Person 1"]').fill('Kept Kim');
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/broken-reply-renamed')).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toContain('Kept Kim');
+});
+
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone' } })).json();
 

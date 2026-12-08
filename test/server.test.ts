@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { WebSocket as WsClient } from 'ws';
 
 const SERVER = path.resolve(import.meta.dirname, '..', 'server', 'index.js');
 const dataDir = mkdtempSync(path.join(tmpdir(), 'planner-test-'));
@@ -327,7 +328,62 @@ test('renames a plan atomically, preserves password access, and closes old socke
   assert.equal(saved.body.name, 'Rename source');
   assert.equal(saved.body.hasPassword, true);
   assert.deepEqual(saved.body.state.people.map((person: { name: string }) => person.name), ['Person 1', 'Person 2', 'Person 3']);
-  assert.deepEqual(await closed, { code: 4404, reason: 'plan_renamed' });
+  assert.deepEqual(await closed, { code: 4404, reason: 'plan_renamed:another-name' });
+});
+
+test('an update sent before a tab sees its rename close is saved to the new slug', async () => {
+  const slug = await createPlan('In flight');
+  const watcher = await connect(slug);
+  const ws = new WsClient(`ws://127.0.0.1:${port}/ws/${slug}`);
+  const hello = await new Promise<any>(resolve => ws.once('message', data => resolve(JSON.parse(String(data)))));
+  // Stop reading so this client can't see the rename close before it sends.
+  (ws as any)._socket.pause();
+  const closed = new Promise<{ code: number; reason: string }>(resolve => {
+    ws.once('close', (code, reason) => resolve({ code, reason: String(reason) }));
+  });
+
+  assert.equal((await api('POST', `/api/plans/${slug}/rename`, { slug: 'in-flight-renamed' })).status, 200);
+  const follower = await connect('in-flight-renamed');
+  const state = { ...hello.state, title: 'Sent during rename' };
+  ws.send(JSON.stringify({ type: 'update', state }));
+  assert.deepEqual(await follower.next(), { type: 'state', state });
+  (ws as any)._socket.resume();
+
+  assert.deepEqual(await closed, { code: 4404, reason: 'plan_renamed:in-flight-renamed' });
+  const saved = (await api('GET', '/api/plans/in-flight-renamed')).body;
+  assert.deepEqual(saved.state, state);
+  assert.equal(saved.name, 'Sent during rename');
+  watcher.ws.close();
+  follower.ws.close();
+});
+
+test('a closing socket follows later renames and never writes to a reused slug', async () => {
+  const slug = await createPlan('Chain');
+  const ws = new WsClient(`ws://127.0.0.1:${port}/ws/${slug}`);
+  const hello = await new Promise<any>(resolve => ws.once('message', data => resolve(JSON.parse(String(data)))));
+  (ws as any)._socket.pause();
+  const send = (title: string) => ws.send(JSON.stringify({ type: 'update', state: { ...hello.state, title } }));
+
+  assert.equal((await api('POST', `/api/plans/${slug}/rename`, { slug: 'chain-b' })).status, 200);
+  assert.equal((await api('POST', '/api/plans/chain-b/rename', { slug: 'chain-c' })).status, 200);
+  const reusedB = await createPlan('Reused B');
+  assert.equal((await api('POST', `/api/plans/${reusedB}/rename`, { slug: 'chain-b' })).status, 200);
+  const watchC = await connect('chain-c');
+  send('After two renames');
+  assert.equal((await watchC.next()).state.title, 'After two renames');
+  assert.equal((await api('GET', '/api/plans/chain-b')).body.name, 'Reused B');
+
+  assert.equal((await api('DELETE', '/api/plans/chain-c')).status, 200);
+  const reusedC = await createPlan('Reused C');
+  assert.equal((await api('POST', `/api/plans/${reusedC}/rename`, { slug: 'chain-c' })).status, 200);
+  const watchReusedC = await connect('chain-c');
+  send('After delete');
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal((await api('GET', '/api/plans/chain-c')).body.name, 'Reused C');
+  (ws as any)._socket.resume();
+  ws.close();
+  watchC.ws.close();
+  watchReusedC.ws.close();
 });
 
 test('unlock rate limits wrong passwords and resets after a correct one', async () => {

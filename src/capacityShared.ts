@@ -4,7 +4,7 @@ const PTO_ID = '__pto__';
 const FR_ID = '__fr__';
 const UNAVAILABLE_ID = '__unavailable__';
 
-const isSentinel = (id: string): boolean =>
+export const isSentinel = (id: string): boolean =>
   id === PTO_ID || id === FR_ID || id === UNAVAILABLE_ID;
 
 /** Fixed conversion: 1 engineering-month = 4 weeks. */

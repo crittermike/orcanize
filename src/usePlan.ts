@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlanState } from './types';
 import { recordVisit, renameVisit } from './visited';
 import { migrateState } from './migrate';
+import { replaceSlug } from './router';
+import { rebasePlan } from './rebase';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'missing';
 
@@ -34,8 +36,20 @@ export type UsePlan = {
 };
 
 const SEND_DEBOUNCE_MS = 120;
-// WebSocket close code the server sends when the plan was deleted.
+// WebSocket close code the server sends when the plan was deleted or renamed.
 const PLAN_MISSING_CLOSE = 4404;
+const RENAMED_REASON = /^plan_renamed:([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
+/** The plan's new slug when a socket close means it was renamed, else null. */
+export function renamedSlugFromClose(code: number, reason: string): string | null {
+  if (code !== PLAN_MISSING_CLOSE) return null;
+  return RENAMED_REASON.exec(reason)?.[1] ?? null;
+}
+
+// Edits not yet sent when the plan was renamed, keyed by the new slug, with the state they
+// were made from. The next hook instance for that slug rebases them onto the state it loads
+// and sends them after its hello.
+const carriedEdits = new Map<string, { base: PlanState; next: PlanState }>();
 
 const tokenKey = (slug: string) => `plan-token:${slug}`;
 const readToken = (slug: string) => {
@@ -63,11 +77,21 @@ export function usePlan(slug: string | null): UsePlan {
   const [hasPassword, setHasPassword] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
-  const pendingRef = useRef<PlanState | null>(null);
+  const carried = slug ? carriedEdits.get(slug) : undefined;
+  const pendingRef = useRef<PlanState | null>(carried?.next ?? null);
+  // The state `pendingRef` was edited from.
+  const pendingBaseRef = useRef<PlanState | null>(carried?.base ?? null);
+  // Set while `pendingRef` holds edits carried over a rename; they're rebased onto the
+  // server's state when it arrives instead of replacing it.
+  const rebaseRef = useRef(!!carried);
   // Set once the server's hello arrives. Edits sent earlier would be overwritten by that hello.
   const helloRef = useRef(false);
   const sendTimerRef = useRef<number | null>(null);
   const tokenRef = useRef<string | null>(slug ? readToken(slug) : null);
+  // Slug this tab is renaming the plan to; its own socket close is then expected.
+  const renamingToRef = useRef<string | null>(null);
+  // Set when the server's rename close arrives, so a failed request still follows it.
+  const renameClosedToRef = useRef<string | null>(null);
   // Bumped to trigger the load/connect effect to re-run (e.g. after unlock).
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -81,6 +105,19 @@ export function usePlan(slug: string | null): UsePlan {
     if (!ws || ws.readyState !== ws.OPEN || !helloRef.current || !next) return;
     ws.send(JSON.stringify({ type: 'update', state: next }));
     pendingRef.current = null;
+    pendingBaseRef.current = null;
+    rebaseRef.current = false;
+  }, []);
+
+  // The state to show for a server state: a pending local edit is about to be sent and will
+  // win on the server, so keep showing it (rebased onto the server's state if carried).
+  const withPending = useCallback((raw: unknown) => {
+    const incoming = migrateState(raw);
+    if (pendingRef.current && rebaseRef.current && pendingBaseRef.current) {
+      pendingRef.current = rebasePlan(pendingBaseRef.current, pendingRef.current, incoming);
+      pendingBaseRef.current = incoming;
+    }
+    return pendingRef.current ?? incoming;
   }, []);
 
   const setState = useCallback(
@@ -89,6 +126,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (!prev) return prev;
         const next = updater(prev);
         if (next === prev) return prev;
+        if (!pendingRef.current) pendingBaseRef.current = prev;
         pendingRef.current = next;
         if (sendTimerRef.current != null) window.clearTimeout(sendTimerRef.current);
         sendTimerRef.current = window.setTimeout(flush, SEND_DEBOUNCE_MS);
@@ -102,6 +140,22 @@ export function usePlan(slug: string | null): UsePlan {
   // before the connect effect so this cleanup runs while its socket is still open. A
   // `reloadKey` reload doesn't re-run this; it resends `pendingRef` after the next hello.
   useEffect(() => () => flush(), [slug, flush]);
+
+  useEffect(() => {
+    if (slug) carriedEdits.delete(slug);
+  }, [slug]);
+
+  const carryPending = useCallback((newSlug: string) => {
+    if (sendTimerRef.current != null) {
+      window.clearTimeout(sendTimerRef.current);
+      sendTimerRef.current = null;
+    }
+    if (pendingRef.current) {
+      carriedEdits.set(newSlug, { base: pendingBaseRef.current ?? pendingRef.current, next: pendingRef.current });
+    }
+    pendingRef.current = null;
+    pendingBaseRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!slug) return;
@@ -130,15 +184,13 @@ export function usePlan(slug: string | null): UsePlan {
         if (stopped) return;
         let msg: any;
         try { msg = JSON.parse(ev.data); } catch { return; }
-        // A pending local edit is about to be sent and will win on the server, so keep
-        // showing it instead of the incoming state.
         if (msg.type === 'hello') {
-          setLocalState(pendingRef.current ?? migrateState(msg.state));
+          setLocalState(withPending(msg.state));
           setPeers(msg.peers ?? 1);
           helloRef.current = true;
           flush();
         } else if (msg.type === 'state') {
-          setLocalState(pendingRef.current ?? migrateState(msg.state));
+          setLocalState(withPending(msg.state));
         } else if (msg.type === 'peers') {
           setPeers(msg.peers ?? 1);
         }
@@ -147,6 +199,18 @@ export function usePlan(slug: string | null): UsePlan {
       ws.onclose = (ev) => {
         if (stopped) return;
         wsRef.current = null;
+        const renamedTo = renamedSlugFromClose(ev.code, ev.reason);
+        if (renamedTo) {
+          // This tab's own rename navigates once the request resolves.
+          if (renamingToRef.current === renamedTo) {
+            renameClosedToRef.current = renamedTo;
+            return;
+          }
+          carryPending(renamedTo);
+          renameVisit(slug, renamedTo);
+          replaceSlug(renamedTo);
+          return;
+        }
         if (ev.code === PLAN_MISSING_CLOSE) {
           setConn('missing');
           return;
@@ -214,7 +278,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (!r.ok) throw new Error('http ' + r.status);
         const data = await r.json();
         if (stopped) return;
-        setLocalState(migrateState(data.state));
+        setLocalState(withPending(data.state));
         setPlanName(data.name ?? null);
         setHasPassword(!!data.hasPassword);
         setPasswordRequired(false);
@@ -345,6 +409,15 @@ export function usePlan(slug: string | null): UsePlan {
     async (newSlug: string) => {
       if (!slug) return { ok: false as const, error: 'unknown' as const };
       let r: Response;
+      renamingToRef.current = newSlug;
+      renameClosedToRef.current = null;
+      // The server already closed our socket for this rename, so it went through.
+      const followConfirmed = () => {
+        if (renameClosedToRef.current !== newSlug) return false;
+        carryPending(newSlug);
+        renameVisit(slug, newSlug);
+        return true;
+      };
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
@@ -354,23 +427,37 @@ export function usePlan(slug: string | null): UsePlan {
           body: JSON.stringify({ slug: newSlug }),
         });
       } catch {
+        renamingToRef.current = null;
+        if (followConfirmed()) return { ok: true as const };
         return { ok: false as const, error: 'unknown' as const };
+      }
+      if (!r.ok) {
+        renamingToRef.current = null;
+        if (followConfirmed()) return { ok: true as const };
       }
       if (r.status === 400) return { ok: false as const, error: 'invalid_slug' as const };
       if (r.status === 401) return { ok: false as const, error: 'auth_required' as const };
       if (r.status === 404) return { ok: false as const, error: 'unknown' as const };
       if (r.status === 409) return { ok: false as const, error: 'slug_exists' as const };
       if (!r.ok) return { ok: false as const, error: 'unknown' as const };
-      const body = await r.json();
+      let body: { token?: string } | null = null;
+      try {
+        body = await r.json();
+      } catch {
+        // A 200 means the server renamed the plan; only its reply was lost, so the
+        // token can't move and the new URL may ask for the password again.
+        renamingToRef.current = null;
+      }
       if (body?.token) {
         writeToken(newSlug, body.token);
         writeToken(slug, null);
         tokenRef.current = body.token;
       }
+      carryPending(newSlug);
       renameVisit(slug, newSlug);
       return { ok: true as const };
     },
-    [slug],
+    [slug, carryPending],
   );
 
   return {

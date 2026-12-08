@@ -333,7 +333,8 @@ app.post('/api/plans/:slug/rename', (req, res) => {
   }
 
   if (newSlug !== row.slug) {
-    closeRoom(row.slug, 'plan_renamed');
+    // Open tabs follow the new slug from the close reason (see renamedSlugFromClose in src/usePlan.ts).
+    closeRoom(row.slug, `plan_renamed:${newSlug}`, newSlug);
     clearRateLimitPrefix(`unlock:${row.slug}:`);
   }
   res.json({
@@ -480,13 +481,24 @@ const isStartingState = state =>
   (state.weekNotes === undefined || (isRecord(state.weekNotes) && Object.values(state.weekNotes).every(n => typeof n === 'string'))) &&
   (state.quarter === undefined || isQuarter(state.quarter));
 
-// Custom close code so open tabs show "plan not found" after deletion or rename.
+// Custom close code for a deleted or renamed plan. Renames send `plan_renamed:<newSlug>` so open tabs follow.
 const PLAN_MISSING_CLOSE = 4404;
-function closeRoom(slug, reason = 'plan_deleted') {
-  const set = rooms.get(slug);
-  if (!set) return;
+// Sockets sent a close but not yet closed. They're out of `rooms`, but a later rename or
+// delete of the plan they now point at must still retarget them.
+const closingSockets = new Set();
+function closeRoom(slug, reason = 'plan_deleted', renamedTo = null) {
+  const set = rooms.get(slug) ?? new Set();
   rooms.delete(slug);
-  for (const ws of set) ws.close(PLAN_MISSING_CLOSE, reason);
+  for (const ws of closingSockets) {
+    // A null slug means the plan is gone, so a late update can't land on a reused name.
+    if (ws._slug === slug) ws._slug = renamedTo;
+  }
+  for (const ws of set) {
+    // An update the tab sent before it saw this close still reaches the renamed plan.
+    ws._slug = renamedTo;
+    closingSockets.add(ws);
+    ws.close(PLAN_MISSING_CLOSE, reason);
+  }
 }
 
 server.on('upgrade', (req, socket, head) => {
@@ -533,16 +545,20 @@ server.on('upgrade', (req, socket, head) => {
       if (msg.type === 'update' && isPlanState(msg.state)) {
         const title = msg.state.title;
         const name = typeof title === 'string' ? title.trim().slice(0, MAX_NAME_LENGTH) : '';
-        const { changes } = updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
+        const target = ws._slug;
+        const { changes } = target
+          ? updatePlan.run(JSON.stringify(msg.state), name, Date.now(), target)
+          : { changes: 0 };
         if (changes === 0) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
           return;
         }
-        broadcast(slug, ws, { type: 'state', state: msg.state });
+        broadcast(target, ws, { type: 'state', state: msg.state });
       }
     });
 
     ws.on('close', () => {
+      closingSockets.delete(ws);
       leave(slug, ws);
       const peers = rooms.get(slug)?.size ?? 0;
       broadcast(slug, ws, { type: 'peers', peers });
