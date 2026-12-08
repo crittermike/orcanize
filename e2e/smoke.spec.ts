@@ -125,6 +125,45 @@ test('an edit still waiting to send when another tab renames the plan is kept', 
   }).toContain('Pending Pat');
 });
 
+test('an edit carried over a rename keeps changes others saved while it waited to unlock', async ({ page, browser, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Carried rebase' } })).json();
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  // A separate context has its own localStorage, so it gets no token for the new slug.
+  const otherContext = await browser.newContext();
+  await otherContext.addInitScript(([key, value]) => localStorage.setItem(key, value), [`plan-token:${slug}`, token]);
+  const other = await otherContext.newPage();
+  await other.clock.install();
+  await other.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  await other.clock.pauseAt(Date.now() + 1000);
+  await other.locator('input[value="Person 1"]').fill('Pending Pat');
+
+  const renamed = await (await request.post(`/api/plans/${slug}/rename`, {
+    data: { slug: 'carried-rebase-renamed' },
+    headers: { authorization: `Bearer ${token}` },
+  })).json();
+  await expect(other).toHaveURL(/\/carried-rebase-renamed$/);
+  await expect(other.locator('input[type="password"]')).toBeVisible();
+
+  await page.addInitScript(value => localStorage.setItem('plan-token:carried-rebase-renamed', value), renamed.token);
+  await page.goto('/carried-rebase-renamed');
+  await page.locator('input[value="Person 2"]').fill('Saved Sue');
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/carried-rebase-renamed', { headers: { authorization: `Bearer ${renamed.token}` } })).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toContain('Saved Sue');
+
+  await other.locator('input[type="password"]').fill('hunter2');
+  await other.getByRole('button', { name: 'Unlock' }).click();
+  await expect(other.locator('input[value="Pending Pat"]')).toBeVisible();
+  await expect(other.locator('input[value="Saved Sue"]')).toBeVisible();
+  await expect.poll(async () => {
+    const plan = await (await request.get('/api/plans/carried-rebase-renamed', { headers: { authorization: `Bearer ${renamed.token}` } })).json();
+    return plan.state.people.map((p: { name: string }) => p.name);
+  }).toEqual(['Pending Pat', 'Saved Sue', 'Person 3']);
+  await otherContext.close();
+});
+
 test('the renaming tab follows the new URL when the request fails after the server renamed', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Lost reply' } })).json();
   const socket = page.waitForEvent('websocket');

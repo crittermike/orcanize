@@ -3,6 +3,7 @@ import type { PlanState } from './types';
 import { recordVisit, renameVisit } from './visited';
 import { migrateState } from './migrate';
 import { replaceSlug } from './router';
+import { rebaseEdit } from './rebase';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'missing';
 
@@ -45,9 +46,10 @@ export function renamedSlugFromClose(code: number, reason: string): string | nul
   return RENAMED_REASON.exec(reason)?.[1] ?? null;
 }
 
-// Edits not yet sent when the plan was renamed, keyed by the new slug. The next hook
-// instance for that slug replays them after its hello.
-const carriedEdits = new Map<string, PlanState>();
+// Edits not yet sent when the plan was renamed, keyed by the new slug, with the state they
+// were made from. The next hook instance for that slug rebases them onto the state it loads
+// and sends them after its hello.
+const carriedEdits = new Map<string, { base: PlanState; next: PlanState }>();
 
 const tokenKey = (slug: string) => `plan-token:${slug}`;
 const readToken = (slug: string) => {
@@ -75,7 +77,13 @@ export function usePlan(slug: string | null): UsePlan {
   const [hasPassword, setHasPassword] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
-  const pendingRef = useRef<PlanState | null>(slug ? carriedEdits.get(slug) ?? null : null);
+  const carried = slug ? carriedEdits.get(slug) : undefined;
+  const pendingRef = useRef<PlanState | null>(carried?.next ?? null);
+  // The state `pendingRef` was edited from.
+  const pendingBaseRef = useRef<PlanState | null>(carried?.base ?? null);
+  // Set while `pendingRef` holds edits carried over a rename; they're rebased onto the
+  // server's state when it arrives instead of replacing it.
+  const rebaseRef = useRef(!!carried);
   // Set once the server's hello arrives. Edits sent earlier would be overwritten by that hello.
   const helloRef = useRef(false);
   const sendTimerRef = useRef<number | null>(null);
@@ -97,6 +105,19 @@ export function usePlan(slug: string | null): UsePlan {
     if (!ws || ws.readyState !== ws.OPEN || !helloRef.current || !next) return;
     ws.send(JSON.stringify({ type: 'update', state: next }));
     pendingRef.current = null;
+    pendingBaseRef.current = null;
+    rebaseRef.current = false;
+  }, []);
+
+  // The state to show for a server state: a pending local edit is about to be sent and will
+  // win on the server, so keep showing it (rebased onto the server's state if carried).
+  const withPending = useCallback((raw: unknown) => {
+    const incoming = migrateState(raw);
+    if (pendingRef.current && rebaseRef.current && pendingBaseRef.current) {
+      pendingRef.current = rebaseEdit(pendingBaseRef.current, pendingRef.current, incoming);
+      pendingBaseRef.current = incoming;
+    }
+    return pendingRef.current ?? incoming;
   }, []);
 
   const setState = useCallback(
@@ -105,6 +126,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (!prev) return prev;
         const next = updater(prev);
         if (next === prev) return prev;
+        if (!pendingRef.current) pendingBaseRef.current = prev;
         pendingRef.current = next;
         if (sendTimerRef.current != null) window.clearTimeout(sendTimerRef.current);
         sendTimerRef.current = window.setTimeout(flush, SEND_DEBOUNCE_MS);
@@ -128,8 +150,11 @@ export function usePlan(slug: string | null): UsePlan {
       window.clearTimeout(sendTimerRef.current);
       sendTimerRef.current = null;
     }
-    if (pendingRef.current) carriedEdits.set(newSlug, pendingRef.current);
+    if (pendingRef.current) {
+      carriedEdits.set(newSlug, { base: pendingBaseRef.current ?? pendingRef.current, next: pendingRef.current });
+    }
     pendingRef.current = null;
+    pendingBaseRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -159,15 +184,13 @@ export function usePlan(slug: string | null): UsePlan {
         if (stopped) return;
         let msg: any;
         try { msg = JSON.parse(ev.data); } catch { return; }
-        // A pending local edit is about to be sent and will win on the server, so keep
-        // showing it instead of the incoming state.
         if (msg.type === 'hello') {
-          setLocalState(pendingRef.current ?? migrateState(msg.state));
+          setLocalState(withPending(msg.state));
           setPeers(msg.peers ?? 1);
           helloRef.current = true;
           flush();
         } else if (msg.type === 'state') {
-          setLocalState(pendingRef.current ?? migrateState(msg.state));
+          setLocalState(withPending(msg.state));
         } else if (msg.type === 'peers') {
           setPeers(msg.peers ?? 1);
         }
@@ -255,7 +278,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (!r.ok) throw new Error('http ' + r.status);
         const data = await r.json();
         if (stopped) return;
-        setLocalState(pendingRef.current ?? migrateState(data.state));
+        setLocalState(withPending(data.state));
         setPlanName(data.name ?? null);
         setHasPassword(!!data.hasPassword);
         setPasswordRequired(false);

@@ -334,7 +334,7 @@ app.post('/api/plans/:slug/rename', (req, res) => {
 
   if (newSlug !== row.slug) {
     // Open tabs follow the new slug from the close reason (see renamedSlugFromClose in src/usePlan.ts).
-    closeRoom(row.slug, `plan_renamed:${newSlug}`);
+    closeRoom(row.slug, `plan_renamed:${newSlug}`, newSlug);
     clearRateLimitPrefix(`unlock:${row.slug}:`);
   }
   res.json({
@@ -483,11 +483,15 @@ const isStartingState = state =>
 
 // Custom close code for a deleted or renamed plan. Renames send `plan_renamed:<newSlug>` so open tabs follow.
 const PLAN_MISSING_CLOSE = 4404;
-function closeRoom(slug, reason = 'plan_deleted') {
+function closeRoom(slug, reason = 'plan_deleted', renamedTo = null) {
   const set = rooms.get(slug);
   if (!set) return;
   rooms.delete(slug);
-  for (const ws of set) ws.close(PLAN_MISSING_CLOSE, reason);
+  for (const ws of set) {
+    // An update the tab sent before it saw this close still reaches the renamed plan.
+    if (renamedTo) ws._slug = renamedTo;
+    ws.close(PLAN_MISSING_CLOSE, reason);
+  }
 }
 
 server.on('upgrade', (req, socket, head) => {
@@ -534,12 +538,13 @@ server.on('upgrade', (req, socket, head) => {
       if (msg.type === 'update' && isPlanState(msg.state)) {
         const title = msg.state.title;
         const name = typeof title === 'string' ? title.trim().slice(0, MAX_NAME_LENGTH) : '';
-        const { changes } = updatePlan.run(JSON.stringify(msg.state), name, Date.now(), slug);
+        const target = ws._slug;
+        const { changes } = updatePlan.run(JSON.stringify(msg.state), name, Date.now(), target);
         if (changes === 0) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
           return;
         }
-        broadcast(slug, ws, { type: 'state', state: msg.state });
+        broadcast(target, ws, { type: 'state', state: msg.state });
       }
     });
 
