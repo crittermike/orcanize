@@ -35,7 +35,7 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
-import { nextQuarterState } from './nextQuarter';
+import { nextQuarterName, nextQuarterState } from './nextQuarter';
 
 type ID = string;
 
@@ -1093,7 +1093,7 @@ function PlanView({
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }, [state.title, state.projects, slug]);
   const startNextQuarter = useCallback(async () => {
-    const name = `${state.title.trim() || 'Plan'} (next)`.slice(0, MAX_PLAN_NAME_LENGTH);
+    const name = nextQuarterName(state.title);
     const ok = window.confirm(
       `Create "${name}" with this plan's people, projects and quarter setup?\n\n` +
       'The chart and week notes start empty. The password is not copied, so anyone with the new plan\'s link can open it. This plan stays unchanged.',
