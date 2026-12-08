@@ -23,6 +23,7 @@ import {
   milestoneOf,
   syncGitHubMilestones,
   releasesByWeek as groupReleasesByWeek,
+  workAfterShip as findWorkAfterShip,
   removeMilestone as removeMilestoneFromState,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
@@ -474,6 +475,11 @@ function PlanView({
   const releasesByWeek = useMemo(
     () => groupReleasesByWeek(state.projects, allWeeks, releaseForecasts),
     [state.projects, allWeeks, releaseForecasts],
+  );
+  const workAfterShipEnabled = useMemo(() => isFlagOn('work-after-ship'), []);
+  const workAfterShip = useMemo(
+    () => (workAfterShipEnabled ? findWorkAfterShip(state) : []),
+    [workAfterShipEnabled, state],
   );
   const iterationToneById = useMemo(() => {
     const today = startOfToday();
@@ -1475,6 +1481,7 @@ function PlanView({
                 weeksPerEM={cap.quarter.weeksPerEM}
                 plannedByProject={plannedByProject}
                 doneProjectIds={doneProjectIds}
+                workAfterShip={workAfterShip}
                 onEdit={editProject}
                 highlightedProjectId={highlightedProjectId}
                 onHoverProject={setHighlightedProjectId}
@@ -1519,6 +1526,7 @@ function PlanView({
         onUpdateMilestone={(milestoneId, patch) => updateMilestone(editingProject.id, milestoneId, patch)}
         onRemoveMilestone={milestoneId => removeMilestone(editingProject.id, milestoneId)}
         assignedByMilestone={assignedByMilestone}
+        workAfterShip={workAfterShip.filter(w => w.projectId === editingProject.id)}
         onRemove={() => removeProject(editingProject.id)}
         onClose={() => { setEditingProjectId(null); setIsAddingProject(false); }}
         isNew={isAddingProject}

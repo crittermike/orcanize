@@ -1,3 +1,4 @@
+import { isSentinel } from './capacityShared.ts';
 import type { ReleaseForecast } from './scope';
 import type { Assignment, ID, Milestone, PlanState, Project } from './types';
 
@@ -194,4 +195,65 @@ export function releasesByWeek(
     const end = addCalendarDays(week.startDate, 7);
     return [week.id, releases.filter(r => r.releaseDate >= week.startDate && r.releaseDate < end)];
   }));
+}
+
+/* ---------- work after ship ---------- */
+
+export type WorkAfterShip = {
+  projectId: ID;
+  /** Set when the check is against a milestone's ship date. */
+  milestoneId?: ID;
+  releaseDate: string;
+  /** Assignment-weeks in chart weeks that start after the ship date. */
+  weeks: number;
+  /** Start date (YYYY-MM-DD) of the last such week. */
+  lastWeekStart: string;
+};
+
+/** Assignments in chart weeks that start after their project's or milestone's ship date.
+ * The week containing the ship date doesn't count. Descoped projects and sentinels are skipped. */
+export function workAfterShip(state: Pick<PlanState, 'projects' | 'iterations' | 'assignments'>): WorkAfterShip[] {
+  const weekStart = new Map<string, string>();
+  for (const it of state.iterations) {
+    weekStart.set(`${it.id}:0`, it.startDate);
+    weekStart.set(`${it.id}:1`, addCalendarDays(it.startDate, 7));
+  }
+  const byProject = new Map<ID, Assignment[]>();
+  for (const a of state.assignments) {
+    if (isSentinel(a.projectId) || !weekStart.has(a.weekId)) continue;
+    const list = byProject.get(a.projectId);
+    if (list) list.push(a);
+    else byProject.set(a.projectId, [a]);
+  }
+  const out: WorkAfterShip[] = [];
+  const check = (projectId: ID, releaseDate: string, assignments: Assignment[], milestoneId?: ID) => {
+    let weeks = 0;
+    let lastWeekStart = '';
+    for (const a of assignments) {
+      const start = weekStart.get(a.weekId)!;
+      if (start <= releaseDate) continue;
+      weeks++;
+      if (start > lastWeekStart) lastWeekStart = start;
+    }
+    if (weeks) out.push({ projectId, ...(milestoneId ? { milestoneId } : {}), releaseDate, weeks, lastWeekStart });
+  };
+  for (const project of state.projects) {
+    if (project.descoped) continue;
+    const assignments = byProject.get(project.id) ?? [];
+    if (project.releaseDate) check(project.id, project.releaseDate, assignments);
+    for (const m of project.milestones ?? []) {
+      if (m.releaseDate) check(project.id, m.releaseDate, assignments.filter(a => a.milestoneId === m.id), m.id);
+    }
+  }
+  return out;
+}
+
+const shortDate = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+};
+
+/** E.g. "Ships Mar 6 · 3 assignment-weeks planned after, last week of Mar 23". */
+export function describeWorkAfterShip(w: Pick<WorkAfterShip, 'releaseDate' | 'weeks' | 'lastWeekStart'>): string {
+  return `Ships ${shortDate(w.releaseDate)} · ${w.weeks} assignment-week${w.weeks === 1 ? '' : 's'} planned after, last week of ${shortDate(w.lastWeekStart)}`;
 }

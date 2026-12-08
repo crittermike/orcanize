@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { computeSegments, fmtNum, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
-import { ProjectEditModal, ReleaseDatePicker } from './ProjectModal';
+import { ProjectEditModal, ReleaseDatePicker, WorkAfterShipMarker } from './ProjectModal';
+import type { WorkAfterShip } from './milestones';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
@@ -630,6 +631,7 @@ export function PrioritizationTable({
   weeksPerEM,
   plannedByProject,
   doneProjectIds,
+  workAfterShip,
   onEdit,
   highlightedProjectId,
   onHoverProject,
@@ -649,6 +651,8 @@ export function PrioritizationTable({
   weeksPerEM: number;
   plannedByProject: Record<ID, number>;
   doneProjectIds?: Set<ID>;
+  /** Set only behind the work-after-ship flag. */
+  workAfterShip?: WorkAfterShip[];
   onEdit: (id: ID) => void;
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
@@ -708,6 +712,7 @@ export function PrioritizationTable({
             weeksPerEM={weeksPerEM}
             plannedWeeks={plannedByProject[p.id] ?? 0}
             isDone={doneProjectIds?.has(p.id) ?? false}
+            workAfterShip={workAfterShip?.find(w => w.projectId === p.id && !w.milestoneId)}
             isHighlighted={highlightedProjectId === p.id}
             isDimmed={highlightedProjectId != null && highlightedProjectId !== p.id}
             isBeingDragged={draggingId === p.id}
@@ -754,6 +759,7 @@ function InitiativeRow({
   weeksPerEM,
   plannedWeeks,
   isDone,
+  workAfterShip,
   isHighlighted,
   isDimmed,
   isBeingDragged,
@@ -776,6 +782,7 @@ function InitiativeRow({
   weeksPerEM: number;
   plannedWeeks: number;
   isDone: boolean;
+  workAfterShip?: WorkAfterShip;
   isHighlighted?: boolean;
   isDimmed?: boolean;
   isBeingDragged?: boolean;
@@ -904,6 +911,7 @@ function InitiativeRow({
                 ✓ Done
               </span>
             )}
+            {workAfterShip && <WorkAfterShipMarker work={workAfterShip} />}
           </button>
         </td>
         <td className="px-2 py-2 align-middle">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
-import { milestoneLabel } from './milestones';
+import { describeWorkAfterShip, milestoneLabel, type WorkAfterShip } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
 import { scopeSourceFor, useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
@@ -233,6 +233,7 @@ function EmPicker({
 function MilestonesSection(props: {
   project: Project;
   assignedByMilestone: Record<string, number>;
+  workAfterShip?: WorkAfterShip[];
   onAdd: (items: Omit<Milestone, 'id'>[]) => void;
   onUpdate: (milestoneId: string, patch: Partial<Omit<Milestone, 'id'>>) => void;
   onRemove: (milestoneId: string) => void;
@@ -259,6 +260,7 @@ function MilestonesSection(props: {
           {milestones.map(m => {
             const label = milestoneLabel(m);
             const weeks = props.assignedByMilestone[m.id] ?? 0;
+            const late = props.workAfterShip?.find(w => w.milestoneId === m.id);
             return (
               <li key={m.id} className="flex items-center gap-2">
                 <span
@@ -293,6 +295,7 @@ function MilestonesSection(props: {
                 >
                   {weeks} wk
                 </span>
+                {late && <WorkAfterShipMarker work={late} />}
                 <div className="flex shrink-0 items-center gap-0.5">
                 {m.url ? (
                   <a
@@ -360,6 +363,8 @@ export function ProjectEditModal(props: {
   onRemoveMilestone: (milestoneId: string) => void;
   /** Assignment-weeks per milestone of this project. */
   assignedByMilestone?: Record<string, number>;
+  /** This project's work after ship dates; set only behind the work-after-ship flag. */
+  workAfterShip?: WorkAfterShip[];
 }) {
   const { project, planned, weeksPerEM } = props;
   const swatchRef = useRef<HTMLButtonElement>(null);
@@ -538,6 +543,7 @@ export function ProjectEditModal(props: {
           <MilestonesSection
             project={project}
             assignedByMilestone={props.assignedByMilestone ?? {}}
+            workAfterShip={props.workAfterShip}
             onAdd={props.onAddMilestones}
             onUpdate={props.onUpdateMilestone}
             onRemove={props.onRemoveMilestone}
@@ -618,5 +624,16 @@ export function ProjectEditModal(props: {
         )}
       </div>
     </div>
+  );
+}
+
+export function WorkAfterShipMarker({ work }: { work: WorkAfterShip }) {
+  return (
+    <span
+      className="shrink-0 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-1.5 text-[11px] font-medium text-amber-700"
+      title={describeWorkAfterShip(work)}
+    >
+      Work after ship date
+    </span>
   );
 }
