@@ -204,6 +204,18 @@ test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
   assert.equal(body.slug, 'a'.repeat(79));
 });
 
+test('keeps suffixed slugs for long duplicate names within 80 characters', async () => {
+  const name = 'x'.repeat(77) + ' ' + 'y'.repeat(30);
+  const slugs = [await createPlan(name), await createPlan(name), await createPlan(name)];
+  assert.equal(new Set(slugs).size, 3);
+  for (const slug of slugs) {
+    assert.ok(slug.length <= 80, slug);
+    assert.match(slug, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  }
+  assert.equal(slugs[0], 'x'.repeat(77) + '-yy');
+  assert.equal(slugs[1], 'x'.repeat(77) + '-2');
+});
+
 test('caps plan names at 200 characters on create', async () => {
   const { body: created } = await api('POST', '/api/plans', { name: 'n'.repeat(1000) });
   assert.equal(created.name.length, 200);
