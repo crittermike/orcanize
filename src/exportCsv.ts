@@ -24,7 +24,7 @@ export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects'
   const projectsById = new Map(state.projects.map(p => [p.id, p]));
 
   const labelOf = (projectId: string, milestoneId?: string): string | null => {
-    if (projectId in SENTINEL_LABELS) return SENTINEL_LABELS[projectId];
+    if (Object.prototype.hasOwnProperty.call(SENTINEL_LABELS, projectId)) return SENTINEL_LABELS[projectId];
     const project = projectsById.get(projectId);
     if (!project) return null;
     const name = project.name.trim() || 'Untitled project';
