@@ -262,7 +262,8 @@ function MilestonesSection(props: {
             const weeks = props.assignedByMilestone[m.id] ?? 0;
             const late = props.workAfterShip?.find(w => w.milestoneId === m.id);
             return (
-              <li key={m.id} className="flex items-center gap-2">
+              <li key={m.id} className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-2">
                 <span
                   className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
                   style={{ background: project.color }}
@@ -295,7 +296,6 @@ function MilestonesSection(props: {
                 >
                   {weeks} wk
                 </span>
-                {late && <WorkAfterShipMarker work={late} />}
                 <div className="flex shrink-0 items-center gap-0.5">
                 {m.url ? (
                   <a
@@ -320,6 +320,8 @@ function MilestonesSection(props: {
                   ×
                 </button>
                 </div>
+                </div>
+                {late && <WorkAfterShipNote work={late} className="pl-4" />}
               </li>
             );
           })}
@@ -367,6 +369,7 @@ export function ProjectEditModal(props: {
   workAfterShip?: WorkAfterShip[];
 }) {
   const { project, planned, weeksPerEM } = props;
+  const projectLate = props.workAfterShip?.find(w => !w.milestoneId);
   const swatchRef = useRef<HTMLButtonElement>(null);
   const [colorOpen, setColorOpen] = useState(false);
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
@@ -538,6 +541,7 @@ export function ProjectEditModal(props: {
               name={project.name || 'Untitled project'}
               onChange={releaseDate => props.onUpdate({ releaseDate })}
             />
+            {projectLate && <WorkAfterShipNote work={projectLate} />}
           </div>
 
           <MilestonesSection
@@ -634,6 +638,16 @@ export function WorkAfterShipMarker({ work }: { work: WorkAfterShip }) {
       title={describeWorkAfterShip(work)}
     >
       Work after ship date
+      <span className="sr-only">: {describeWorkAfterShip(work)}</span>
     </span>
+  );
+}
+
+/** The marker's details as visible text, for places with room (the project modal). */
+function WorkAfterShipNote({ work, className = '' }: { work: WorkAfterShip; className?: string }) {
+  return (
+    <p className={'text-[11px] font-medium text-amber-700 ' + className}>
+      Work after ship date: {describeWorkAfterShip(work)}
+    </p>
   );
 }
