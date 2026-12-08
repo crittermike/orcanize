@@ -11,6 +11,8 @@ import {
   ensureQuarter,
 } from './Capacity';
 import { exportPlanMarkdown } from './exportMarkdown';
+import { exportReleasesIcs } from './exportIcs';
+import { isFlagOn } from './featureFlags';
 import { addProjectToList, deriveCapacity, restoreProjectInList, sortByPriority } from './capacityShared';
 import { ColorPopover, ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
@@ -1072,6 +1074,23 @@ function PlanView({
       window.prompt('Copy plan markdown:', md);
     }
   }, [state, cap, activeInitiatives, descopedInitiatives]);
+  const releaseIcsEnabled = useMemo(() => isFlagOn('release-ics'), []);
+  const downloadReleaseIcs = useCallback(() => {
+    const ics = exportReleasesIcs({
+      title: state.title,
+      slug,
+      planUrl: `${window.location.origin}/${slug}`,
+      projects: state.projects,
+    });
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug}-releases.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }, [state.title, state.projects, slug]);
   const startNextQuarter = useCallback(async () => {
     const name = `${state.title.trim() || 'Plan'} (next)`.slice(0, MAX_PLAN_NAME_LENGTH);
     const ok = window.confirm(
@@ -1244,6 +1263,9 @@ function PlanView({
               title: cap.hasConfiguredQuarter ? 'Edit team size, weeks, buffers' : 'Set up your quarter to enable capacity tracking',
             },
             { label: 'Copy markdown', icon: <IconClipboard />, onClick: copyMarkdown, title: 'Copy a markdown summary of the plan to share with stakeholders' },
+            ...(releaseIcsEnabled
+              ? [{ label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' } as OverflowItem]
+              : []),
             { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
@@ -1604,6 +1626,10 @@ const IconAlert = () => iconSvg(<>
 const IconClipboard = () => iconSvg(<>
   <rect x="4" y="3" width="8" height="11" rx="1.25" />
   <rect x="6" y="1.5" width="4" height="2.5" rx="0.75" fill="currentColor" stroke="none" />
+</>);
+const IconCalendar = () => iconSvg(<>
+  <rect x="2.5" y="3.5" width="11" height="10" rx="1.25" />
+  <path d="M2.5 6.5h11" /><path d="M5.5 2v3" /><path d="M10.5 2v3" />
 </>);
 const IconSwap = () => iconSvg(<>
   <path d="M3 5h9" />
