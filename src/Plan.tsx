@@ -12,6 +12,7 @@ import {
 } from './Capacity';
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
+import { exportAllocationCsv } from './exportCsv';
 import { isFlagOn } from './featureFlags';
 import { addProjectToList, deriveCapacity, restoreProjectInList, sortByPriority } from './capacityShared';
 import { ColorPopover, ProjectEditModal } from './ProjectModal';
@@ -1091,6 +1092,18 @@ function PlanView({
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }, [state.title, state.projects, slug]);
+  const allocationCsvEnabled = useMemo(() => isFlagOn('allocation-csv'), []);
+  const downloadAllocationCsv = useCallback(() => {
+    const csv = exportAllocationCsv(state);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug}-allocation.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }, [state, slug]);
   const startNextQuarter = useCallback(async () => {
     const name = `${state.title.trim() || 'Plan'} (next)`.slice(0, MAX_PLAN_NAME_LENGTH);
     const ok = window.confirm(
@@ -1265,6 +1278,9 @@ function PlanView({
             { label: 'Copy markdown', icon: <IconClipboard />, onClick: copyMarkdown, title: 'Copy a markdown summary of the plan to share with stakeholders' },
             ...(releaseIcsEnabled
               ? [{ label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' } as OverflowItem]
+              : []),
+            ...(allocationCsvEnabled
+              ? [{ label: 'Download allocation (.csv)', icon: <IconDownload />, onClick: downloadAllocationCsv, title: 'Download who works on what each week as a spreadsheet' } as OverflowItem]
               : []),
             { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
@@ -1612,6 +1628,7 @@ const iconSvg = (path: React.ReactNode) => (
 );
 const IconUndo = () => iconSvg(<><path d="M5.5 3.5L2.5 6.5l3 3" /><path d="M2.5 6.5h7a3.5 3.5 0 0 1 0 7H7" /></>);
 const IconRedo = () => iconSvg(<><path d="M10.5 3.5l3 3-3 3" /><path d="M13.5 6.5h-7a3.5 3.5 0 0 0 0 7H9" /></>);
+const IconDownload = () => iconSvg(<><path d="M8 2.5v8" /><path d="M4.5 7L8 10.5 11.5 7" /><path d="M3 13.5h10" /></>);
 const IconArrowLeft = () => iconSvg(<><path d="M12.5 8H3.5" /><path d="M7 4l-3.5 4L7 12" /></>);
 const IconArrowRight = () => iconSvg(<><path d="M3.5 8h9" /><path d="M9 4l3.5 4L9 12" /></>);
 const IconGear = () => iconSvg(<>
