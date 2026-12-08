@@ -641,6 +641,7 @@ function PlanView({
       ...s,
       people: s.people.filter(p => p.id !== id),
       assignments: s.assignments.filter(a => a.personId !== id),
+      projects: s.projects.map(p => (p.driId === id ? { ...p, driId: null } : p)),
     }));
   };
   const addProject = (): ID => {
