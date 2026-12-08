@@ -1,7 +1,7 @@
 /* Minimal per-browser feature flags. A flag is on when localStorage['ff:<name>'] is '1'.
  * Visiting any page with ?ff=<name> turns it on in this browser; ?ff=-<name> turns it off. */
 
-export type FeatureFlag = 'release-ics';
+export type FeatureFlag = 'release-ics' | 'allocation-csv';
 
 const storageKey = (flag: string) => `ff:${flag}`;
 
