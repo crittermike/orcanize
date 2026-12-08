@@ -74,3 +74,12 @@ test('drops week notes whose iteration no longer exists', () => {
   }));
   assert.deepEqual(s.weekNotes, { 'a:0': 'keep', 'a:1': 'keep too' });
 });
+
+test('clears a driId that names no person and keeps one that does', () => {
+  const s = migrateState(base({
+    people: [{ id: 'x', name: 'X' }],
+    projects: [{ id: 'a', driId: 'gone' }, { id: 'b', driId: 'x' }],
+  }));
+  assert.equal(s.projects[0].driId, null);
+  assert.equal(s.projects[1].driId, 'x');
+});

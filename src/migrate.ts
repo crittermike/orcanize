@@ -6,9 +6,13 @@ import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
  *  Convert legacy estimates to EM, leave release dates unset on older plans, and
  *  drop milestone references that no longer match a milestone of their project,
  *  cap the title at the server's plan-name length so it matches the plans list,
- *  and drop week notes whose iteration was removed. */
+ *  drop week notes whose iteration was removed, and clear a DRI who is no
+ *  longer one of the plan's people. */
 export function migrateState(raw: any): PlanState {
   if (!raw || typeof raw !== 'object') return raw;
+  const personIds = Array.isArray(raw.people)
+    ? new Set(raw.people.filter(Boolean).map((p: any) => p.id))
+    : null;
   const projects = Array.isArray(raw.projects)
     ? raw.projects.map((p: any) => {
         if (!p) return p;
@@ -19,6 +23,7 @@ export function migrateState(raw: any): PlanState {
             : {}),
           releaseDate: p.releaseDate || undefined,
           milestones: sanitizeMilestones(p.milestones),
+          ...(p.driId && personIds && !personIds.has(p.driId) ? { driId: null } : {}),
         };
       })
     : raw.projects;
