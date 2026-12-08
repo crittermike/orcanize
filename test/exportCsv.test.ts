@@ -46,6 +46,26 @@ test('cells list projects, milestones, descoped projects and sentinels', () => {
   assert.equal(r[2], '"Lovelace, ""Countess""",,,,Unavailable');
 });
 
+test('unavailable hides other work in that week, as in the chart', () => {
+  const r = rows(exportAllocationCsv(state({
+    assignments: [
+      { id: '1', personId: 'p1', weekId: 'i1:0', projectId: 'a' },
+      { id: '2', personId: 'p1', weekId: 'i1:0', projectId: '__unavailable__' },
+    ],
+  })));
+  assert.equal(r[1], 'Ada,Unavailable,,,');
+});
+
+test('distinct projects sharing a name each appear', () => {
+  const s = state();
+  s.projects.push({ id: 'c', name: 'Exports', color: '#000', driId: null });
+  s.assignments = [
+    { id: '1', personId: 'p1', weekId: 'i1:0', projectId: 'a' },
+    { id: '2', personId: 'p1', weekId: 'i1:0', projectId: 'c' },
+  ];
+  assert.equal(rows(exportAllocationCsv(s))[1], 'Ada,Exports; Exports,,,');
+});
+
 test('csvField quotes commas, quotes and newlines and defuses formulas', () => {
   assert.equal(csvField('plain'), 'plain');
   assert.equal(csvField('a\nb'), '"a\nb"');

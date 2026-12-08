@@ -32,21 +32,30 @@ export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects'
     return milestone ? `${name} – ${milestoneLabel(milestone)}` : name;
   };
 
-  const cells = new Map<string, string[]>();
+  // Keyed by assignment slot, not label: distinct projects can share a name.
+  const cells = new Map<string, Map<string, string>>();
   for (const a of state.assignments) {
     const label = labelOf(a.projectId, a.milestoneId);
     if (label === null) continue;
     const key = `${a.personId}\u0000${a.weekId}`;
-    const list = cells.get(key) ?? [];
-    if (!list.includes(label)) list.push(label);
-    cells.set(key, list);
+    const slots = cells.get(key) ?? new Map<string, string>();
+    const slot = `${a.projectId}\u0000${a.milestoneId ?? ''}`;
+    if (!slots.has(slot)) slots.set(slot, label);
+    cells.set(key, slots);
   }
+  // Like the chart, an unavailable week shows only that, hiding any other work.
+  const cellText = (key: string): string => {
+    const slots = cells.get(key);
+    if (!slots) return '';
+    if ([...slots.keys()].some(k => k.startsWith('__unavailable__\u0000'))) return SENTINEL_LABELS.__unavailable__;
+    return [...slots.values()].join('; ');
+  };
 
   const rows = [
     ['Person', ...weeks.map(w => w.startDate)],
     ...state.people.map(person => [
       person.name,
-      ...weeks.map(w => (cells.get(`${person.id}\u0000${w.id}`) ?? []).join('; ')),
+      ...weeks.map(w => cellText(`${person.id}\u0000${w.id}`)),
     ]),
   ];
   return rows.map(row => row.map(csvField).join(',')).join('\r\n') + '\r\n';
