@@ -357,6 +357,35 @@ test('an update sent before a tab sees its rename close is saved to the new slug
   follower.ws.close();
 });
 
+test('a closing socket follows later renames and never writes to a reused slug', async () => {
+  const slug = await createPlan('Chain');
+  const ws = new WsClient(`ws://127.0.0.1:${port}/ws/${slug}`);
+  const hello = await new Promise<any>(resolve => ws.once('message', data => resolve(JSON.parse(String(data)))));
+  (ws as any)._socket.pause();
+  const send = (title: string) => ws.send(JSON.stringify({ type: 'update', state: { ...hello.state, title } }));
+
+  assert.equal((await api('POST', `/api/plans/${slug}/rename`, { slug: 'chain-b' })).status, 200);
+  assert.equal((await api('POST', '/api/plans/chain-b/rename', { slug: 'chain-c' })).status, 200);
+  const reusedB = await createPlan('Reused B');
+  assert.equal((await api('POST', `/api/plans/${reusedB}/rename`, { slug: 'chain-b' })).status, 200);
+  const watchC = await connect('chain-c');
+  send('After two renames');
+  assert.equal((await watchC.next()).state.title, 'After two renames');
+  assert.equal((await api('GET', '/api/plans/chain-b')).body.name, 'Reused B');
+
+  assert.equal((await api('DELETE', '/api/plans/chain-c')).status, 200);
+  const reusedC = await createPlan('Reused C');
+  assert.equal((await api('POST', `/api/plans/${reusedC}/rename`, { slug: 'chain-c' })).status, 200);
+  const watchReusedC = await connect('chain-c');
+  send('After delete');
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal((await api('GET', '/api/plans/chain-c')).body.name, 'Reused C');
+  (ws as any)._socket.resume();
+  ws.close();
+  watchC.ws.close();
+  watchReusedC.ws.close();
+});
+
 test('unlock rate limits wrong passwords and resets after a correct one', async () => {
   const lockedSlug = await createPlan('Brute forced');
   await api('POST', `/api/plans/${lockedSlug}/password`, { newPassword: 'hunter2' });

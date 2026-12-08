@@ -3,7 +3,7 @@ import type { PlanState } from './types';
 import { recordVisit, renameVisit } from './visited';
 import { migrateState } from './migrate';
 import { replaceSlug } from './router';
-import { rebaseEdit } from './rebase';
+import { rebasePlan } from './rebase';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'missing';
 
@@ -114,7 +114,7 @@ export function usePlan(slug: string | null): UsePlan {
   const withPending = useCallback((raw: unknown) => {
     const incoming = migrateState(raw);
     if (pendingRef.current && rebaseRef.current && pendingBaseRef.current) {
-      pendingRef.current = rebaseEdit(pendingBaseRef.current, pendingRef.current, incoming);
+      pendingRef.current = rebasePlan(pendingBaseRef.current, pendingRef.current, incoming);
       pendingBaseRef.current = incoming;
     }
     return pendingRef.current ?? incoming;

@@ -1,3 +1,8 @@
+import type { Assignment, PlanState } from './types';
+import { isSentinel } from './capacityShared.ts';
+import { migrateState } from './migrate.ts';
+import { sameSlot } from './milestones.ts';
+
 const isObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -28,19 +33,25 @@ function rebaseById(base: { id: string }[], mine: { id: string }[], theirs: { id
     const v = rebaseEdit(b.get(id), m.get(id), t.get(id));
     if (v !== undefined) merged.set(id, v);
   }
-  // Keep my order when I reordered the items we both had, else theirs.
+  // Keep my order when I reordered the items we both had, else theirs. Items only the
+  // other side has go right after their nearest earlier neighbor there, so an insert keeps
+  // its place instead of moving to the end.
   const myOrder = mine.map(x => x.id).filter(id => b.has(id));
   const baseOrder = base.map(x => x.id).filter(id => m.has(id));
   const first = sameOrder(myOrder, baseOrder) ? theirs : mine;
   const second = first === mine ? theirs : mine;
-  const out: unknown[] = [];
-  const seen = new Set<string>();
-  for (const { id } of [...first, ...second]) {
-    if (seen.has(id) || !merged.has(id)) continue;
-    seen.add(id);
-    out.push(merged.get(id));
+  const order = first.map(x => x.id).filter(id => merged.has(id));
+  const placed = new Set(order);
+  let after: string | null = null;
+  for (const { id } of second) {
+    if (!merged.has(id)) continue;
+    if (!placed.has(id)) {
+      order.splice(after === null ? 0 : order.indexOf(after) + 1, 0, id);
+      placed.add(id);
+    }
+    after = id;
   }
-  return out;
+  return order.map(id => merged.get(id));
 }
 
 /**
@@ -61,4 +72,33 @@ export function rebaseEdit<T>(base: unknown, mine: T, theirs: unknown): T {
   }
   if (hasIds(base) && hasIds(mine) && hasIds(theirs)) return rebaseById(base, mine, theirs) as T;
   return mine;
+}
+
+/**
+ * `rebaseEdit` for a whole plan, then drops what the merge left dangling: assignments for
+ * removed people, projects or iterations, DRIs who were removed, duplicate assignments in
+ * one person/week/project/milestone slot, and (via `migrateState`) milestone references
+ * and week notes whose target is gone.
+ */
+export function rebasePlan(base: PlanState, mine: PlanState, theirs: PlanState): PlanState {
+  const merged = rebaseEdit(base, mine, theirs);
+  if (merged === mine || merged === theirs) return merged;
+  const people = new Set(merged.people.map(p => p.id));
+  const projects = new Set(merged.projects.map(p => p.id));
+  const iterations = new Set(merged.iterations.map(i => i.id));
+  const kept: Assignment[] = [];
+  for (const a of merged.assignments) {
+    if (!people.has(a.personId)) continue;
+    if (!projects.has(a.projectId) && !isSentinel(a.projectId)) continue;
+    if (!iterations.has(a.weekId.slice(0, a.weekId.lastIndexOf(':')))) continue;
+    kept.push(a);
+  }
+  const fixedProjects = merged.projects.map(p =>
+    p.driId && !people.has(p.driId) ? { ...p, driId: null } : p);
+  const migrated = migrateState({ ...merged, projects: fixedProjects, assignments: kept });
+  const assignments: Assignment[] = [];
+  for (const a of migrated.assignments) {
+    if (!assignments.some(x => x.weekId === a.weekId && sameSlot(x, a))) assignments.push(a);
+  }
+  return { ...migrated, assignments };
 }
