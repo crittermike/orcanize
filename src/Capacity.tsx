@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { computeSegments, fmtNum, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
+import { clampToRange, computeSegments, fmtNum, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ProjectEditModal, ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -527,7 +527,7 @@ export function QuarterModal({
                             min={0}
                             max={100}
                             value={b.pct}
-                            onChange={e => updateBuffer(b.id, { pct: Number(e.target.value) || 0 })}
+                            onChange={e => updateBuffer(b.id, { pct: clampToRange(Number(e.target.value) || 0, 0, 100) })}
                             className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                           />
                           <span className="ml-0.5 text-[11px] text-ink-400">%</span>
@@ -1116,7 +1116,7 @@ function NumberField({
         value={Number.isFinite(value) ? value : 0}
         onChange={e => {
           const n = Number(e.target.value);
-          onChange(Number.isFinite(n) ? n : 0);
+          onChange(clampToRange(Number.isFinite(n) ? n : 0, min, max));
         }}
         className="block w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-[14px] tabular-nums text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
       />

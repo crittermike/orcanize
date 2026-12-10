@@ -47,6 +47,14 @@ export type CapacityInfo = {
   frWeeksInPlan: number;
 };
 
+/** Clamps `n` to `[min, max]`; non-finite input becomes `min` (or 0). */
+export function clampToRange(n: number, min?: number, max?: number): number {
+  let v = Number.isFinite(n) ? n : (min ?? 0);
+  if (min != null && v < min) v = min;
+  if (max != null && v > max) v = max;
+  return v;
+}
+
 /** One-stop derivation of all capacity-related numbers from a plan state.
  *  All consumers (capacity bar, projects table, markdown export) read from this
  *  to avoid drift between subtly different formulas. */
@@ -55,9 +63,10 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   // Force weeksPerEM to the canonical value, ignoring any stale stored override.
   const quarter: Quarter = { ...(state.quarter ?? DEFAULT_QUARTER), weeksPerEM: WEEKS_PER_EM };
 
-  const teamWeeks = (quarter.engineers || 0) * (quarter.weeksInQuarter || 0);
-  const minusFR = teamWeeks - (quarter.firstResponderWeeks || 0);
-  const bufferPctSum = (quarter.buffers || []).reduce((s, b) => s + (b.pct || 0), 0);
+  // Clamp inputs so negative values saved by older plans can't add capacity.
+  const teamWeeks = clampToRange(quarter.engineers || 0, 0) * clampToRange(quarter.weeksInQuarter || 0, 0);
+  const minusFR = teamWeeks - clampToRange(quarter.firstResponderWeeks || 0, 0);
+  const bufferPctSum = (quarter.buffers || []).reduce((s, b) => s + clampToRange(b.pct || 0, 0, 100), 0);
   const remainingPct = Math.max(0, 100 - bufferPctSum);
   const capacityEM = hasConfiguredQuarter
     ? (minusFR * (remainingPct / 100)) / WEEKS_PER_EM

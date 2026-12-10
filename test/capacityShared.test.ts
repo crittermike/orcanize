@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addProjectToList, computeSegments, deriveCapacity, fmtNum, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { addProjectToList, clampToRange, computeSegments, deriveCapacity, fmtNum, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -191,4 +191,22 @@ test('adding a project to a plan with unranked projects puts it last with unique
 
   assert.deepEqual(sortByPriority(active, added).map(p => p.id), ['a', 'b', 'd', 'c']);
   assert.deepEqual(active.map(p => [p.id, p.priority]), [['a', 1], ['b', 2], ['d', 3], ['c', 4]]);
+});
+
+test('negative buffers and first-responder weeks do not inflate capacity', () => {
+  const quarter = { engineers: 5, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] };
+  const full = deriveCapacity(state({ quarter })).capacityEM;
+  assert.equal(full, 16.25);
+  assert.equal(deriveCapacity(state({ quarter: { ...quarter, buffers: [{ id: 'b', label: 'x', pct: -20 }] } })).capacityEM, full);
+  assert.equal(deriveCapacity(state({ quarter: { ...quarter, firstResponderWeeks: -4 } })).capacityEM, full);
+  assert.equal(deriveCapacity(state({ quarter: { ...quarter, buffers: [{ id: 'b', label: 'x', pct: 150 }] } })).capacityEM, 0);
+});
+
+test('clampToRange clamps to min and max', () => {
+  assert.equal(clampToRange(-4, 0), 0);
+  assert.equal(clampToRange(150, 0, 100), 100);
+  assert.equal(clampToRange(0, 1), 1);
+  assert.equal(clampToRange(7.5, 0, 100), 7.5);
+  assert.equal(clampToRange(NaN, 1), 1);
+  assert.equal(clampToRange(-2), -2);
 });
