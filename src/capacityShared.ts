@@ -1,6 +1,6 @@
 import type { PlanState, Project, Quarter } from './types';
 
-const PTO_ID = '__pto__';
+export const PTO_ID = '__pto__';
 const FR_ID = '__fr__';
 const UNAVAILABLE_ID = '__unavailable__';
 

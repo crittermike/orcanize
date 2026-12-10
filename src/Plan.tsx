@@ -2726,8 +2726,6 @@ function RocketIcon() {
   );
 }
 
-/** A week's releases as plain text under its date, like events on a calendar.
- *  Past three, the rest fold into "+N more". */
 function TeamWeekOffButton({ week, state, onMark }: {
   week: WeekInfo;
   state: State;
@@ -2742,13 +2740,15 @@ function TeamWeekOffButton({ week, state, onMark }: {
       disabled={missing === 0}
       title={label}
       aria-label={`${label} (${week.label})`}
-      className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded align-[-2px] text-[11px] leading-none text-ink-400 opacity-0 transition hover:bg-white hover:text-ink-700 focus:opacity-100 group-hover/week:opacity-100 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-ink-400"
+      className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded align-[-2px] text-[11px] leading-none text-ink-400 opacity-0 transition hover:bg-white hover:text-ink-700 focus:opacity-100 group-hover/week:opacity-100 [@media(hover:none)]:opacity-100 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-ink-400"
     >
       🌴
     </button>
   );
 }
 
+/** A week's releases as plain text under its date, like events on a calendar.
+ *  Past three, the rest fold into "+N more". */
 function WeekReleases({ releases, center, onEdit }: {
   releases: ScheduledRelease[] | undefined;
   center?: boolean;

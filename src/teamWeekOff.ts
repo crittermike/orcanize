@@ -1,14 +1,13 @@
+import { PTO_ID } from './capacityShared.ts';
 import { sameSlot } from './milestones.ts';
 import type { Assignment } from './types';
-
-export const TIME_OFF_ID = '__pto__';
 
 type Plan = { people: { id: string }[]; assignments: Assignment[] };
 
 /** People who don't have a Time off chip in this week yet. */
 export function peopleWithoutTimeOff(state: Plan, weekId: string): string[] {
   return state.people
-    .filter(p => !state.assignments.some(a => sameSlot(a, { personId: p.id, weekId, projectId: TIME_OFF_ID })))
+    .filter(p => !state.assignments.some(a => sameSlot(a, { personId: p.id, weekId, projectId: PTO_ID })))
     .map(p => p.id);
 }
 
@@ -21,7 +20,7 @@ export function markTeamOff<S extends Plan>(state: S, weekId: string, newId: () 
     ...state,
     assignments: [
       ...state.assignments,
-      ...missing.map(personId => ({ id: newId(), personId, weekId, projectId: TIME_OFF_ID })),
+      ...missing.map(personId => ({ id: newId(), personId, weekId, projectId: PTO_ID })),
     ],
   };
 }
