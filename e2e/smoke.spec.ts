@@ -373,6 +373,8 @@ test('marks the whole team off for a week in one undo step', async ({ page, requ
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Holidays', state } })).json();
   const saved = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments;
 
+  // Past iterations collapse on load, so keep "today" inside the fixture's iteration.
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00'));
   await page.goto(`/${slug}`);
   await expect(page.locator('input[value="Ada"]')).toBeVisible();
   await page.getByRole('button', { name: /^Mark team off the week of Dec 28/ }).click();
