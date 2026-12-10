@@ -211,8 +211,9 @@ test('clampToRange clamps to min and max', () => {
   assert.equal(clampToRange(-2), -2);
 });
 
-test('numberInputValue leaves an emptied field at 0 and clamps typed values', () => {
-  assert.equal(numberInputValue('', 1, 52), 0);
+test('numberInputValue returns null for an emptied field and clamps typed values', () => {
+  assert.equal(numberInputValue('', 1, 52), null);
+  assert.equal(numberInputValue('  ', 0, 100), null);
   assert.equal(numberInputValue('12', 1, 52), 12);
   assert.equal(numberInputValue('-3', 1, 52), 1);
   assert.equal(numberInputValue('150', 0, 100), 100);
