@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addProjectToList, clampToRange, computeSegments, deriveCapacity, fmtNum, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { addProjectToList, clampToRange, computeSegments, deriveCapacity, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -209,4 +209,11 @@ test('clampToRange clamps to min and max', () => {
   assert.equal(clampToRange(7.5, 0, 100), 7.5);
   assert.equal(clampToRange(NaN, 1), 1);
   assert.equal(clampToRange(-2), -2);
+});
+
+test('numberInputValue leaves an emptied field at 0 and clamps typed values', () => {
+  assert.equal(numberInputValue('', 1, 52), 0);
+  assert.equal(numberInputValue('12', 1, 52), 12);
+  assert.equal(numberInputValue('-3', 1, 52), 1);
+  assert.equal(numberInputValue('150', 0, 100), 100);
 });

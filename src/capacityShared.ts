@@ -55,6 +55,13 @@ export function clampToRange(n: number, min?: number, max?: number): number {
   return v;
 }
 
+/** Value for a number input's raw text. An emptied field reads as 0 without
+ *  clamping, so React doesn't write `min` back into it mid-edit. */
+export function numberInputValue(raw: string, min?: number, max?: number): number {
+  if (raw.trim() === '') return 0;
+  return clampToRange(Number(raw), min, max);
+}
+
 /** One-stop derivation of all capacity-related numbers from a plan state.
  *  All consumers (capacity bar, projects table, markdown export) read from this
  *  to avoid drift between subtly different formulas. */
