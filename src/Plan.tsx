@@ -2721,8 +2721,6 @@ function RocketIcon() {
   );
 }
 
-/** A week's releases as plain text under its date, like events on a calendar.
- *  Past three, the rest fold into "+N more". */
 /** Week-header action that gives everyone Time off that week (holidays, shutdowns). */
 function TeamOffButton({ state, week, onClick }: {
   state: State;
@@ -2739,13 +2737,15 @@ function TeamOffButton({ state, week, onClick }: {
       disabled={missing === 0}
       aria-label={`Mark team off the week of ${week.label}`}
       title={title}
-      className="ml-1 rounded px-1 align-middle text-[10px] leading-none text-ink-400 opacity-0 transition hover:bg-white hover:text-ink-700 focus:opacity-100 group-hover/weekhead:opacity-100 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-ink-400"
+      className="ml-1 rounded px-1 align-middle text-[10px] leading-none text-ink-400 opacity-0 transition hover:bg-white hover:text-ink-700 focus:opacity-100 group-hover/weekhead:opacity-100 [@media(hover:none)]:opacity-100 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-ink-400"
     >
       ⛱
     </button>
   );
 }
 
+/** A week's releases as plain text under its date, like events on a calendar.
+ *  Past three, the rest fold into "+N more". */
 function WeekReleases({ releases, center, onEdit }: {
   releases: ScheduledRelease[] | undefined;
   center?: boolean;
