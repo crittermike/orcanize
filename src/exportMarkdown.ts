@@ -29,7 +29,12 @@ export function exportPlanMarkdown(
   if (hasConfiguredQuarter) {
     lines.push('## Quarter setup');
     lines.push(`- Engineers: ${fmtNum(quarter.engineers)}`);
-    if (quarter.engineersNote?.trim()) lines.push(`  - ${quarter.engineersNote.trim()}`);
+    const noteLines = (quarter.engineersNote ?? '')
+      .split(/\r\n|\r|\n/)
+      .map((l) => l.trimEnd())
+      .filter((l) => l.trim() !== '');
+    // Later lines are indented so the whole note stays inside the nested bullet.
+    noteLines.forEach((l, i) => lines.push(i === 0 ? `  - ${l.trim()}` : `    ${l}`));
     lines.push(`- Weeks in quarter: ${quarter.weeksInQuarter}`);
     if (quarter.firstResponderWeeks > 0) lines.push(`- First responder weeks: ${quarter.firstResponderWeeks}`);
     lines.push(`- Weeks per EM: ${quarter.weeksPerEM}`);
