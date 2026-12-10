@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addCalendarDays, milestoneLabel, milestoneOf, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
-  setAssignmentMilestone, syncGitHubMilestones,
+  setAssignmentMilestone, syncGitHubMilestones, workAfterShip, describeWorkAfterShip,
 } from '../src/milestones.ts';
 import type { Assignment, PlanState, Project } from '../src/types.ts';
 
@@ -191,4 +191,42 @@ test('setAssignmentMilestone moves an assignment, or merges it into an identical
   assert.deepEqual(setAssignmentMilestone(state, 'a', 'm2').assignments, [asg('a', 'p', 'm2'), asg('b', 'p')]);
   assert.deepEqual(setAssignmentMilestone(state, 'b', 'm1').assignments, [asg('a', 'p', 'm1')]);
   assert.deepEqual(setAssignmentMilestone(state, 'a', undefined).assignments, [asg('b', 'p')]);
+});
+
+test('workAfterShip counts only weeks that start after the ship date', () => {
+  const state = {
+    iterations: [{ id: 'i1', startDate: '2026-03-02' }, { id: 'i2', startDate: '2026-03-16' }],
+    projects: [
+      { id: 'p', name: 'P', color: '#fff', releaseDate: '2026-03-09', milestones: [{ id: 'm', name: 'M', releaseDate: '2026-03-02' }] },
+      { id: 'd', name: 'D', color: '#fff', releaseDate: '2026-03-01', descoped: true },
+      { id: 'n', name: 'N', color: '#fff' },
+    ],
+    assignments: [
+      { id: 'a1', personId: 'x', weekId: 'i1:0', projectId: 'p' },
+      { id: 'a2', personId: 'x', weekId: 'i1:1', projectId: 'p', milestoneId: 'm' }, // week of Mar 9 contains the project ship date
+      { id: 'a3', personId: 'x', weekId: 'i2:0', projectId: 'p' },
+      { id: 'a4', personId: 'y', weekId: 'i2:1', projectId: 'p', milestoneId: 'm' },
+      { id: 'a5', personId: 'x', weekId: 'i2:1', projectId: '__pto__' },
+      { id: 'a6', personId: 'x', weekId: 'i2:1', projectId: 'd' },
+      { id: 'a7', personId: 'x', weekId: 'i2:1', projectId: 'n' },
+    ],
+  } as unknown as PlanState;
+  assert.deepEqual(workAfterShip(state), [
+    { projectId: 'p', releaseDate: '2026-03-09', weeks: 2, lastWeekStart: '2026-03-23' },
+    { projectId: 'p', milestoneId: 'm', releaseDate: '2026-03-02', weeks: 2, lastWeekStart: '2026-03-23' },
+  ]);
+  assert.equal(
+    describeWorkAfterShip({ releaseDate: '2026-03-06', weeks: 3, lastWeekStart: '2026-03-23' }),
+    'Ships Mar 6 · 3 assignment-weeks planned after, last week of Mar 23',
+  );
+});
+
+test('workAfterShip is empty when the ship date moves later', () => {
+  const state = {
+    iterations: [{ id: 'i1', startDate: '2026-03-02' }],
+    projects: [{ id: 'p', name: 'P', color: '#fff', releaseDate: '2026-03-09' }],
+    assignments: [{ id: 'a', personId: 'x', weekId: 'i1:1', projectId: 'p' }],
+  } as unknown as PlanState;
+  assert.deepEqual(workAfterShip(state), []);
+  assert.equal(workAfterShip({ ...state, projects: [{ ...state.projects[0], releaseDate: '2026-03-08' }] })[0]?.weeks, 1);
 });
