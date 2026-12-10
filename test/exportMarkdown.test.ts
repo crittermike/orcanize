@@ -70,6 +70,19 @@ test('configured quarter lists setup, first-responder weeks only when > 0, and b
   assert.ok(!noFR.includes('- Buffers:'));
 });
 
+test('a multi-line engineers note stays nested under the Engineers bullet', () => {
+  const quarter = { engineers: 4, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] };
+  const md = exportOf(state({ quarter: { ...quarter, engineersNote: 'Changes:\r\n- Sofia ramp 0.75\n\n  \n# Steve off-team\n' } }));
+  assert.match(
+    md,
+    /- Engineers: 4\n {2}- Changes:\n {4}- Sofia ramp 0\.75\n {4}# Steve off-team\n- Weeks in quarter: 12\n/,
+  );
+  assert.ok(!/^#[^#]/m.test(md.split('\n').slice(1).join('\n')));
+
+  const single = exportOf(state({ quarter: { ...quarter, engineersNote: '  Sofia ramps up  ' } }));
+  assert.match(single, /- Engineers: 4\n {2}- Sofia ramps up\n- Weeks in quarter: 12\n/);
+});
+
 test('committed rows use planned weeks / WEEKS_PER_EM, dash for missing estimate, and escape cells', () => {
   const a = project('a', { name: 'Pipe | name', estimateEM: 2, notes: 'line1\nline2', releaseDate: '2026-09-01' });
   const b = project('b');
