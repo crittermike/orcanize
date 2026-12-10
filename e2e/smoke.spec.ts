@@ -358,3 +358,32 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
   await undo.click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
 });
+
+test('marks the whole team off for a week in one undo step', async ({ page, request }) => {
+  const state = {
+    title: 'Holidays',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }, { id: 'p3', name: 'Cy' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', driId: null }],
+    iterations: [{ id: 'i1', startDate: '2026-12-21' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
+      { id: 'a2', personId: 'p2', weekId: 'i1:1', projectId: 'x' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Holidays', state } })).json();
+  const saved = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: /^Mark team off the week of Dec 28/ }).click();
+  await expect(page.getByText('Marked 2 people off for Dec 28')).toBeVisible();
+  await expect.poll(async () => (await saved()).length).toBe(4);
+  const week = (await saved()).filter((a: { weekId: string }) => a.weekId === 'i1:1');
+  expect(week.filter((a: { projectId: string }) => a.projectId === '__pto__').map((a: { personId: string }) => a.personId).sort())
+    .toEqual(['p1', 'p2', 'p3']);
+  expect(week.some((a: { projectId: string }) => a.projectId === 'x')).toBe(true);
+  await expect(page.getByRole('button', { name: /^Mark team off the week of Dec 28/ })).toBeDisabled();
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await saved()).length).toBe(2);
+});
