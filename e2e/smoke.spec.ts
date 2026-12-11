@@ -439,3 +439,26 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
   await expect(page.getByRole('dialog').locator('a[href="https://example.com/project"]')).toHaveCount(1);
   await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
 });
+
+test('the password dialog is a modal that traps focus and returns it on close', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Locked' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const menu = page.getByRole('button', { name: 'More options' });
+  await menu.click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(dialog.getByLabel('New password', { exact: true })).toBeFocused();
+
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  }
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});
