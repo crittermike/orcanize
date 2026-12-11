@@ -72,6 +72,20 @@ test('excludes sentinel assignments and fractionally credits multi-project weeks
   assert.equal(capacity.frWeeksInPlan, 1);
 });
 
+test('milestone slots of one project share a week as a single project', () => {
+  const capacity = deriveCapacity(state({
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'w1', projectId: 'a' },
+      { id: 'a1m', personId: 'p1', weekId: 'w1', projectId: 'a', milestoneId: 'm1' },
+      { id: 'b1', personId: 'p1', weekId: 'w1', projectId: 'b' },
+      { id: 'a2', personId: 'p1', weekId: 'w2', projectId: 'a' },
+      { id: 'a2m', personId: 'p1', weekId: 'w2', projectId: 'a', milestoneId: 'm1' },
+    ],
+  }));
+
+  assert.deepEqual(capacity.plannedByProject, { a: 1.5, b: 0.5 });
+});
+
 test('fmtNum shows a dash for non-finite input', () => {
   assert.equal(fmtNum(NaN), '—');
   assert.equal(fmtNum(Infinity), '—');
