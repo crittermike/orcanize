@@ -140,21 +140,24 @@ export function ColorPopover(props: {
       aria-label="Project color"
     >
       <div className="grid grid-cols-5 gap-2">
-        {PALETTE.map(({ bg: c, name }) => (
+        {PALETTE.map(({ bg: c, name }) => {
+          const selected = c.toLowerCase() === props.value.toLowerCase();
+          return (
           <button
             key={c}
             type="button"
             aria-label={name}
             title={name}
-            aria-pressed={c.toLowerCase() === props.value.toLowerCase()}
+            aria-pressed={selected}
             onClick={() => props.onPick(c)}
             className={
               'h-7 w-7 rounded-full border-2 transition hover:scale-110 ' +
-              (c === props.value ? 'border-ink-900 ring-2 ring-white ring-offset-1 ring-offset-ink-200' : 'border-transparent')
+              (selected ? 'border-ink-900 ring-2 ring-white ring-offset-1 ring-offset-ink-200' : 'border-transparent')
             }
             style={{ background: c, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.6), 0 1px 2px rgba(15,23,42,0.08)' }}
           />
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -490,7 +493,6 @@ export function ProjectEditModal(props: {
                 }}
                 title="Click to change color"
                 aria-label={`Project color: ${colorName(project.color)}`}
-                aria-haspopup="true"
                 aria-expanded={colorOpen}
                 className="inline-flex h-9 w-12 items-center justify-center rounded-full border shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_1px_2px_rgba(15,23,42,0.06)] transition hover:-translate-y-px hover:shadow-md"
                 style={{ background: project.color, color: ink, borderColor: 'rgba(15,23,42,0.08)' }}
