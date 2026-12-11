@@ -459,19 +459,24 @@ const broadcast = (slug, fromWs, payload) => {
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const hasStrings = (value, keys) => isRecord(value) && keys.every(key => typeof value[key] === 'string');
 
-// Light shape check for client updates: a malformed state would replace the whole plan, and
-// the planner crashes on list entries that aren't objects with an id. Optional fields stay unchecked.
-const isPlanState = state =>
-  isRecord(state) &&
-  ['people', 'projects', 'iterations', 'assignments'].every(key =>
-    Array.isArray(state[key]) && state[key].every(entry => hasStrings(entry, ['id']))) &&
-  state.assignments.every(a => hasStrings(a, ['personId', 'weekId', 'projectId']));
 const optionalStrings = (value, keys) => keys.every(key => value[key] === undefined || typeof value[key] === 'string');
 const isQuarter = q =>
   isRecord(q) &&
   ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'].every(key => Number.isFinite(q[key])) &&
   Array.isArray(q.buffers) &&
   q.buffers.every(b => hasStrings(b, ['id', 'label']) && Number.isFinite(b.pct));
+const isWeekNotes = notes => isRecord(notes) && Object.values(notes).every(n => typeof n === 'string');
+
+// Light shape check for client updates: a malformed state would replace the whole plan, and
+// the planner crashes on list entries that aren't objects with an id, non-string week notes
+// or a quarter without buffers. Other optional fields stay unchecked.
+const isPlanState = state =>
+  isRecord(state) &&
+  ['people', 'projects', 'iterations', 'assignments'].every(key =>
+    Array.isArray(state[key]) && state[key].every(entry => hasStrings(entry, ['id']))) &&
+  state.assignments.every(a => hasStrings(a, ['personId', 'weekId', 'projectId'])) &&
+  (state.weekNotes === undefined || isWeekNotes(state.weekNotes)) &&
+  (state.quarter === undefined || isQuarter(state.quarter));
 
 // A supplied starting state is stored as-is, so check every entry the planner reads.
 const isStartingState = state =>
@@ -483,9 +488,7 @@ const isStartingState = state =>
     (p.driId === null || p.driId === undefined || typeof p.driId === 'string') &&
     (p.milestones === undefined || (Array.isArray(p.milestones) && p.milestones.every(m => hasStrings(m, ['id', 'name']) && optionalStrings(m, ['releaseDate', 'url']))))) &&
   state.iterations.every(i => hasStrings(i, ['id', 'startDate'])) &&
-  state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])) &&
-  (state.weekNotes === undefined || (isRecord(state.weekNotes) && Object.values(state.weekNotes).every(n => typeof n === 'string'))) &&
-  (state.quarter === undefined || isQuarter(state.quarter));
+  state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId']));
 
 // Custom close code for a deleted or renamed plan. Renames send `plan_renamed:<newSlug>` so open tabs follow.
 const PLAN_MISSING_CLOSE = 4404;
