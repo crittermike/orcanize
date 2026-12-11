@@ -395,11 +395,13 @@ function UnlockPrompt({
             value={pw}
             onChange={e => setPw(e.target.value)}
             placeholder="Password"
+            aria-invalid={err ? true : undefined}
+            aria-describedby={err ? 'unlock-error' : undefined}
             className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
           />
         </label>
         {err && (
-          <div className="mt-2 rounded-md bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">{err}</div>
+          <div id="unlock-error" role="alert" className="mt-2 rounded-md bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">{err}</div>
         )}
 
         <button
@@ -1757,7 +1759,13 @@ function PasswordDialog(props: {
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<{ text: string; field?: 'current' | 'new' | 'confirm'; seq: number } | null>(null);
+  // A fresh key per error remounts the alert, so a repeated message is announced again.
+  const errSeq = useRef(0);
+  const showErr = (text: string, field?: 'current' | 'new' | 'confirm') =>
+    setErr({ text, field, seq: ++errSeq.current });
+  const errProps = (field: 'current' | 'new' | 'confirm') =>
+    err?.field === field ? { 'aria-invalid': true, 'aria-describedby': 'password-dialog-error' } : {};
   const [submitting, setSubmitting] = useState(false);
 
   const title = mode === 'set' ? 'Set a password' : mode === 'change' ? 'Change password' : 'Remove password';
@@ -1783,16 +1791,16 @@ function PasswordDialog(props: {
     setErr(null);
 
     if (mode !== 'set' && hasPassword && !currentPw) {
-      setErr('Enter the current password.');
+      showErr('Enter the current password.', 'current');
       return;
     }
     if (mode !== 'remove') {
       if (newPw.length < 4) {
-        setErr('Password must be at least 4 characters.');
+        showErr('Password must be at least 4 characters.', 'new');
         return;
       }
       if (newPw !== confirmPw) {
-        setErr('Passwords do not match.');
+        showErr('Passwords do not match.', 'confirm');
         return;
       }
     }
@@ -1804,9 +1812,9 @@ function PasswordDialog(props: {
     });
     setSubmitting(false);
     if (!result.ok) {
-      if (result.error === 'auth_required') setErr('Current password is incorrect.');
-      else if (result.error === 'password_too_short') setErr(result.message ?? 'Password must be at least 4 characters.');
-      else setErr(result.message ?? 'Something went wrong. Try again.');
+      if (result.error === 'auth_required') showErr('Current password is incorrect.', 'current');
+      else if (result.error === 'password_too_short') showErr(result.message ?? 'Password must be at least 4 characters.', 'new');
+      else showErr(result.message ?? 'Something went wrong. Try again.');
       return;
     }
     onClose();
@@ -1849,6 +1857,7 @@ function PasswordDialog(props: {
               ref={firstFieldRef}
               value={currentPw}
               onChange={e => setCurrentPw(e.target.value)}
+              {...errProps('current')}
               className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
             />
           </label>
@@ -1863,6 +1872,7 @@ function PasswordDialog(props: {
                 ref={hasPassword ? undefined : firstFieldRef}
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
+                {...errProps('new')}
                 className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
               />
             </label>
@@ -1872,6 +1882,7 @@ function PasswordDialog(props: {
                 type="password"
                 value={confirmPw}
                 onChange={e => setConfirmPw(e.target.value)}
+                {...errProps('confirm')}
                 className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
               />
             </label>
@@ -1879,7 +1890,7 @@ function PasswordDialog(props: {
         )}
 
         {err && (
-          <div className="mt-3 rounded-md bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">{err}</div>
+          <div key={err.seq} id="password-dialog-error" role="alert" className="mt-3 rounded-md bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">{err.text}</div>
         )}
 
         <div className="mt-5 flex items-center justify-end gap-2">
