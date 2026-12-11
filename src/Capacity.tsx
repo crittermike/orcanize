@@ -698,6 +698,12 @@ export function PrioritizationTable({
             onDescope={() => descopeInitiative(p.id)}
             onDelete={() => removeInitiative(p.id)}
             onDragStart={() => setDraggingId(p.id)}
+            onMoveBy={delta => {
+              const target = idx + delta;
+              if (target < 0 || target >= initiatives.length) return false;
+              moveProjectToIndex(p.id, target);
+              return true;
+            }}
             onDragOverRow={pos => {
               if (draggingId == null) return;
               setDragOverIdx(idx);
@@ -743,6 +749,7 @@ function InitiativeRow({
   onDescope,
   onDelete,
   onDragStart,
+  onMoveBy,
   onDragOverRow,
   onDropRow,
 }: {
@@ -764,6 +771,7 @@ function InitiativeRow({
   onDescope: () => void;
   onDelete: () => void;
   onDragStart: () => void;
+  onMoveBy: (delta: -1 | 1) => boolean;
   onDragOverRow: (pos: 'before' | 'after') => void;
   onDropRow: () => void;
 }) {
@@ -772,6 +780,14 @@ function InitiativeRow({
     ? 'bg-amber-50/70 ring-1 ring-inset ring-amber-300/70'
     : '';
   const draggingClass = isBeingDragged ? 'opacity-40' : '';
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const refocusHandle = useRef(false);
+  // Reordering moves this row's DOM node, which can drop focus; put it back on the handle.
+  useLayoutEffect(() => {
+    if (!refocusHandle.current) return;
+    refocusHandle.current = false;
+    handleRef.current?.focus();
+  }, [index]);
 
   const est = project.estimateEM;
   let emBadgeClass = 'border-transparent text-ink-300';
@@ -828,15 +844,21 @@ function InitiativeRow({
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
-              aria-label="Drag to reorder"
-              title="Drag to reorder"
+              ref={handleRef}
+              aria-label="Drag or use arrow keys to reorder"
+              title="Drag or use arrow keys to reorder"
               draggable
+              onKeyDown={e => {
+                if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+                e.preventDefault();
+                refocusHandle.current = onMoveBy(e.key === 'ArrowUp' ? -1 : 1);
+              }}
               onDragStart={e => {
                 e.dataTransfer.setData('application/x-reorder-project', project.id);
                 e.dataTransfer.effectAllowed = 'move';
                 onDragStart();
               }}
-              className="cursor-grab text-ink-300 opacity-0 transition group-hover:opacity-100 hover:text-ink-700 active:cursor-grabbing"
+              className="cursor-grab text-ink-300 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
             >
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden>
                 <g fill="currentColor">
