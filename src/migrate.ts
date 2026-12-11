@@ -6,8 +6,9 @@ import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
  *  Convert legacy estimates to EM, leave release dates unset on older plans, and
  *  drop milestone references that no longer match a milestone of their project,
  *  cap the title at the server's plan-name length so it matches the plans list,
- *  drop week notes whose iteration was removed, and clear a DRI who is no
- *  longer one of the plan's people. */
+ *  drop week notes whose iteration was removed or whose text isn't a string,
+ *  give a quarter without a buffers array an empty one, and clear a DRI who is
+ *  no longer one of the plan's people. */
 export function migrateState(raw: any): PlanState {
   if (!raw || typeof raw !== 'object') return raw;
   const personIds = Array.isArray(raw.people)
@@ -34,16 +35,30 @@ export function migrateState(raw: any): PlanState {
     ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
     : raw.title;
   const weekNotes = pruneWeekNotes(raw.weekNotes, raw.iterations);
-  return { ...raw, title, projects, assignments, weekNotes } as PlanState;
+  const quarter = repairQuarter(raw.quarter);
+  return {
+    ...raw, title, projects, assignments, weekNotes,
+    ...(quarter !== raw.quarter ? { quarter } : {}),
+  } as PlanState;
 }
 
-/** Drop notes for weeks (`<iterationId>:<n>`) whose iteration no longer exists.
- *  Returns the same object when nothing is dropped. */
+/** Give a quarter a `buffers` array and drop buffer entries that aren't objects.
+ *  Returns the same object when nothing changes. */
+function repairQuarter(quarter: any): any {
+  if (!quarter || typeof quarter !== 'object') return quarter;
+  if (!Array.isArray(quarter.buffers)) return { ...quarter, buffers: [] };
+  const buffers = quarter.buffers.filter((b: any) => b && typeof b === 'object' && !Array.isArray(b));
+  return buffers.length === quarter.buffers.length ? quarter : { ...quarter, buffers };
+}
+
+/** Drop notes that aren't strings or whose week (`<iterationId>:<n>`) belongs to
+ *  an iteration that no longer exists. Returns the same object when nothing is dropped. */
 function pruneWeekNotes(weekNotes: any, iterations: any): any {
-  if (!weekNotes || typeof weekNotes !== 'object' || !Array.isArray(iterations)) return weekNotes;
-  const ids = new Set(iterations.filter(Boolean).map((i: any) => i.id));
+  if (!weekNotes || typeof weekNotes !== 'object') return weekNotes;
+  const ids = Array.isArray(iterations) ? new Set(iterations.filter(Boolean).map((i: any) => i.id)) : null;
   const keys = Object.keys(weekNotes);
-  const kept = keys.filter(k => ids.has(k.slice(0, k.lastIndexOf(':'))));
+  const kept = keys.filter(k =>
+    typeof weekNotes[k] === 'string' && (!ids || ids.has(k.slice(0, k.lastIndexOf(':')))));
   if (kept.length === keys.length) return weekNotes;
   return Object.fromEntries(kept.map(k => [k, weekNotes[k]]));
 }

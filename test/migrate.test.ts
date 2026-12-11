@@ -83,3 +83,19 @@ test('clears a driId that names no person and keeps one that does', () => {
   assert.equal(s.projects[0].driId, null);
   assert.equal(s.projects[1].driId, 'x');
 });
+
+test('drops week notes that are not strings', () => {
+  const s = migrateState(base({
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    weekNotes: { 'i1:0': 5, 'i1:1': 'keep' },
+  }));
+  assert.deepEqual(s.weekNotes, { 'i1:1': 'keep' });
+});
+
+test('gives a quarter without buffers an empty list and drops non-object buffers', () => {
+  assert.deepEqual(migrateState(base({ quarter: { engineers: 5 } })).quarter, { engineers: 5, buffers: [] });
+  const buffer = { id: 'b', label: 'L', pct: 10 };
+  const s = migrateState(base({ quarter: { engineers: 5, buffers: [null, 'x', buffer] } }));
+  assert.deepEqual(s.quarter!.buffers, [buffer]);
+  assert.equal(migrateState(base()).quarter, undefined);
+});
