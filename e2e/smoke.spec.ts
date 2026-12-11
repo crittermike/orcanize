@@ -59,6 +59,29 @@ test('the new plan, project filter and iteration goal inputs have accessible nam
   await expect(page.getByRole('textbox', { name: 'Iteration goal' })).toBeFocused();
 });
 
+test('person reorder buttons show on keyboard focus and name their action in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Reorder' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+
+  await page.goto(`/${slug}`);
+  await expect(names.nth(1)).toHaveValue('Person 2');
+  const down = page.getByRole('button', { name: 'Move Person 1 down' });
+  await expect(down.locator('..')).toHaveCSS('opacity', '0');
+  await down.focus();
+  await expect(down.locator('..')).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveValue('Person 2');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const right = page.getByRole('button', { name: 'Move Person 2 right' });
+  await expect(right.locator('..')).toHaveCSS('opacity', '0');
+  await right.focus();
+  await expect(right.locator('..')).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveValue('Person 1');
+});
+
 test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
 
