@@ -186,9 +186,15 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   const state = {
     title: 'Milestones',
     people: [{ id: 'p1', name: 'Ada' }],
-    projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }, { id: 'm2', name: 'GA' }] }],
+    projects: [
+      { id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }, { id: 'm2', name: 'GA' }] },
+      { id: 'y', name: 'Imports', color: 'green', milestones: Array.from({ length: 14 }, (_, i) => ({ id: `y${i}`, name: `Step ${i}` })) },
+    ],
     iterations: [{ id: 'i1', startDate }],
-    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:0', projectId: 'y', milestoneId: 'y13' },
+    ],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Milestones', state } })).json();
   const savedMilestone = async () =>
@@ -219,6 +225,19 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(change).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('menu')).toBeHidden();
+  const imports = page.getByRole('button', { name: /^Change milestone of Imports/ });
+  await imports.focus();
+  await page.keyboard.press('Enter');
+  const lastStep = page.getByRole('menuitemradio', { name: 'Step 13' });
+  await expect(lastStep).toBeFocused();
+  await expect(lastStep).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(imports).toBeFocused();
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();

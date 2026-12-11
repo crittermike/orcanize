@@ -3893,6 +3893,7 @@ function Cell(props: {
         if (!a || !proj?.milestones?.length) return null;
         return (
           <MilestoneMenu
+            key={a.id}
             rect={milestoneMenu.rect}
             project={proj}
             currentId={milestoneOf(proj, a.milestoneId)?.id}
@@ -4118,7 +4119,7 @@ function MilestoneMenu(props: {
     const menu = ref.current;
     const first = menu?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ??
       menu?.querySelector<HTMLElement>('[role="menuitemradio"]');
-    first?.focus({ preventScroll: true });
+    first?.focus();
     // Skip while the menu is still in the DOM: StrictMode's dev-only effect
     // cleanup runs then, not on a real close.
     return () => {
@@ -4130,6 +4131,8 @@ function MilestoneMenu(props: {
   }, []);
 
   const onMenuKeyDown = (e: React.KeyboardEvent) => {
+    // Let Tab move focus on from the menu button; the menu's items aren't tab stops.
+    if (e.key === 'Tab') { onClose(); return; }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
     const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
     if (!items.length) return;
