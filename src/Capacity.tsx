@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -361,6 +361,7 @@ export function QuarterModal({
   if (!open) return null;
 
   const { quarter, minusFR, bufferPctSum, remainingPct, capacityEM, hasConfiguredQuarter } = info;
+  const bufferNames = bufferRowNames(quarter.buffers);
 
   return (
     <div
@@ -489,11 +490,13 @@ export function QuarterModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
-                    {quarter.buffers.map(b => (
+                    {quarter.buffers.map((b, i) => {
+                      const rowName = bufferNames[i];
+                      return (
                       <tr key={b.id}>
                         <td className="px-3 py-1.5">
                           <input
-                            aria-label="Buffer label"
+                            aria-label={`Label for buffer ${i + 1}`}
                             value={b.label}
                             onChange={e => editBufferText(b.id, { label: e.target.value })}
                             onFocus={onTextFocus}
@@ -507,7 +510,7 @@ export function QuarterModal({
                             step={0.5}
                             min={0}
                             max={100}
-                            aria-label="Buffer percent"
+                            aria-label={`Percent for ${rowName}`}
                             value={b.pct}
                             onChange={e => updateBuffer(b.id, { pct: numberInputValue(e.target.value, 0, 100) ?? 0 })}
                             className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
@@ -516,7 +519,7 @@ export function QuarterModal({
                         </td>
                         <td className="px-3 py-1.5">
                           <input
-                            aria-label="Buffer note"
+                            aria-label={`Note for ${rowName}`}
                             value={b.note ?? ''}
                             onChange={e => editBufferText(b.id, { note: e.target.value || undefined })}
                             onFocus={onTextFocus}
@@ -530,14 +533,15 @@ export function QuarterModal({
                             type="button"
                             onClick={() => removeBuffer(b.id)}
                             title="Remove buffer"
-                            aria-label="Remove buffer"
+                            aria-label={`Remove buffer ${rowName}`}
                             className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
                           >
                             ×
                           </button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                     <tr className="bg-ink-50/60 text-[12px]">
                       <td className="px-3 py-1.5 text-right font-semibold text-ink-600">Subtotal remaining</td>
                       <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-ink-900">{fmtNum(remainingPct)}%</td>

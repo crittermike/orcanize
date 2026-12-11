@@ -221,3 +221,17 @@ export function restoreProjectInList(projects: Project[], id: string): Project[]
   const ranked = rankForBottom(projects);
   return ranked.projects.map(p => (p.id === id ? { ...p, descoped: false, priority: ranked.priority } : p));
 }
+
+/** Accessible name for each buffer row: its label, or "buffer N" when the label is empty or shared with another row. */
+export function bufferRowNames(buffers: { label: string }[]): string[] {
+  const counts = new Map<string, number>();
+  for (const b of buffers) {
+    const key = b.label.trim().toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return buffers.map((b, i) => {
+    const label = b.label.trim();
+    if (!label) return `buffer ${i + 1}`;
+    return counts.get(label.toLowerCase())! > 1 ? `${label} (buffer ${i + 1})` : label;
+  });
+}

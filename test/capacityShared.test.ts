@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addProjectToList, clampToRange, computeSegments, deriveCapacity, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -249,4 +249,11 @@ test('numberInputValue returns null for an emptied field and clamps typed values
   assert.equal(numberInputValue('12', 1, 52), 12);
   assert.equal(numberInputValue('-3', 1, 52), 1);
   assert.equal(numberInputValue('150', 0, 100), 100);
+});
+
+test('bufferRowNames uses labels and falls back to the row number when empty or shared', () => {
+  assert.deepEqual(
+    bufferRowNames([{ label: 'On-call' }, { label: '  ' }, { label: 'Buffer' }, { label: 'buffer ' }]),
+    ['On-call', 'buffer 2', 'Buffer (buffer 3)', 'buffer (buffer 4)'],
+  );
 });
