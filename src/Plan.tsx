@@ -3834,6 +3834,8 @@ function Cell(props: {
                 onOpenMilestones={proj.milestones?.length
                   ? rect => setMilestoneMenu({ assignmentId: a.id, rect })
                   : undefined}
+                milestoneMenuOpen={milestoneMenu?.assignmentId === a.id}
+                assignmentId={a.id}
                 isPto={isPto(a.projectId)}
                 isFR={isFR(a.projectId)}
                 isUnavailable={isUnavailable(a.projectId)}
@@ -3899,6 +3901,13 @@ function Cell(props: {
               setMilestoneMenu(null);
             }}
             onClose={() => setMilestoneMenu(null)}
+            onRestoreFocus={() => {
+              const cell = cellRef.current;
+              if (!cell?.isConnected) return;
+              // The chip's ◆ button, unless the pick merged the chip into another one.
+              const btn = cell.querySelector<HTMLElement>(`[data-milestone-for="${CSS.escape(a.id)}"]`);
+              (btn ?? cell).focus({ preventScroll: true });
+            }}
           />
         );
       })()}
@@ -3911,6 +3920,8 @@ function AssignChip(props: {
   milestone?: Milestone;
   /** Present when the project has milestones the assignment can be pointed at. */
   onOpenMilestones?: (rect: DOMRect) => void;
+  milestoneMenuOpen?: boolean;
+  assignmentId?: ID;
   isPto?: boolean;
   isFR?: boolean;
   isUnavailable?: boolean;
@@ -4038,7 +4049,10 @@ function AssignChip(props: {
       {props.onOpenMilestones && !isSentinelChip && (
         <button
           type="button"
-          aria-label={props.milestone ? 'Change milestone' : 'Pick a milestone'}
+          aria-label={props.milestone ? `Change milestone of ${chipLabel}` : `Pick a milestone for ${chipLabel}`}
+          aria-haspopup="menu"
+          aria-expanded={!!props.milestoneMenuOpen}
+          data-milestone-for={props.assignmentId}
           title={props.milestone ? 'Change milestone' : 'Pick a milestone'}
           onMouseDown={e => e.stopPropagation()}
           onClick={e => {
@@ -4092,9 +4106,44 @@ function MilestoneMenu(props: {
   currentId?: ID;
   onPick: (milestoneId: ID | undefined) => void;
   onClose: () => void;
+  /** Called after the menu closes if focus was left in it or dropped to the page. */
+  onRestoreFocus: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const { onClose } = props;
+  const restoreRef = useRef(props.onRestoreFocus);
+  restoreRef.current = props.onRestoreFocus;
+
+  useEffect(() => {
+    const menu = ref.current;
+    const first = menu?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ??
+      menu?.querySelector<HTMLElement>('[role="menuitemradio"]');
+    first?.focus({ preventScroll: true });
+    // Skip while the menu is still in the DOM: StrictMode's dev-only effect
+    // cleanup runs then, not on a real close.
+    return () => {
+      const active = document.activeElement;
+      if (!menu?.isConnected && (!active || active === document.body || menu?.contains(active))) {
+        restoreRef.current();
+      }
+    };
+  }, []);
+
+  const onMenuKeyDown = (e: React.KeyboardEvent) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
+    if (!items.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      e.key === 'Home' ? 0
+      : e.key === 'End' ? items.length - 1
+      : e.key === 'ArrowDown' ? (i + 1) % items.length
+      : (i <= 0 ? items.length : i) - 1;
+    items[next].focus();
+  };
+
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
@@ -4122,8 +4171,10 @@ function MilestoneMenu(props: {
     return (
       <button
         key={id ?? '__none__'}
+        type="button"
         role="menuitemradio"
         aria-checked={selected}
+        tabIndex={-1}
         onClick={e => { e.stopPropagation(); props.onPick(id); }}
         className={
           'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition hover:bg-ink-100 ' +
@@ -4143,6 +4194,7 @@ function MilestoneMenu(props: {
       role="menu"
       aria-label={`Milestones of ${props.project.name}`}
       onClick={e => e.stopPropagation()}
+      onKeyDown={onMenuKeyDown}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
       style={{ top, left, width: w, maxHeight: h }}
     >
