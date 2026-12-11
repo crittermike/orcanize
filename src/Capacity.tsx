@@ -1019,6 +1019,7 @@ export function DescopedDrawer({
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
         className="flex w-full items-center gap-2 bg-ink-50/40 px-5 py-3 text-left transition hover:bg-ink-50"
       >
         <span className="text-[15px] font-semibold tracking-tight text-ink-900">Descoped</span>

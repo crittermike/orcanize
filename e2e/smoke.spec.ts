@@ -352,6 +352,29 @@ test('the projects table numbers active projects by position after a descope', a
   await page.goto(`/${slug}`);
   await expect(page.locator('tr', { hasText: 'Bravo' }).locator('[data-rank]')).toHaveText('1');
   await expect(page.locator('tr', { hasText: 'Charlie' }).locator('[data-rank]')).toHaveText('2');
+
+  const descoped = page.getByRole('button', { name: /^Descoped/ });
+  await expect(descoped).toHaveAttribute('aria-expanded', 'false');
+  await descoped.click();
+  await expect(descoped).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('the overflow menu exposes its open state and Escape returns focus to it', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Overflow' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const trigger = page.getByRole('button', { name: 'More options' });
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Tab');
+  await expect(trigger).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger).toBeFocused();
 });
 
 test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
