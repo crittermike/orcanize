@@ -6,7 +6,7 @@ import { scopeSourceFor, useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
 import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
-import { COLORS, inkFor } from './palette';
+import { PALETTE, colorName, inkFor } from './palette';
 import { safeHref } from './safeHref';
 
 /** Chip-style EM values offered in the picker. Must stay in sync with the
@@ -101,15 +101,27 @@ export function ColorPopover(props: {
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const swatches = ref.current?.querySelectorAll<HTMLButtonElement>('button');
+    const selected = ref.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    (selected ?? swatches?.[0])?.focus();
+    // Run once on open; moving focus again on every re-render would fight the user.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) props.onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose(); };
+    // Capture on window so Escape closes only the popover, not the project modal behind it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      props.onClose();
+    };
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
     };
   }, [props]);
 
@@ -124,19 +136,28 @@ export function ColorPopover(props: {
       ref={ref}
       className="anim-pop-in fixed z-50 rounded-xl border border-ink-200 bg-white p-3 shadow-2xl"
       style={{ top, left, width: w }}
+      role="group"
+      aria-label="Project color"
     >
       <div className="grid grid-cols-5 gap-2">
-        {COLORS.map(c => (
+        {PALETTE.map(({ bg: c, name }) => {
+          const selected = c.toLowerCase() === props.value.toLowerCase();
+          return (
           <button
             key={c}
+            type="button"
+            aria-label={name}
+            title={name}
+            aria-pressed={selected}
             onClick={() => props.onPick(c)}
             className={
               'h-7 w-7 rounded-full border-2 transition hover:scale-110 ' +
-              (c === props.value ? 'border-ink-900 ring-2 ring-white ring-offset-1 ring-offset-ink-200' : 'border-transparent')
+              (selected ? 'border-ink-900 ring-2 ring-white ring-offset-1 ring-offset-ink-200' : 'border-transparent')
             }
             style={{ background: c, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.6), 0 1px 2px rgba(15,23,42,0.08)' }}
           />
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -471,17 +492,19 @@ export function ProjectEditModal(props: {
                   setColorOpen(true);
                 }}
                 title="Click to change color"
+                aria-label={`Project color: ${colorName(project.color)}`}
+                aria-expanded={colorOpen}
                 className="inline-flex h-9 w-12 items-center justify-center rounded-full border shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_1px_2px_rgba(15,23,42,0.06)] transition hover:-translate-y-px hover:shadow-md"
                 style={{ background: project.color, color: ink, borderColor: 'rgba(15,23,42,0.08)' }}
               >
-                <span className="text-[10px] tracking-tighter opacity-50">⋮⋮</span>
+                <span aria-hidden="true" className="text-[10px] tracking-tighter opacity-50">⋮⋮</span>
               </button>
               {colorOpen && colorRect && (
                 <ColorPopover
                   rect={colorRect}
                   value={project.color}
-                  onPick={c => { props.onUpdate({ color: c }); setColorOpen(false); }}
-                  onClose={() => setColorOpen(false)}
+                  onPick={c => { props.onUpdate({ color: c }); setColorOpen(false); swatchRef.current?.focus(); }}
+                  onClose={() => { setColorOpen(false); swatchRef.current?.focus(); }}
                 />
               )}
             </div>
