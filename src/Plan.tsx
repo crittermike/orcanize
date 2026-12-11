@@ -14,7 +14,7 @@ import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv } from './exportCsv';
 import { isFlagOn } from './featureFlags';
-import { addProjectToList, deriveCapacity, restoreProjectInList, sortByPriority } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -79,7 +79,6 @@ const uid = () => Math.random().toString(36).slice(2, 10);
  * touching state.projects (so it never shows up in the projects table or
  * planned-eng-weeks counts).
  */
-const PTO_ID: ID = '__pto__';
 const PTO_PROJECT: Project = {
   id: PTO_ID,
   name: 'PTO',
@@ -92,9 +91,8 @@ const isPto = (id: ID) => id === PTO_ID;
  * Like PTO: a person-week reserved for on-call/first-responder duty rather
  * than project work. Capacity already deducts `quarter.firstResponderWeeks`,
  * so FR assignments are excluded from `plannedByProject` to avoid
- * double-counting (see capacityShared.tsx).
+ * double-counting (see capacityShared.ts).
  */
-const FR_ID: ID = '__fr__';
 const FR_PROJECT: Project = {
   id: FR_ID,
   name: 'First Responder',
@@ -107,7 +105,6 @@ const isFR = (id: ID) => id === FR_ID;
  * Like PTO but means the person isn't on the team yet (or has left).
  * Visually distinct: solid grey, "N/A" label.
  */
-const UNAVAILABLE_ID: ID = '__unavailable__';
 const UNAVAILABLE_PROJECT: Project = {
   id: UNAVAILABLE_ID,
   name: 'N/A',
@@ -115,7 +112,6 @@ const UNAVAILABLE_PROJECT: Project = {
   driId: null,
 };
 const isUnavailable = (id: ID) => id === UNAVAILABLE_ID;
-const isSentinel = (id: ID) => isPto(id) || isFR(id) || isUnavailable(id);
 
 const lookupProject = (
   projectsById: Record<ID, Project>,
