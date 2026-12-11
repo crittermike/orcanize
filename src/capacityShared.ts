@@ -1,8 +1,8 @@
 import type { PlanState, Project, Quarter } from './types';
 
-const PTO_ID = '__pto__';
-const FR_ID = '__fr__';
-const UNAVAILABLE_ID = '__unavailable__';
+export const PTO_ID = '__pto__';
+export const FR_ID = '__fr__';
+export const UNAVAILABLE_ID = '__unavailable__';
 
 export const isSentinel = (id: string): boolean =>
   id === PTO_ID || id === FR_ID || id === UNAVAILABLE_ID;
