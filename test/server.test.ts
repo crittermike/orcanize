@@ -277,8 +277,18 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ name: 'No id' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: ['it'] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, assignments: [{ id: 'a', personId: 'p', weekId: 'w' }] } }));
+  const weekId = `${before.iterations[0].id}:0`;
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, weekNotes: { [weekId]: 5 } } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, weekNotes: [] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, quarter: { engineers: 5 } } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, quarter: null } }));
   // Updates are handled in order, so the next broadcast must be this valid one.
-  const valid = { ...before, title: 'Valid' };
+  const valid = {
+    ...before,
+    title: 'Valid',
+    weekNotes: { [weekId]: 'Offsite' },
+    quarter: { engineers: 5, weeksInQuarter: 13, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [{ id: 'b', label: 'Buffer', pct: 5 }] },
+  };
   b.ws.send(JSON.stringify({ type: 'update', state: valid }));
   const msg = await a.next();
   assert.deepEqual(msg.state, valid);
