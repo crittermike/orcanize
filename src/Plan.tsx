@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { navigate } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
@@ -2536,6 +2536,7 @@ function Chart(props: {
                   >
                     <WeekNoteTextarea
                       value={note}
+                      weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
                       title={note || 'Add a note for this week'}
                       muted={tone === 'past'}
@@ -2919,6 +2920,7 @@ function CollapsedNotesCell(props: {
 
 function WeekNoteTextarea(props: {
   value: string;
+  weekLabel: string;
   onChange: (text: string) => void;
   title?: string;
   compact?: boolean;
@@ -2928,6 +2930,8 @@ function WeekNoteTextarea(props: {
 }) {
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const contentId = useId();
+  const name = `Note for week of ${props.weekLabel}`;
 
   const minH = props.compact ? 48 : 64;
 
@@ -2957,6 +2961,7 @@ function WeekNoteTextarea(props: {
         }}
         placeholder="Notes… (supports markdown)"
         title={props.title}
+        aria-label={name}
         rows={1}
         className={
           'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-300/60 ' +
@@ -2983,13 +2988,15 @@ function WeekNoteTextarea(props: {
         }
       }}
       title={props.title}
+      aria-label={name}
+      aria-describedby={hasValue ? contentId : undefined}
       style={{ minHeight: minH }}
       className={
         'group/note block w-full cursor-text break-words rounded-lg border border-transparent px-2.5 py-2 text-[13px] leading-relaxed transition hover:border-ink-200 hover:bg-white hover:shadow-sm ' +
         (props.muted ? 'text-ink-500' : 'text-ink-700')
       }
     >
-      {hasValue ? <MarkdownText text={props.value} /> : <span className="text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-focus-visible/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>}
+      {hasValue ? <div id={contentId}><MarkdownText text={props.value} /></div> : <span className="text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-focus-visible/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>}
     </div>
   );
 }
@@ -3625,6 +3632,7 @@ function ChartTransposed(props: {
                   >
                     <WeekNoteTextarea
                       value={state.weekNotes?.[w.id] ?? ''}
+                      weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
                       title={state.weekNotes?.[w.id] || 'Add a note for this week'}
                       compact
