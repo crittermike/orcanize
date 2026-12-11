@@ -430,6 +430,57 @@ test('the projects table numbers active projects by position after a descope', a
   await expect(descoped).toHaveAttribute('aria-expanded', 'true');
 });
 
+test('projects reorder by priority with the arrow keys on their handle', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Keyboard priority' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const project = (id: string, name: string, priority: number) => ({ id, name, color: 'blue', driId: null, priority });
+  const next = { ...state, projects: [project('a', 'Alpha', 1), project('b', 'Bravo', 2), project('c', 'Charlie', 3)] };
+
+  await page.goto('/');
+  await page.evaluate(
+    ({ slug, next }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+        ws.onmessage = e => {
+          if (JSON.parse(e.data).type !== 'hello') return;
+          ws.send(JSON.stringify({ type: 'update', state: next }));
+          ws.close();
+          resolve();
+        };
+        ws.onerror = () => reject(new Error('ws error'));
+      }),
+    { slug, next },
+  );
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.length)
+    .toBe(3);
+
+  await page.goto(`/${slug}`);
+  const rank = (name: string) => page.locator('tr', { hasText: name }).locator('[data-rank]');
+  const handle = page
+    .locator('tr', { hasText: 'Alpha' })
+    .getByRole('button', { name: 'Drag or use arrow keys to reorder' });
+  await expect(handle).toHaveCSS('opacity', '0');
+  await handle.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(handle).toBeFocused();
+  await expect(handle).toHaveCSS('opacity', '1');
+
+  await page.keyboard.press('ArrowUp');
+  await expect(rank('Alpha')).toHaveText('1');
+  await page.keyboard.press('ArrowDown');
+  await expect(rank('Alpha')).toHaveText('2');
+  await expect(rank('Bravo')).toHaveText('1');
+  await expect(handle).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(rank('Alpha')).toHaveText('3');
+  await expect(handle).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(rank('Alpha')).toHaveText('3');
+  await expect(rank('Charlie')).toHaveText('2');
+});
+
 test('the overflow menu exposes its open state and Escape returns focus to it', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Overflow' } })).json();
 
