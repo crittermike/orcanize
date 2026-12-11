@@ -167,6 +167,20 @@ test('creates plans with unique slugs and serves them', async () => {
   assert.equal((await api('GET', '/api/plans/missing')).status, 404);
 });
 
+test('never gives a plan the reserved slugs api or ws', async () => {
+  const apiSlug = await createPlan('API');
+  const wsSlug = await createPlan('WS');
+  assert.equal(apiSlug, 'api-2');
+  assert.equal(wsSlug, 'ws-2');
+
+  for (const slug of ['api', 'ws']) {
+    const renamed = await api('POST', `/api/plans/${wsSlug}/rename`, { slug });
+    assert.equal(renamed.status, 409);
+    assert.equal(renamed.body.error, 'slug_exists');
+  }
+  assert.equal((await api('GET', `/api/plans/${wsSlug}`)).status, 200);
+});
+
 test('creates a plan from a given starting state and rejects a malformed one', async () => {
   const state = {
     title: 'ignored',

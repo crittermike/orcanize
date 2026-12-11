@@ -61,6 +61,8 @@ if (process.env.PLAN_TOKEN_SECRET) {
 }
 
 const MAX_SLUG_LENGTH = 80;
+// Top-level server routes; a plan at one of these slugs would shadow its project links.
+const RESERVED_SLUGS = new Set(['api', 'ws']);
 
 const slugify = (s) =>
   s
@@ -72,12 +74,13 @@ const slugify = (s) =>
     .replace(/^-+|-+$/g, '') || 'plan';
 
 const uniqueSlug = (base) => {
-  const exists = db.prepare('SELECT 1 FROM plans WHERE slug = ?');
-  if (!exists.get(base)) return base;
+  const stmt = db.prepare('SELECT 1 FROM plans WHERE slug = ?');
+  const taken = (slug) => RESERVED_SLUGS.has(slug) || stmt.get(slug);
+  if (!taken(base)) return base;
   for (let i = 2; i < 10000; i++) {
     const suffix = `-${i}`;
     const cand = `${base.slice(0, MAX_SLUG_LENGTH - suffix.length).replace(/-+$/, '')}${suffix}`;
-    if (!exists.get(cand)) return cand;
+    if (!taken(cand)) return cand;
   }
   throw new Error('Could not allocate slug');
 };
@@ -324,7 +327,7 @@ app.post('/api/plans/:slug/rename', (req, res) => {
   if (typeof newSlug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug) || newSlug.length > MAX_SLUG_LENGTH) {
     return res.status(400).json({ error: 'invalid_slug' });
   }
-  if (newSlug !== row.slug && getPlan(newSlug)) {
+  if (newSlug !== row.slug && (RESERVED_SLUGS.has(newSlug) || getPlan(newSlug))) {
     return res.status(409).json({ error: 'slug_exists' });
   }
 
