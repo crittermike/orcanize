@@ -1,23 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { clampToRange, computeSegments, fmtNum, numberInputValue, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
-import { ProjectEditModal, ReleaseDatePicker } from './ProjectModal';
+import { clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
+import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
 import { safeHref } from './safeHref';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
-
-const uid = () => Math.random().toString(36).slice(2, 10);
-
-export const DEFAULT_QUARTER: Quarter = {
-  engineers: 5,
-  engineersNote: '',
-  weeksInQuarter: 13,
-  firstResponderWeeks: 0,
-  weeksPerEM: 4,
-  buffers: [],
-};
 
 export const DEFAULT_BUFFERS: Buffer[] = [
   { id: 'b-hiring', label: 'Hiring & onboarding buffer', pct: 5 },
