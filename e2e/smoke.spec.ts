@@ -22,6 +22,24 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   await expect(cells.first()).toContainText('PTO');
 });
 
+test('person names and buffer fields have accessible names', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toHaveValue('Person 1');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Buffer label' })).toBeVisible();
+  await expect(dialog.getByRole('spinbutton', { name: 'Buffer percent' })).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Buffer note' })).toBeVisible();
+});
+
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
   const sourceState = {
     title: 'Carryover',
