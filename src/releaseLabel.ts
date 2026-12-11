@@ -1,0 +1,40 @@
+import { milestoneLabel, type ScheduledRelease } from './milestones.ts';
+import type { TargetStatus } from './scope.ts';
+
+export const FORECAST_LABEL: Record<TargetStatus, string> = { 'on-track': 'On track', 'at-risk': 'At risk', late: 'Late' };
+
+const parseISODate = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number);
+  const date = new Date(0);
+  date.setFullYear(y, m - 1, d);
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+const toISODate = (d: Date) =>
+  `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Text for a week header release: its name, kind, ship date and scope forecast. */
+export function describeRelease({ project, milestone, releaseDate, forecast }: ScheduledRelease, today: Date = new Date()) {
+  const projectName = project.name || 'Untitled project';
+  const name = milestone ? `${projectName} · ${milestoneLabel(milestone)}` : projectName;
+  const day = (iso: string) => parseISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const finish = forecast?.finishWeek
+    ? `${day(forecast.finishWeek)}${forecast.finishWeekEnd ? `–${day(forecast.finishWeekEnd).replace(/^[A-Za-z]+ /, '')}` : ''}`
+    : null;
+  const forecastText = forecast
+    ? `${FORECAST_LABEL[forecast.status]}${finish
+      ? `, forecast to finish the week of ${finish}`
+      : forecast.status === 'late' && releaseDate >= toISODate(today) ? ', no finish in sight at the current pace' : ''}`
+    : '';
+  const kind = milestone ? 'Milestone ships' : 'Release';
+  const date = parseISODate(releaseDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return {
+    name,
+    finish: forecast?.finishWeek ? day(forecast.finishWeek) : null,
+    date,
+    kind,
+    forecastText,
+    /** Accessible name for header release buttons, whose visible text is only the name. */
+    label: `${name}, ${kind} ${date}${forecastText ? `, ${forecastText}` : ''}`,
+  };
+}
