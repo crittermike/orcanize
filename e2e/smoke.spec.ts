@@ -358,3 +358,64 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
   await undo.click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
 });
+
+test('unsafe project and milestone links never become hrefs or opened URLs', async ({ page, request }) => {
+  const state = {
+    title: 'Links',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'bad', name: 'Badlink', color: 'blue', driId: null, url: 'javascript:alert(1)' },
+      { id: 'good', name: 'Goodlink', color: 'green', driId: null, url: 'https://example.com/good' },
+      {
+        id: 'ms', name: 'Milestoned', color: 'amber', driId: null, url: 'https://example.com/project',
+        milestones: [{ id: 'm1', name: 'Beta', url: 'javascript:alert(2)' }],
+      },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'bad' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:0', projectId: 'good' },
+      { id: 'a3', personId: 'p1', weekId: 'i1:1', projectId: 'ms', milestoneId: 'm1' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Links', state } })).json();
+
+  await page.addInitScript(() => {
+    (window as unknown as { opened: string[] }).opened = [];
+    window.open = ((url?: string | URL) => {
+      (window as unknown as { opened: string[] }).opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+  });
+  await page.clock.setFixedTime(new Date('2026-09-15T12:00:00'));
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+
+  const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened.splice(0));
+  const clickChips = async () => {
+    await page.getByTitle(/^Badlink/).click();
+    expect(await opened()).toEqual([]);
+    await page.getByTitle(/^Goodlink/).click();
+    expect(await opened()).toEqual(['https://example.com/good']);
+    await page.getByTitle(/^Milestoned · /).click();
+    expect(await opened()).toEqual(['https://example.com/project']);
+  };
+
+  await expect(page.locator('a[href="https://example.com/good"]').first()).toBeAttached();
+  await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
+  await clickChips();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
+  await clickChips();
+
+  await page.getByRole('button', { name: 'Badlink', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('a[href]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Milestoned', exact: true }).click();
+  await expect(page.getByRole('dialog').locator('a[href="https://example.com/project"]')).toHaveCount(1);
+  await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
+});
