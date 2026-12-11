@@ -7,6 +7,7 @@ test('safeHref keeps http(s) and mailto links', () => {
   assert.equal(safeHref('http://example.com'), 'http://example.com');
   assert.equal(safeHref(' https://example.com/a '), 'https://example.com/a');
   assert.equal(safeHref('mailto:a@example.com'), 'mailto:a@example.com');
+  assert.equal(safeHref('HTTPS://example.com'), 'HTTPS://example.com');
 });
 
 test('safeHref rejects script, data, relative and malformed links', () => {
@@ -19,8 +20,12 @@ test('safeHref rejects script, data, relative and malformed links', () => {
     '/relative/path',
     'example.com',
     'not a url',
+    'https:example.com',
+    'http:/example.com',
     '',
     undefined,
+    42,
+    { href: 'https://example.com' },
   ]) {
     assert.equal(safeHref(url), undefined, String(url));
   }

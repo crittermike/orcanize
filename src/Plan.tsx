@@ -3807,7 +3807,7 @@ function Cell(props: {
             const proj = lookupProject(props.projectsById, a.projectId);
             if (!proj) return null;
             const milestone = milestoneOf(proj, a.milestoneId);
-            const openUrl = safeHref(milestone?.url ?? proj.url);
+            const openUrl = safeHref(milestone?.url) ?? safeHref(proj.url);
             const slot = props.slots[a.id];
             return (
               <AssignChip
@@ -3909,7 +3909,7 @@ function AssignChip(props: {
 }) {
   const { project, isPto: pto, isFR: fr, isUnavailable: unavail, joinPrev, joinNext, vertical } = props;
   const isSentinelChip = pto || fr || unavail;
-  const chipUrl = safeHref(props.milestone?.url ?? project.url);
+  const chipUrl = safeHref(props.milestone?.url) ?? safeHref(project.url);
   const ink = isSentinelChip ? 'var(--color-ink-700)' : undefined;
   const joined = !!(joinPrev || joinNext);
   const twoLine = !!props.milestone && !isSentinelChip;
