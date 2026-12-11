@@ -1,4 +1,5 @@
 import { addCalendarDays, milestoneLabel, scheduledReleases } from './milestones.ts';
+import { safeHref } from './safeHref.ts';
 import type { Project } from './types.ts';
 
 /* iCalendar (RFC 5545) export of the plan's project and milestone ship dates:
@@ -62,7 +63,7 @@ export function exportReleasesIcs(opts: {
   for (const r of scheduledReleases(opts.projects)) {
     const name = r.project.name.trim() || 'Untitled project';
     const summary = r.milestone ? `${name} — ${milestoneLabel(r.milestone)} ships` : `${name} ships`;
-    const link = r.milestone?.url ?? r.project.url;
+    const link = safeHref(r.milestone?.url) ?? safeHref(r.project.url);
     const description = [`Plan: ${opts.planUrl}`, ...(link ? [`Link: ${link}`] : [])].join('\n');
     const id = r.milestone ? `${uidPart(r.project.id)}-${uidPart(r.milestone.id)}` : uidPart(r.project.id);
     lines.push(

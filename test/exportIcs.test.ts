@@ -49,6 +49,24 @@ test('one all-day event per project and milestone ship date, CRLF line endings',
   assert.doesNotMatch(searchEvent, /URL:/);
 });
 
+test('unsafe saved links are left out; an unsafe milestone link falls back to the project link', () => {
+  const [unsafeEvent, plainEvent, fallbackEvent] = events(ics([
+    project('a', { releaseDate: '2026-12-31', url: 'javascript:alert(1)' }),
+    project('b', { releaseDate: '2026-12-31', url: 'see doc', milestones: [] }),
+    project('c', {
+      url: 'https://github.com/o/r/issues/3',
+      milestones: [{ id: 'm1', name: 'M1', releaseDate: '2027-01-15', url: 'data:text/html,<b>x</b>' }],
+    }),
+  ]));
+  for (const event of [unsafeEvent, plainEvent]) {
+    assert.doesNotMatch(event, /URL:/);
+    assert.doesNotMatch(event, /Link:/);
+  }
+  assert.match(fallbackEvent, /URL:https:\/\/github\.com\/o\/r\/issues\/3\r\n/);
+  assert.match(fallbackEvent, /\\nLink: https:\/\/github\.com\/o\/r\/issues\/3\r\n/);
+  assert.doesNotMatch(fallbackEvent, /data:/);
+});
+
 test('UIDs stay the same when a ship date moves', () => {
   const uid = (date: string) => /UID:(.*)\r\n/.exec(ics([project('a', { releaseDate: date })]))![1];
   assert.equal(uid('2026-12-01'), uid('2027-02-01'));
