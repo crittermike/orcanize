@@ -1,3 +1,4 @@
+import { FR_ID, PTO_ID, UNAVAILABLE_ID } from './capacityShared.ts';
 import { addCalendarDays, milestoneLabel } from './milestones.ts';
 import type { PlanState } from './types.ts';
 
@@ -5,9 +6,9 @@ import type { PlanState } from './types.ts';
  * per chart week, each cell listing that person's assignments for the week. */
 
 const SENTINEL_LABELS: Record<string, string> = {
-  __pto__: 'PTO',
-  __fr__: 'First responder',
-  __unavailable__: 'Unavailable',
+  [PTO_ID]: 'PTO',
+  [FR_ID]: 'First responder',
+  [UNAVAILABLE_ID]: 'Unavailable',
 };
 
 /** Quote a field when needed. Text a spreadsheet would run as a formula gets a leading apostrophe. */
@@ -47,7 +48,7 @@ export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects'
   const cellText = (key: string): string => {
     const slots = cells.get(key);
     if (!slots) return '';
-    if ([...slots.keys()].some(k => k.startsWith('__unavailable__\u0000'))) return SENTINEL_LABELS.__unavailable__;
+    if ([...slots.keys()].some(k => k.startsWith(`${UNAVAILABLE_ID}\u0000`))) return SENTINEL_LABELS[UNAVAILABLE_ID];
     return [...slots.values()].join('; ');
   };
 

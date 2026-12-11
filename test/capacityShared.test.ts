@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addProjectToList, clampToRange, computeSegments, deriveCapacity, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -70,6 +70,38 @@ test('excludes sentinel assignments and fractionally credits multi-project weeks
 
   assert.deepEqual(capacity.plannedByProject, { a: 1.5, b: 0.5 });
   assert.equal(capacity.frWeeksInPlan, 1);
+});
+
+test('milestone slots of one project share a week as a single project', () => {
+  const capacity = deriveCapacity(state({
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'w1', projectId: 'a' },
+      { id: 'a1m', personId: 'p1', weekId: 'w1', projectId: 'a', milestoneId: 'm1' },
+      { id: 'b1', personId: 'p1', weekId: 'w1', projectId: 'b' },
+      { id: 'a2', personId: 'p1', weekId: 'w2', projectId: 'a' },
+      { id: 'a2m', personId: 'p1', weekId: 'w2', projectId: 'a', milestoneId: 'm1' },
+    ],
+  }));
+
+  assert.deepEqual(capacity.plannedByProject, { a: 1.5, b: 0.5 });
+});
+
+test('plannedEMByProject is planned weeks divided by WEEKS_PER_EM', () => {
+  const capacity = deriveCapacity(state({
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'w1', projectId: 'a' },
+      { id: 'a1m', personId: 'p1', weekId: 'w1', projectId: 'a', milestoneId: 'm1' },
+      { id: 'b1', personId: 'p1', weekId: 'w1', projectId: 'b' },
+      { id: 'a2m', personId: 'p1', weekId: 'w2', projectId: 'a', milestoneId: 'm1' },
+      { id: 'a3', personId: 'p2', weekId: 'w2', projectId: 'a' },
+      { id: 'pto', personId: 'p2', weekId: 'w1', projectId: '__pto__' },
+      { id: 'fr', personId: 'p2', weekId: 'w3', projectId: '__fr__' },
+    ],
+  }));
+
+  assert.deepEqual(capacity.plannedByProject, { a: 2.5, b: 0.5 });
+  assert.deepEqual(capacity.plannedEMByProject, { a: 2.5 / WEEKS_PER_EM, b: 0.5 / WEEKS_PER_EM });
+  for (const id of ['__pto__', '__fr__']) assert.equal(id in capacity.plannedEMByProject, false);
 });
 
 test('fmtNum shows a dash for non-finite input', () => {
@@ -217,4 +249,19 @@ test('numberInputValue returns null for an emptied field and clamps typed values
   assert.equal(numberInputValue('12', 1, 52), 12);
   assert.equal(numberInputValue('-3', 1, 52), 1);
   assert.equal(numberInputValue('150', 0, 100), 100);
+});
+
+test('bufferRowNames uses labels and falls back to the row number when empty or shared', () => {
+  assert.deepEqual(
+    bufferRowNames([{ label: 'On-call' }, { label: '  ' }, { label: 'Buffer' }, { label: 'buffer ' }]),
+    ['On-call', 'buffer 2', 'Buffer (buffer 3)', 'buffer (buffer 4)'],
+  );
+});
+
+test('bufferRowNames keeps names unique when a label matches a generated name', () => {
+  assert.deepEqual(bufferRowNames([{ label: 'buffer 2' }, { label: '' }]), ['buffer 2 (buffer 1)', 'buffer 2']);
+  assert.deepEqual(
+    bufferRowNames([{ label: 'A (buffer 3)' }, { label: 'x' }, { label: 'a' }, { label: 'A' }]),
+    ['A (buffer 3) (buffer 1)', 'x', 'a (buffer 3) (buffer 3)', 'A (buffer 4)'],
+  );
 });

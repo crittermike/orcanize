@@ -111,7 +111,7 @@ export function Home() {
         </header>
 
         <section className="rounded-2xl border border-ink-200 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
-          <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
+          <label htmlFor="new-plan-name" className="mb-2 block text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
             Create a new plan
           </label>
           <form
@@ -119,11 +119,14 @@ export function Home() {
             className="flex flex-col gap-3 sm:flex-row sm:items-center"
           >
             <input
+              id="new-plan-name"
               autoFocus
               placeholder="e.g. Q4 Big Orca Plan"
               value={name}
               maxLength={MAX_PLAN_NAME_LENGTH}
               onChange={e => setName(e.target.value)}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'new-plan-error' : undefined}
               className="min-w-0 flex-1 rounded-lg border border-ink-200 bg-white px-3.5 py-2.5 text-[15px] outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
             />
             <button
@@ -140,7 +143,7 @@ export function Home() {
             </div>
           )}
           {error && (
-            <div className="mt-2.5 text-[12px] text-rose-600">{error}</div>
+            <div id="new-plan-error" role="alert" className="mt-2.5 text-[12px] text-rose-600">{error}</div>
           )}
         </section>
 
