@@ -7,6 +7,8 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   const cells = page.locator('td[data-cell]');
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await expect(cells.first()).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Smoke');
+  await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toHaveValue('Person 1');
 
   await cells.first().click();
   await page.getByTitle('Mark this week as PTO (not a project)').click();

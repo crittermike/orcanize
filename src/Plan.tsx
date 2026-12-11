@@ -1237,6 +1237,7 @@ function PlanView({
         </button>
         <input
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+          aria-label="Plan name"
           value={state.title}
           maxLength={MAX_PLAN_NAME_LENGTH}
           onChange={e => setTitle(e.target.value)}
@@ -2395,6 +2396,7 @@ function Chart(props: {
               >
                 <div className="flex items-center gap-1">
                   <input
+                    aria-label="Person name"
                     value={person.name}
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onFocus={props.onTextFocus}
@@ -3270,6 +3272,7 @@ function ChartTransposed(props: {
               >
                 <div className="flex items-center gap-1">
                   <input
+                    aria-label="Person name"
                     value={person.name}
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onFocus={props.onTextFocus}

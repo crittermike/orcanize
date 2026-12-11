@@ -514,6 +514,7 @@ export function QuarterModal({
                       <tr key={b.id}>
                         <td className="px-3 py-1.5">
                           <input
+                            aria-label="Buffer label"
                             value={b.label}
                             onChange={e => editBufferText(b.id, { label: e.target.value })}
                             onFocus={onTextFocus}
@@ -527,6 +528,7 @@ export function QuarterModal({
                             step={0.5}
                             min={0}
                             max={100}
+                            aria-label="Buffer percent"
                             value={b.pct}
                             onChange={e => updateBuffer(b.id, { pct: numberInputValue(e.target.value, 0, 100) ?? 0 })}
                             className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
@@ -535,6 +537,7 @@ export function QuarterModal({
                         </td>
                         <td className="px-3 py-1.5">
                           <input
+                            aria-label="Buffer note"
                             value={b.note ?? ''}
                             onChange={e => editBufferText(b.id, { note: e.target.value || undefined })}
                             onFocus={onTextFocus}
