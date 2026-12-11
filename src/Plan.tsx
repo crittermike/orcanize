@@ -2475,7 +2475,9 @@ function Chart(props: {
                       key={w.id}
                       rowAlt={rowIdx % 2 === 1}
                       personId={person.id}
+                      personName={person.name}
                       weekId={w.id}
+                      weekLabel={w.label}
                       assignments={cellAssigns}
                       projectsById={projectsById}
                       isDri={isDri}
@@ -3584,7 +3586,9 @@ function ChartTransposed(props: {
                         key={person.id}
                         rowAlt={colIdx % 2 === 1}
                         personId={person.id}
+                        personName={person.name}
                         weekId={w.id}
+                        weekLabel={w.label}
                         assignments={cellAssigns}
                         projectsById={projectsById}
                         isDri={isDri}
@@ -3667,7 +3671,9 @@ function ChartTransposed(props: {
 
 function Cell(props: {
   personId: ID;
+  personName: string;
   weekId: string;
+  weekLabel: string;
   assignments: Assignment[];
   projectsById: Record<ID, Project>;
   isDri: boolean;
@@ -3734,7 +3740,7 @@ function Cell(props: {
       data-pid={props.personId}
       data-wid={props.weekId}
       className={
-        'group/cell relative min-h-[64px] min-w-[160px] cursor-pointer border-b-2 border-r border-ink-200 p-1.5 align-middle transition-colors ' +
+        'group/cell relative min-h-[64px] min-w-[160px] cursor-pointer border-b-2 border-r border-ink-200 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
         (props.vertical ? 'h-px ' : '') +
         baseBg +
         (props.isIterEnd ? ' border-r-2 border-r-ink-300' : '') +
@@ -3746,6 +3752,13 @@ function Cell(props: {
       onDragLeave={() => setHover(false)}
       onDrop={onDrop}
       onClick={() => cellRef.current && props.onPick(cellRef.current.getBoundingClientRect())}
+      onKeyDown={e => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        if (cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
+      }}
+      tabIndex={0}
+      aria-label={`Add a project for ${props.personName || 'unnamed person'}, week of ${props.weekLabel}`}
       title="Click to add a project, or drag one in"
     >
       <div
@@ -4152,6 +4165,20 @@ function ProjectPicker(props: {
 }) {
   const [q, setQ] = useState('');
   const ref = useRef<HTMLDivElement>(null);
+
+  // Read during the first render, before the filter input's autoFocus moves it.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  // Hand focus back to the cell that opened the picker, unless the user has
+  // already moved it somewhere else.
+  useEffect(() => {
+    const popup = ref.current;
+    return () => {
+      const active = document.activeElement;
+      if (opener?.isConnected && (!active || active === document.body || popup?.contains(active))) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [opener]);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
