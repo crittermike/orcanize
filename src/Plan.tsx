@@ -35,6 +35,7 @@ import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
+import { safeHref } from './safeHref';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 
@@ -3806,7 +3807,7 @@ function Cell(props: {
             const proj = lookupProject(props.projectsById, a.projectId);
             if (!proj) return null;
             const milestone = milestoneOf(proj, a.milestoneId);
-            const openUrl = milestone?.url ?? proj.url;
+            const openUrl = safeHref(milestone?.url ?? proj.url);
             const slot = props.slots[a.id];
             return (
               <AssignChip
@@ -3908,6 +3909,7 @@ function AssignChip(props: {
 }) {
   const { project, isPto: pto, isFR: fr, isUnavailable: unavail, joinPrev, joinNext, vertical } = props;
   const isSentinelChip = pto || fr || unavail;
+  const chipUrl = safeHref(props.milestone?.url ?? project.url);
   const ink = isSentinelChip ? 'var(--color-ink-700)' : undefined;
   const joined = !!(joinPrev || joinNext);
   const twoLine = !!props.milestone && !isSentinelChip;
@@ -3957,7 +3959,7 @@ function AssignChip(props: {
           ? 'Not available'
           : project.name +
             (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '') +
-            ((props.milestone?.url ?? project.url) ? `\nClick to open ${props.milestone?.url ?? project.url}` : '') +
+            (chipUrl ? `\nClick to open ${chipUrl}` : '') +
             (props.onOpenMilestones ? '\nUse ◆ to pick a milestone' : '')
       }
       className={
@@ -3970,7 +3972,7 @@ function AssignChip(props: {
           : unavail
           ? 'border border-ink-400/60 bg-ink-300 uppercase tracking-[0.06em]'
           : 'chip-tint border shadow-[0_1px_2px_rgba(15,23,42,0.04)]') +
-        ((props.milestone?.url ?? project.url) && !isSentinelChip ? ' cursor-pointer' : '')
+        (chipUrl && !isSentinelChip ? ' cursor-pointer' : '')
       }
       style={mutedStyle}
     >
@@ -4355,9 +4357,9 @@ function ProjectRow(props: {
     <IconButton danger title="Delete project" onClick={e => { e.stopPropagation(); props.onRemove(); }}>×</IconButton>
   );
 
-  const titleNode = project.url ? (
+  const titleNode = safeHref(project.url) ? (
     <a
-      href={project.url}
+      href={safeHref(project.url)}
       target="_blank"
       rel="noopener noreferrer"
       onClick={e => e.stopPropagation()}

@@ -7,6 +7,7 @@ import { hadScope, rememberScope } from './scopeSeen';
 import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
 import { COLORS, inkFor } from './palette';
+import { safeHref } from './safeHref';
 
 /** Chip-style EM values offered in the picker. Must stay in sync with the
  *  EM_CHIPS used in Capacity.tsx (the picker logic mirrors what's there). */
@@ -294,9 +295,9 @@ function MilestonesSection(props: {
                   {weeks} wk
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5">
-                {m.url ? (
+                {safeHref(m.url) ? (
                   <a
-                    href={m.url}
+                    href={safeHref(m.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     title={`Open ${m.url}`}
@@ -554,9 +555,9 @@ export function ProjectEditModal(props: {
                 className="h-9 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-3 text-[13px] outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                 onKeyDown={e => { if (e.key === 'Enter') props.onClose(); }}
               />
-              {project.url && (
+              {safeHref(project.url) && (
                 <a
-                  href={project.url}
+                  href={safeHref(project.url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   title={`Open ${project.url}`}
