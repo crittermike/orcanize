@@ -84,22 +84,24 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     .filter(p => !p.descoped)
     .reduce((sum, p) => sum + (p.estimateEM ?? 0), 0);
 
-  // Planned-per-project: each assignment contributes 1/N where N is the
-  // number of non-sentinel assignments for that person in that week.
-  const counts = new Map<string, number>();
+  // Planned-per-project: each distinct project in a person-week gets 1/N,
+  // where N is the number of distinct non-sentinel projects that person has
+  // that week. Milestone slots of one project don't add extra shares.
+  const projectsByPersonWeek = new Map<string, Set<string>>();
   let frWeeksInPlan = 0;
   for (const a of state.assignments) {
     if (a.projectId === FR_ID) frWeeksInPlan += 1;
     if (isSentinel(a.projectId)) continue;
     const key = `${a.personId}\0${a.weekId}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    let projects = projectsByPersonWeek.get(key);
+    if (!projects) projectsByPersonWeek.set(key, projects = new Set());
+    projects.add(a.projectId);
   }
   const plannedByProject: Record<string, number> = {};
-  for (const a of state.assignments) {
-    if (isSentinel(a.projectId)) continue;
-    const key = `${a.personId}\0${a.weekId}`;
-    const n = counts.get(key) ?? 1;
-    plannedByProject[a.projectId] = (plannedByProject[a.projectId] ?? 0) + 1 / n;
+  for (const projects of projectsByPersonWeek.values()) {
+    for (const projectId of projects) {
+      plannedByProject[projectId] = (plannedByProject[projectId] ?? 0) + 1 / projects.size;
+    }
   }
 
   return {
