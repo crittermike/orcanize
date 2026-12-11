@@ -41,6 +41,9 @@ export type CapacityInfo = {
   /** Planned eng-weeks per project, computed from non-sentinel assignments
    *  with fractional crediting for multi-project weeks. */
   plannedByProject: Record<string, number>;
+  /** Planned engineering-months per project: `plannedByProject` ÷ `WEEKS_PER_EM`.
+   *  Read this instead of converting weeks to EM locally. */
+  plannedEMByProject: Record<string, number>;
   /** Count of person-weeks marked as first-responder duty in the plan.
    *  Independent from `quarter.firstResponderWeeks`; the QuarterModal surfaces
    *  any mismatch so users can keep config + plan in sync. */
@@ -104,6 +107,11 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     }
   }
 
+  const plannedEMByProject: Record<string, number> = {};
+  for (const [projectId, weeks] of Object.entries(plannedByProject)) {
+    plannedEMByProject[projectId] = weeks / WEEKS_PER_EM;
+  }
+
   return {
     quarter,
     hasConfiguredQuarter,
@@ -115,6 +123,7 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     demandEM,
     gap: capacityEM - demandEM,
     plannedByProject,
+    plannedEMByProject,
     frWeeksInPlan,
   };
 }
