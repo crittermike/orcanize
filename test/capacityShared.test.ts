@@ -257,3 +257,11 @@ test('bufferRowNames uses labels and falls back to the row number when empty or 
     ['On-call', 'buffer 2', 'Buffer (buffer 3)', 'buffer (buffer 4)'],
   );
 });
+
+test('bufferRowNames keeps names unique when a label matches a generated name', () => {
+  assert.deepEqual(bufferRowNames([{ label: 'buffer 2' }, { label: '' }]), ['buffer 2 (buffer 1)', 'buffer 2']);
+  assert.deepEqual(
+    bufferRowNames([{ label: 'A (buffer 3)' }, { label: 'x' }, { label: 'a' }, { label: 'A' }]),
+    ['A (buffer 3) (buffer 1)', 'x', 'a (buffer 3) (buffer 3)', 'A (buffer 4)'],
+  );
+});
