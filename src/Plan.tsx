@@ -2702,12 +2702,16 @@ function describeRelease({ project, milestone, releaseDate, forecast }: Schedule
       ? `, forecast to finish the week of ${finish}`
       : forecast.status === 'late' && releaseDate >= toISODate(startOfToday()) ? ', no finish in sight at the current pace' : ''}`
     : '';
+  const kind = milestone ? 'Milestone ships' : 'Release';
+  const date = parseISODate(releaseDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   return {
     name,
     finish: forecast?.finishWeek ? day(forecast.finishWeek) : null,
-    date: parseISODate(releaseDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
-    kind: milestone ? 'Milestone ships' : 'Release',
+    date,
+    kind,
     forecastText,
+    /** Accessible name for header release buttons, whose visible text is only the name. */
+    label: `${name}, ${kind} ${date}${forecastText ? `, ${forecastText}` : ''}`,
   };
 }
 
@@ -2747,6 +2751,7 @@ function WeekReleases({ releases, center, onEdit }: {
             <button
               type="button"
               onClick={e => { e.stopPropagation(); onEdit(r.project.id); }}
+              aria-label={d.label}
               title={`${d.name}\n${d.kind} ${d.date}${d.forecastText ? `\n${d.forecastText}` : ''}`}
               className={
                 'flex min-w-0 items-center gap-1 text-[10.5px] font-normal normal-case leading-4 tracking-normal hover:underline focus-visible:underline focus-visible:outline-none ' +

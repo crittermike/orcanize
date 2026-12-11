@@ -739,3 +739,32 @@ test('the estimated EM picker names its chips and marks the selected one', async
   await group.getByRole('button', { name: 'clear' }).click();
   await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('week header releases name their kind and ship date in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4);
+  const shipDay = friday.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const state = {
+    title: 'Releases',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'x', name: 'Exports', color: 'blue', releaseDate: iso(friday) },
+      { id: 'y', name: 'Imports', color: 'green', milestones: [{ id: 'm1', name: 'Beta', releaseDate: iso(friday) }] },
+    ],
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Releases', state } })).json();
+  const releases = page.getByRole('list', { name: 'Releases' });
+
+  await page.goto(`/${slug}`);
+  await expect(releases.getByRole('button', { name: `Exports, Release ${shipDay}`, exact: true })).toBeVisible();
+  await expect(releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(releases.getByRole('button', { name: `Exports, Release ${shipDay}`, exact: true })).toBeVisible();
+  await expect(releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true })).toBeVisible();
+});
