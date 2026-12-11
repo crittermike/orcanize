@@ -1682,7 +1682,11 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
       if (btnRef.current?.contains(e.target as Node)) return;
       setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (popRef.current?.contains(document.activeElement)) btnRef.current?.focus();
+      setOpen(false);
+    };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     return () => {
@@ -1699,6 +1703,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
         onClick={() => setOpen(o => !o)}
         title="More options"
         aria-label="More options"
+        aria-expanded={open}
         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[16px] leading-none text-ink-500 transition hover:bg-ink-100 hover:text-ink-900 active:scale-[0.92]"
       >
         ⋯
