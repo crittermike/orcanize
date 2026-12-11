@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
 import { milestoneLabel } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
@@ -149,9 +149,11 @@ export function ColorPopover(props: {
 function EmPicker({
   value,
   onChange,
+  labelledBy,
 }: {
   value: number | undefined;
   onChange: (n: number | undefined) => void;
+  labelledBy?: string;
 }) {
   const isCustom = value != null && !EM_CHIPS.includes(value);
   const [customStr, setCustomStr] = useState<string>(() =>
@@ -174,12 +176,14 @@ function EmPicker({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-1">
+      <div role="group" aria-labelledby={labelledBy} className="flex flex-wrap items-center gap-1">
         {EM_CHIPS.map(v => (
           <button
             key={v}
             type="button"
             onClick={() => onChange(v)}
+            aria-label={`${fmtWk(v)} EM`}
+            aria-pressed={value === v}
             className={
               'inline-flex h-7 min-w-[32px] items-center justify-center rounded border px-2 text-[12px] font-semibold tabular-nums transition ' +
               (value === v
@@ -204,6 +208,7 @@ function EmPicker({
             }
           }}
           placeholder="#"
+          aria-label="Custom estimate in EM"
           title="Custom EM value (e.g. 6, 7.5)"
           className={
             'ml-0.5 h-7 w-[60px] rounded border px-2 text-right text-[12px] font-semibold tabular-nums outline-none transition placeholder:text-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200 ' +
@@ -368,6 +373,7 @@ export function ProjectEditModal(props: {
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef);
+  const estimateLabelId = useId();
   const scopeConfig = useScopeConfig();
   const [scope, setScope] = useState<{ url: string; status: ScopeStatus } | null>(null);
   const onScopeStatus = useCallback((status: ScopeStatus, url: string) => {
@@ -494,7 +500,7 @@ export function ProjectEditModal(props: {
 
           <div className="flex flex-col gap-1">
             <div className="flex items-baseline gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Estimated EM</span>
+              <span id={estimateLabelId} className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Estimated EM</span>
               <span className="flex-1" />
               <div className="flex items-baseline gap-1">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Planned</span>
@@ -509,6 +515,7 @@ export function ProjectEditModal(props: {
             <EmPicker
               value={project.estimateEM}
               onChange={n => props.onUpdate({ estimateEM: n })}
+              labelledBy={estimateLabelId}
             />
           </div>
 

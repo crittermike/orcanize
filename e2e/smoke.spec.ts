@@ -715,3 +715,27 @@ test('iteration header controls name their iteration in both orientations', asyn
   await page.getByRole('button', { name: 'Remove iteration 2', exact: true }).click();
   await expect.poll(iterationCount).toBe(before - 1);
 });
+
+test('the estimated EM picker names its chips and marks the selected one', async ({ page, request }) => {
+  const state = {
+    title: 'Estimate',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', estimateEM: 3 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Estimate', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const group = page.getByRole('group', { name: 'Estimated EM' });
+  await expect(group.getByRole('button', { name: '3 EM', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(group.getByRole('button', { name: '1 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(group.getByRole('spinbutton', { name: 'Custom estimate in EM' })).toHaveValue('');
+
+  await group.getByRole('button', { name: '1.5 EM', exact: true }).click();
+  await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(group.getByRole('button', { name: '3 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
+
+  await group.getByRole('button', { name: 'clear' }).click();
+  await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
