@@ -6,6 +6,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WebSocket as WsClient } from 'ws';
+import { JSON_BODY_LIMIT_BYTES } from '../server/limits.js';
 
 const SERVER = path.resolve(import.meta.dirname, '..', 'server', 'index.js');
 const dataDir = mkdtempSync(path.join(tmpdir(), 'planner-test-'));
@@ -221,7 +222,7 @@ test('rejects non-string plan names and answers malformed JSON with a JSON error
   const big = await fetch(`${base()}/api/plans`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Big', pad: 'x'.repeat(5 * 1024 * 1024) }),
+    body: JSON.stringify({ name: 'Big', pad: 'x'.repeat(JSON_BODY_LIMIT_BYTES) }),
   });
   assert.equal(big.status, 413);
   assert.equal((await big.json()).error, 'too_large');

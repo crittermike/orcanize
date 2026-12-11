@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
 import { initialIterationDates } from './dates.js';
 import { createRateLimiter } from './rateLimit.js';
+import { JSON_BODY_LIMIT_BYTES } from './limits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Local secrets such as GITHUB_TOKEN. Real environment variables take precedence.
@@ -199,7 +200,7 @@ const freshState = (title) => ({
 /* ------------ HTTP ------------ */
 
 const app = express();
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: JSON_BODY_LIMIT_BYTES }));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
