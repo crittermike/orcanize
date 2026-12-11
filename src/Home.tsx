@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { navigate } from './router';
+import { isPlainLeftClick, navigate } from './router';
 import type { PlanSummary } from './types';
 import { forgetVisit, getVisited } from './visited';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
@@ -178,7 +178,11 @@ export function Home() {
                   <li key={p.slug}>
                     <a
                       href={'/' + p.slug}
-                      onClick={e => { e.preventDefault(); navigate('/' + p.slug); }}
+                      onClick={e => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        navigate('/' + p.slug);
+                      }}
                       className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50"
                     >
                       <div className="min-w-0 flex-1">

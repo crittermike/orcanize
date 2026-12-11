@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { navigate, replaceSearchParam, replaceSlug, searchParam } from '../src/router.ts';
+import { isPlainLeftClick, navigate, replaceSearchParam, replaceSlug, searchParam } from '../src/router.ts';
 
 function withWindow(url: string, run: () => void) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -107,4 +107,14 @@ test('replaceSlug swaps the slug in place and keeps the rest of the URL', () => 
   assert.deepEqual(browser.replacements.map(({ url }) => url), ['/new-plan/p/abc?milestone=42#scope']);
   assert.equal(browser.pushes, 0);
   assert.deepEqual(browser.events, ['app-navigate']);
+});
+
+test('isPlainLeftClick accepts only unmodified primary-button clicks that are not already handled', () => {
+  const plain = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
+  assert.equal(isPlainLeftClick(plain), true);
+  for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey', 'defaultPrevented'] as const) {
+    assert.equal(isPlainLeftClick({ ...plain, [key]: true }), false, key);
+  }
+  assert.equal(isPlainLeftClick({ ...plain, button: 1 }), false, 'middle button');
+  assert.equal(isPlainLeftClick({ ...plain, button: 2 }), false, 'secondary button');
 });
