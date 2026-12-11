@@ -931,3 +931,26 @@ test('the project color picker names its swatches and works from the keyboard', 
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('button', { name: 'Project color: cyan' })).toBeFocused();
 });
+
+test('a modified click on a Home recent plan opens it in a new tab', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Recent tab' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Recent tab');
+  await page.goto('/');
+  const link = page.getByRole('link', { name: /Recent tab/ });
+  await expect(link).toBeVisible();
+
+  const [newTab] = await Promise.all([
+    context.waitForEvent('page'),
+    link.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await newTab.waitForLoadState();
+  expect(new URL(newTab.url()).pathname).toBe(`/${slug}`);
+  await newTab.close();
+  expect(new URL(page.url()).pathname).toBe('/');
+
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Recent tab');
+});
