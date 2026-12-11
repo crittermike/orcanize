@@ -200,13 +200,14 @@ test('creates a plan from a given starting state and rejects a malformed one', a
 });
 
 test('rejects non-string plan names and answers malformed JSON with a JSON error', async () => {
-  const before = (await api('GET', '/api/plans')).body.length;
+  const before = (await api('GET', '/api/plans')).body;
   for (const name of [{ a: 1 }, 42, ['x'], true]) {
     const { status, body } = await api('POST', '/api/plans', { name });
     assert.equal(status, 400);
     assert.equal(body.error, 'name required');
   }
-  assert.equal((await api('GET', '/api/plans')).body.length, before);
+  // The list is capped at 100, newest first, so a created plan would change its entries, not always its length.
+  assert.deepEqual((await api('GET', '/api/plans')).body, before);
 
   const res = await fetch(`${base()}/api/plans`, {
     method: 'POST',
