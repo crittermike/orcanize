@@ -111,6 +111,30 @@ test('chart cells open the project picker from the keyboard in both orientations
   await expect(filter).toBeFocused();
 });
 
+test('week note editors name their week in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Notes' } })).json();
+  const notes = page.getByRole('button', { name: /^Note for week of / });
+
+  await page.goto(`/${slug}`);
+  const first = notes.first();
+  const label = (await first.getAttribute('aria-label'))!;
+  await first.focus();
+  await page.keyboard.press('Enter');
+  const editor = page.getByRole('textbox', { name: label });
+  await expect(editor).toBeFocused();
+  await editor.fill('Ship it');
+  await editor.blur();
+  const saved = page.getByRole('button', { name: label });
+  await expect(saved).toHaveAccessibleDescription('Ship it');
+  await expect(notes.nth(1)).not.toHaveAccessibleName(label);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.getByRole('button', { name: label })).toHaveAccessibleDescription('Ship it');
+  await page.getByRole('button', { name: label }).press(' ');
+  await expect(page.getByRole('textbox', { name: label })).toHaveValue('Ship it');
+});
+
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
   const sourceState = {
     title: 'Carryover',
