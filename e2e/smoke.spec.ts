@@ -630,3 +630,29 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(dialog).toHaveCount(0);
   await expect(menu).toBeFocused();
 });
+
+test('iteration header controls name their iteration in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration names' } })).json();
+  const iterationCount = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.length;
+  const before = await iterationCount();
+  expect(before).toBeGreaterThanOrEqual(2);
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  for (const name of ['Collapse iteration 2', 'Duplicate iteration 2', 'Remove iteration 2']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
+  }
+  await expect(page.getByLabel('Iteration 2 start date', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Remove iteration', exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
+  for (const name of ['Expand iteration 1', 'Duplicate iteration 1', 'Remove iteration 1', 'Collapse iteration 2', 'Remove iteration 2']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
+  }
+  await expect(page.getByLabel('Iteration 1 start date', { exact: true })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Remove iteration 2', exact: true }).click();
+  await expect.poll(iterationCount).toBe(before - 1);
+});
