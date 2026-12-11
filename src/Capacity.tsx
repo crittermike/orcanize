@@ -4,6 +4,7 @@ import { ProjectEditModal, ReleaseDatePicker, WorkAfterShipMarker } from './Proj
 import type { WorkAfterShip } from './milestones';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
+import { safeHref } from './safeHref';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
@@ -960,9 +961,9 @@ function InitiativeRow({
         </td>
         <td className="px-2 py-2 text-right align-middle">
           <div className="inline-flex items-center gap-0.5">
-            {project.url && (
+            {safeHref(project.url) && (
               <a
-                href={project.url}
+                href={safeHref(project.url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Open link: ${project.url}`}
