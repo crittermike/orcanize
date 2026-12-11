@@ -37,6 +37,7 @@ import { currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
+import { useModalFocus } from './useModalFocus';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 
 type ID = string;
@@ -1766,6 +1767,13 @@ function PasswordDialog(props: {
   const title = mode === 'set' ? 'Set a password' : mode === 'change' ? 'Change password' : 'Remove password';
   const accent = mode === 'remove' ? 'rose' : 'brand';
 
+  const dialogRef = useRef<HTMLFormElement>(null);
+  const firstFieldRef = useRef<HTMLInputElement>(null);
+  useModalFocus(dialogRef);
+  // Focus the first field after useModalFocus has recorded the opener, so
+  // closing returns focus there (an autoFocus prop would focus too early).
+  useEffect(() => { firstFieldRef.current?.focus(); }, []);
+
   // Esc to close.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !submitting) onClose(); };
@@ -1814,10 +1822,15 @@ function PasswordDialog(props: {
       onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}
     >
       <form
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="password-dialog-title"
+        tabIndex={-1}
         onSubmit={submit}
-        className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-ink-900/30"
+        className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-ink-900/30 outline-none"
       >
-        <h2 className="text-[16px] font-semibold text-ink-900">{title}</h2>
+        <h2 id="password-dialog-title" className="text-[16px] font-semibold text-ink-900">{title}</h2>
         {mode === 'set' && (
           <p className="mt-1 text-[12.5px] text-ink-500">
             Anyone visiting this plan will need the password before they can view or edit it.
@@ -1837,7 +1850,7 @@ function PasswordDialog(props: {
             <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">Current password</span>
             <input
               type="password"
-              autoFocus
+              ref={firstFieldRef}
               value={currentPw}
               onChange={e => setCurrentPw(e.target.value)}
               className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
@@ -1851,7 +1864,7 @@ function PasswordDialog(props: {
               <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">New password</span>
               <input
                 type="password"
-                autoFocus={!hasPassword}
+                ref={hasPassword ? undefined : firstFieldRef}
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
                 className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
