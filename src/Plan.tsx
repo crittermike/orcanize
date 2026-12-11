@@ -2411,13 +2411,14 @@ function Chart(props: {
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100">
+                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100">
                     <button
                       type="button"
                       onClick={() => props.movePerson(person.id, -1)}
                       disabled={rowIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move up"
+                      aria-label={`Move ${person.name || 'person'} up`}
                     >▲</button>
                     <button
                       type="button"
@@ -2425,6 +2426,7 @@ function Chart(props: {
                       disabled={rowIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move down"
+                      aria-label={`Move ${person.name || 'person'} down`}
                     >▼</button>
                   </div>
                   <IconButton
@@ -3284,13 +3286,14 @@ function ChartTransposed(props: {
                     onBlur={props.onTextBlur}
                     className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex opacity-0 group-hover/col:opacity-100">
+                  <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100">
                     <button
                       type="button"
                       onClick={() => props.movePerson(person.id, -1)}
                       disabled={colIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move left"
+                      aria-label={`Move ${person.name || 'person'} left`}
                     >◀</button>
                     <button
                       type="button"
@@ -3298,6 +3301,7 @@ function ChartTransposed(props: {
                       disabled={colIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move right"
+                      aria-label={`Move ${person.name || 'person'} right`}
                     >▶</button>
                   </div>
                   <IconButton
