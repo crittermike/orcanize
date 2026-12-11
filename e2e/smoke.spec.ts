@@ -40,6 +40,25 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await expect(dialog.getByRole('textbox', { name: 'Buffer note' })).toBeVisible();
 });
 
+test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
+  await page.goto('/');
+  const planName = page.getByRole('textbox', { name: 'Create a new plan' });
+  await expect(planName).toBeVisible();
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.getByText('Create a new plan').click();
+  await expect(planName).toBeFocused();
+
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Labels' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.locator('td[data-cell]').first().click();
+  await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: '+ goal' }).first().click();
+  await expect(page.getByRole('textbox', { name: 'Iteration goal' })).toBeFocused();
+});
+
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
   const sourceState = {
     title: 'Carryover',

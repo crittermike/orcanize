@@ -1988,6 +1988,7 @@ function IterationGoal(props: {
           }
         }}
         placeholder={props.placeholder ?? 'Goal for this iteration…'}
+        aria-label="Iteration goal"
         className={
           'min-w-0 rounded border border-current/30 bg-white/40 px-1.5 py-px text-[10.5px] font-medium tracking-normal normal-case outline-none focus:border-current/60 focus:bg-white/70 ' +
           className
@@ -4194,6 +4195,7 @@ function ProjectPicker(props: {
         <input
           autoFocus
           placeholder="Filter projects…"
+          aria-label="Filter projects"
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
