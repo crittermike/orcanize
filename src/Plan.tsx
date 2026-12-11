@@ -40,7 +40,7 @@ import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
-import { PTO_ID, markTeamOff, peopleMissingTimeOff } from './teamWeekOff';
+import { markTeamOff, peopleMissingTimeOff } from './teamWeekOff';
 
 type ID = string;
 

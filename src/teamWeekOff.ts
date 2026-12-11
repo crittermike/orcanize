@@ -1,7 +1,6 @@
+import { PTO_ID } from './capacityShared.ts';
 import { sameSlot } from './milestones.ts';
 import type { Assignment, ID, PlanState } from './types';
-
-export const PTO_ID: ID = '__pto__';
 
 /** People who don't have Time off in this week yet. */
 export function peopleMissingTimeOff(state: Pick<PlanState, 'people' | 'assignments'>, weekId: string): ID[] {
