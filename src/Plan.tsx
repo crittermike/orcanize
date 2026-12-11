@@ -487,7 +487,6 @@ function PlanView({
     [allWeeks],
   );
   const cap = useMemo(() => deriveCapacity(state), [state]);
-  const plannedByProject = cap.plannedByProject;
 
   /* ---------- undo / redo ---------- */
   const UNDO_CAP = 50;
@@ -1441,7 +1440,6 @@ function PlanView({
               <CapacityBars
                 info={cap}
                 initiatives={activeInitiatives}
-                plannedByProject={plannedByProject}
                 onConfigureQuarter={() => setQuarterModalOpen(true)}
                 highlightedProjectId={highlightedProjectId}
                 onHoverProject={setHighlightedProjectId}
@@ -1468,8 +1466,7 @@ function PlanView({
                 descopeInitiative={descopeProject}
                 removeInitiative={removeProject}
                 moveProjectToIndex={moveProjectToIndex}
-                weeksPerEM={cap.quarter.weeksPerEM}
-                plannedByProject={plannedByProject}
+                plannedEMByProject={cap.plannedEMByProject}
                 doneProjectIds={doneProjectIds}
                 onEdit={editProject}
                 highlightedProjectId={highlightedProjectId}
@@ -1507,8 +1504,7 @@ function PlanView({
       <ProjectEditModal
         project={editingProject}
         people={state.people}
-        planned={plannedByProject[editingProject.id] ?? 0}
-        weeksPerEM={cap.quarter.weeksPerEM}
+        plannedEM={cap.plannedEMByProject[editingProject.id] ?? 0}
         onUpdate={patch => updateProject(editingProject.id, patch)}
         onAddMilestones={items => addMilestones(editingProject.id, items)}
         onSyncMilestones={found => syncMilestones(editingProject.id, found)}

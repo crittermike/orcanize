@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
+import { clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -241,27 +241,17 @@ function BarRow({
 export function CapacityBars({
   info,
   initiatives,
-  plannedByProject,
   onConfigureQuarter,
   highlightedProjectId,
   onHoverProject,
 }: {
   info: CapacityInfo;
   initiatives: Project[];
-  plannedByProject: Record<ID, number>;
   onConfigureQuarter?: () => void;
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
 }) {
-  const { capacityEM, demandEM, hasConfiguredQuarter } = info;
-
-  const plannedEM = useMemo<Record<ID, number>>(() => {
-    const out: Record<ID, number> = {};
-    for (const [pid, weeks] of Object.entries(plannedByProject)) {
-      out[pid] = weeks / WEEKS_PER_EM;
-    }
-    return out;
-  }, [plannedByProject]);
+  const { capacityEM, demandEM, hasConfiguredQuarter, plannedEMByProject: plannedEM } = info;
   const totalPlanned = useMemo(
     () => initiatives.reduce((s, p) => s + (plannedEM[p.id] ?? 0), 0),
     [initiatives, plannedEM],
@@ -620,8 +610,7 @@ export function PrioritizationTable({
   descopeInitiative,
   removeInitiative,
   moveProjectToIndex,
-  weeksPerEM,
-  plannedByProject,
+  plannedEMByProject,
   doneProjectIds,
   onEdit,
   highlightedProjectId,
@@ -639,8 +628,7 @@ export function PrioritizationTable({
   descopeInitiative: (id: ID) => void;
   removeInitiative: (id: ID) => void;
   moveProjectToIndex: (id: ID, targetIndex: number) => void;
-  weeksPerEM: number;
-  plannedByProject: Record<ID, number>;
+  plannedEMByProject: Record<ID, number>;
   doneProjectIds?: Set<ID>;
   onEdit: (id: ID) => void;
   highlightedProjectId?: ID | null;
@@ -698,8 +686,7 @@ export function PrioritizationTable({
             showWhatFits={showWhatFits}
             pastFitLine={fitMarkerIndex !== -1 && idx >= fitMarkerIndex}
             isFitLine={showWhatFits && idx === fitMarkerIndex}
-            weeksPerEM={weeksPerEM}
-            plannedWeeks={plannedByProject[p.id] ?? 0}
+            plannedEM={plannedEMByProject[p.id] ?? 0}
             isDone={doneProjectIds?.has(p.id) ?? false}
             isHighlighted={highlightedProjectId === p.id}
             isDimmed={highlightedProjectId != null && highlightedProjectId !== p.id}
@@ -744,8 +731,7 @@ function InitiativeRow({
   showWhatFits,
   pastFitLine,
   isFitLine,
-  weeksPerEM,
-  plannedWeeks,
+  plannedEM,
   isDone,
   isHighlighted,
   isDimmed,
@@ -766,8 +752,7 @@ function InitiativeRow({
   showWhatFits: boolean;
   pastFitLine: boolean;
   isFitLine: boolean;
-  weeksPerEM: number;
-  plannedWeeks: number;
+  plannedEM: number;
   isDone: boolean;
   isHighlighted?: boolean;
   isDimmed?: boolean;
@@ -789,7 +774,6 @@ function InitiativeRow({
   const draggingClass = isBeingDragged ? 'opacity-40' : '';
 
   const est = project.estimateEM;
-  const plannedEM = weeksPerEM > 0 ? plannedWeeks / weeksPerEM : 0;
   let emBadgeClass = 'border-transparent text-ink-300';
   let emBadgeText = '—';
   let emBadgeTitle = 'Click to set estimate';
