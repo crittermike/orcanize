@@ -179,6 +179,79 @@ test('assignment chips can be removed from the keyboard in both orientations', a
   await expect.poll(assignmentCount).toBe(0);
 });
 
+test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Milestones',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }, { id: 'm2', name: 'GA' }] },
+      { id: 'y', name: 'Imports', color: 'green', milestones: Array.from({ length: 14 }, (_, i) => ({ id: `y${i}`, name: `Step ${i}` })) },
+    ],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:0', projectId: 'y', milestoneId: 'y13' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Milestones', state } })).json();
+  const savedMilestone = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments[0].milestoneId;
+
+  await page.goto(`/${slug}`);
+  const pick = page.getByRole('button', { name: 'Pick a milestone for Exports' });
+  await expect(pick).toHaveAttribute('aria-haspopup', 'menu');
+  await expect(pick).toHaveAttribute('aria-expanded', 'false');
+  await pick.focus();
+  await page.keyboard.press('Enter');
+  await expect(pick).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('menuitemradio', { name: 'Whole project' })).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menuitemradio', { name: 'GA' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: 'Whole project' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const change = page.getByRole('button', { name: 'Change milestone of Exports – Beta' });
+  await expect(change).toBeFocused();
+  await expect(change).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(savedMilestone).toBe('m1');
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(change).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('menu')).toBeHidden();
+  const imports = page.getByRole('button', { name: /^Change milestone of Imports/ });
+  await imports.focus();
+  await page.keyboard.press('Enter');
+  const lastStep = page.getByRole('menuitemradio', { name: 'Step 13' });
+  await expect(lastStep).toBeFocused();
+  await expect(lastStep).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(imports).toBeFocused();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await change.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('menuitemradio', { name: 'Whole project' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitemradio', { name: 'GA' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Change milestone of Exports – GA' })).toBeFocused();
+  await expect.poll(savedMilestone).toBe('m2');
+});
+
 test('week note editors name their week in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Notes' } })).json();
   const notes = page.getByRole('button', { name: /^Note for week of / });
