@@ -805,6 +805,11 @@ function InitiativeRow({
     emBadgeTitle = `Planned ${fmtNum(plannedEM)} EM, no estimate — click to set`;
   }
 
+  const label = project.name || 'Untitled project';
+  const emLabel =
+    `Estimate for ${label}: ${est != null ? `${fmtNum(est)} EM` : 'none'}` +
+    (plannedEM > 0.01 ? `, ${fmtNum(plannedEM)} EM planned` : '');
+
   const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>) => {
     if (!e.dataTransfer.types.includes('application/x-reorder-project')) return;
     e.preventDefault();
@@ -845,7 +850,7 @@ function InitiativeRow({
             <button
               type="button"
               ref={handleRef}
-              aria-label="Drag or use arrow keys to reorder"
+              aria-label={`Reorder ${label} (drag or use arrow keys)`}
               title="Drag or use arrow keys to reorder"
               draggable
               onKeyDown={e => {
@@ -910,6 +915,7 @@ function InitiativeRow({
             type="button"
             onClick={onEdit}
             title={dri ? `DRI: ${dri.name} — click to edit` : 'No DRI — click to set'}
+            aria-label={`DRI for ${label}: ${dri ? dri.name : 'none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px]"
           >
             {dri
@@ -922,6 +928,7 @@ function InitiativeRow({
             type="button"
             onClick={onEdit}
             title={emBadgeTitle}
+            aria-label={emLabel}
             className={
               'inline-flex h-7 items-center justify-end gap-1 rounded-full border px-3 text-[12.5px] tabular-nums transition hover:border-ink-300 ' +
               emBadgeClass
@@ -934,7 +941,7 @@ function InitiativeRow({
         <td className="px-2 py-2 align-middle">
           <ReleaseDatePicker
             value={project.releaseDate}
-            name={project.name || 'Untitled project'}
+            name={label}
             onChange={releaseDate => onUpdate({ releaseDate })}
           />
         </td>
@@ -943,6 +950,7 @@ function InitiativeRow({
             type="button"
             onClick={onEdit}
             title={project.notes || 'Click to add notes'}
+            aria-label={`Notes for ${label}${project.notes ? `: ${project.notes}` : ': none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px] text-ink-600"
           >
             {project.notes
@@ -958,7 +966,7 @@ function InitiativeRow({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Open link: ${project.url}`}
-                aria-label="Open external link"
+                aria-label={`Open link for ${label}`}
                 className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-brand-50 hover:text-brand-600"
                 onClick={e => e.stopPropagation()}
               >
@@ -973,7 +981,7 @@ function InitiativeRow({
               type="button"
               onClick={onDescope}
               title="Descope (hides from chart, recoverable)"
-              aria-label="Descope"
+              aria-label={`Descope ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-amber-50 hover:text-amber-700"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -987,7 +995,7 @@ function InitiativeRow({
               type="button"
               onClick={onDelete}
               title="Delete permanently"
-              aria-label="Delete"
+              aria-label={`Delete ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-700"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1056,6 +1064,7 @@ export function DescopedDrawer({
               <button
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
+                aria-label={`Restore ${p.name || 'Untitled project'}`}
                 className="inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
               >
                 ↩ Restore
@@ -1064,7 +1073,7 @@ export function DescopedDrawer({
                 type="button"
                 onClick={() => removeInitiative(p.id)}
                 title="Delete permanently"
-                aria-label="Delete"
+                aria-label={`Delete ${p.name || 'Untitled project'}`}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
               >
                 ×

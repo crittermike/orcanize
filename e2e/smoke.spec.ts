@@ -511,6 +511,15 @@ test('the projects table numbers active projects by position after a descope', a
   await expect(descoped).toHaveAttribute('aria-expanded', 'false');
   await descoped.click();
   await expect(descoped).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Restore Alpha', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete Alpha', exact: true })).toBeVisible();
+
+  const bravo = page.locator('tr', { hasText: 'Bravo' });
+  await expect(bravo.getByRole('button', { name: 'DRI for Bravo: none', exact: true })).toBeVisible();
+  await expect(bravo.getByRole('button', { name: 'Estimate for Bravo: none', exact: true })).toBeVisible();
+  await expect(bravo.getByRole('button', { name: 'Notes for Bravo: none', exact: true })).toBeVisible();
+  await expect(bravo.getByRole('button', { name: 'Descope Bravo', exact: true })).toBeVisible();
+  await expect(bravo.getByRole('button', { name: 'Delete Bravo', exact: true })).toBeVisible();
 });
 
 test('projects reorder by priority with the arrow keys on their handle', async ({ page, request }) => {
@@ -542,7 +551,7 @@ test('projects reorder by priority with the arrow keys on their handle', async (
   const rank = (name: string) => page.locator('tr', { hasText: name }).locator('[data-rank]');
   const handle = page
     .locator('tr', { hasText: 'Alpha' })
-    .getByRole('button', { name: 'Drag or use arrow keys to reorder' });
+    .getByRole('button', { name: 'Reorder Alpha (drag or use arrow keys)' });
   await expect(handle).toHaveCSS('opacity', '0');
   await handle.focus();
   await page.keyboard.press('Tab');
