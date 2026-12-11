@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker, WorkAfterShipMarker } from './ProjectModal';
 import type { WorkAfterShip } from './milestones';
 import { useModalFocus } from './useModalFocus';
@@ -362,6 +362,7 @@ export function QuarterModal({
   if (!open) return null;
 
   const { quarter, minusFR, bufferPctSum, remainingPct, capacityEM, hasConfiguredQuarter } = info;
+  const bufferNames = bufferRowNames(quarter.buffers);
 
   return (
     <div
@@ -490,11 +491,13 @@ export function QuarterModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
-                    {quarter.buffers.map(b => (
+                    {quarter.buffers.map((b, i) => {
+                      const rowName = bufferNames[i];
+                      return (
                       <tr key={b.id}>
                         <td className="px-3 py-1.5">
                           <input
-                            aria-label="Buffer label"
+                            aria-label={`Label for buffer ${i + 1}`}
                             value={b.label}
                             onChange={e => editBufferText(b.id, { label: e.target.value })}
                             onFocus={onTextFocus}
@@ -508,7 +511,7 @@ export function QuarterModal({
                             step={0.5}
                             min={0}
                             max={100}
-                            aria-label="Buffer percent"
+                            aria-label={`Percent for ${rowName}`}
                             value={b.pct}
                             onChange={e => updateBuffer(b.id, { pct: numberInputValue(e.target.value, 0, 100) ?? 0 })}
                             className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
@@ -517,7 +520,7 @@ export function QuarterModal({
                         </td>
                         <td className="px-3 py-1.5">
                           <input
-                            aria-label="Buffer note"
+                            aria-label={`Note for ${rowName}`}
                             value={b.note ?? ''}
                             onChange={e => editBufferText(b.id, { note: e.target.value || undefined })}
                             onFocus={onTextFocus}
@@ -531,14 +534,15 @@ export function QuarterModal({
                             type="button"
                             onClick={() => removeBuffer(b.id)}
                             title="Remove buffer"
-                            aria-label="Remove buffer"
+                            aria-label={`Remove buffer ${rowName}`}
                             className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
                           >
                             ×
                           </button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                     <tr className="bg-ink-50/60 text-[12px]">
                       <td className="px-3 py-1.5 text-right font-semibold text-ink-600">Subtotal remaining</td>
                       <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-ink-900">{fmtNum(remainingPct)}%</td>
@@ -702,6 +706,12 @@ export function PrioritizationTable({
             onDescope={() => descopeInitiative(p.id)}
             onDelete={() => removeInitiative(p.id)}
             onDragStart={() => setDraggingId(p.id)}
+            onMoveBy={delta => {
+              const target = idx + delta;
+              if (target < 0 || target >= initiatives.length) return false;
+              moveProjectToIndex(p.id, target);
+              return true;
+            }}
             onDragOverRow={pos => {
               if (draggingId == null) return;
               setDragOverIdx(idx);
@@ -748,6 +758,7 @@ function InitiativeRow({
   onDescope,
   onDelete,
   onDragStart,
+  onMoveBy,
   onDragOverRow,
   onDropRow,
 }: {
@@ -770,6 +781,7 @@ function InitiativeRow({
   onDescope: () => void;
   onDelete: () => void;
   onDragStart: () => void;
+  onMoveBy: (delta: -1 | 1) => boolean;
   onDragOverRow: (pos: 'before' | 'after') => void;
   onDropRow: () => void;
 }) {
@@ -778,6 +790,14 @@ function InitiativeRow({
     ? 'bg-amber-50/70 ring-1 ring-inset ring-amber-300/70'
     : '';
   const draggingClass = isBeingDragged ? 'opacity-40' : '';
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const refocusHandle = useRef(false);
+  // Reordering moves this row's DOM node, which can drop focus; put it back on the handle.
+  useLayoutEffect(() => {
+    if (!refocusHandle.current) return;
+    refocusHandle.current = false;
+    handleRef.current?.focus();
+  }, [index]);
 
   const est = project.estimateEM;
   let emBadgeClass = 'border-transparent text-ink-300';
@@ -794,6 +814,11 @@ function InitiativeRow({
     emBadgeClass = 'border-ink-200 bg-white text-ink-600';
     emBadgeTitle = `Planned ${fmtNum(plannedEM)} EM, no estimate — click to set`;
   }
+
+  const label = project.name || 'Untitled project';
+  const emLabel =
+    `Estimate for ${label}: ${est != null ? `${fmtNum(est)} EM` : 'none'}` +
+    (plannedEM > 0.01 ? `, ${fmtNum(plannedEM)} EM planned` : '');
 
   const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>) => {
     if (!e.dataTransfer.types.includes('application/x-reorder-project')) return;
@@ -834,15 +859,21 @@ function InitiativeRow({
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
-              aria-label="Drag to reorder"
-              title="Drag to reorder"
+              ref={handleRef}
+              aria-label={`Reorder ${label} (drag or use arrow keys)`}
+              title="Drag or use arrow keys to reorder"
               draggable
+              onKeyDown={e => {
+                if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+                e.preventDefault();
+                refocusHandle.current = onMoveBy(e.key === 'ArrowUp' ? -1 : 1);
+              }}
               onDragStart={e => {
                 e.dataTransfer.setData('application/x-reorder-project', project.id);
                 e.dataTransfer.effectAllowed = 'move';
                 onDragStart();
               }}
-              className="cursor-grab text-ink-300 opacity-0 transition group-hover:opacity-100 hover:text-ink-700 active:cursor-grabbing"
+              className="cursor-grab text-ink-300 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
             >
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden>
                 <g fill="currentColor">
@@ -895,6 +926,7 @@ function InitiativeRow({
             type="button"
             onClick={onEdit}
             title={dri ? `DRI: ${dri.name} — click to edit` : 'No DRI — click to set'}
+            aria-label={`DRI for ${label}: ${dri ? dri.name : 'none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px]"
           >
             {dri
@@ -907,6 +939,7 @@ function InitiativeRow({
             type="button"
             onClick={onEdit}
             title={emBadgeTitle}
+            aria-label={emLabel}
             className={
               'inline-flex h-7 items-center justify-end gap-1 rounded-full border px-3 text-[12.5px] tabular-nums transition hover:border-ink-300 ' +
               emBadgeClass
@@ -919,7 +952,7 @@ function InitiativeRow({
         <td className="px-2 py-2 align-middle">
           <ReleaseDatePicker
             value={project.releaseDate}
-            name={project.name || 'Untitled project'}
+            name={label}
             onChange={releaseDate => onUpdate({ releaseDate })}
           />
         </td>
@@ -928,6 +961,7 @@ function InitiativeRow({
             type="button"
             onClick={onEdit}
             title={project.notes || 'Click to add notes'}
+            aria-label={`Notes for ${label}${project.notes ? `: ${project.notes}` : ': none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px] text-ink-600"
           >
             {project.notes
@@ -943,7 +977,7 @@ function InitiativeRow({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Open link: ${project.url}`}
-                aria-label="Open external link"
+                aria-label={`Open link for ${label}`}
                 className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-brand-50 hover:text-brand-600"
                 onClick={e => e.stopPropagation()}
               >
@@ -958,7 +992,7 @@ function InitiativeRow({
               type="button"
               onClick={onDescope}
               title="Descope (hides from chart, recoverable)"
-              aria-label="Descope"
+              aria-label={`Descope ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-amber-50 hover:text-amber-700"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -972,7 +1006,7 @@ function InitiativeRow({
               type="button"
               onClick={onDelete}
               title="Delete permanently"
-              aria-label="Delete"
+              aria-label={`Delete ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-700"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1041,6 +1075,7 @@ export function DescopedDrawer({
               <button
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
+                aria-label={`Restore ${p.name || 'Untitled project'}`}
                 className="inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
               >
                 ↩ Restore
@@ -1049,7 +1084,7 @@ export function DescopedDrawer({
                 type="button"
                 onClick={() => removeInitiative(p.id)}
                 title="Delete permanently"
-                aria-label="Delete"
+                aria-label={`Delete ${p.name || 'Untitled project'}`}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
               >
                 ×

@@ -221,3 +221,21 @@ export function restoreProjectInList(projects: Project[], id: string): Project[]
   const ranked = rankForBottom(projects);
   return ranked.projects.map(p => (p.id === id ? { ...p, descoped: false, priority: ranked.priority } : p));
 }
+
+/**
+ * Accessible name for each buffer row: its label, or "buffer N" when the label is empty.
+ * Labels shared with another row (including a "buffer N" fallback) get " (buffer N)" appended
+ * until every name is unique, so each row's controls stay distinguishable.
+ */
+export function bufferRowNames(buffers: { label: string }[]): string[] {
+  const names = buffers.map((b, i) => b.label.trim() || `buffer ${i + 1}`);
+  const fallback = buffers.map(b => !b.label.trim());
+  for (let round = 0; round <= buffers.length; round++) {
+    const counts = new Map<string, number>();
+    for (const n of names) counts.set(n.toLowerCase(), (counts.get(n.toLowerCase()) ?? 0) + 1);
+    const dups = names.map((n, i) => counts.get(n.toLowerCase())! > 1 && (round > 0 || !fallback[i]));
+    if (!dups.some(Boolean)) break;
+    dups.forEach((d, i) => { if (d) names[i] = `${names[i]} (buffer ${i + 1})`; });
+  }
+  return names;
+}

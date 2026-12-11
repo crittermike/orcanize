@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { navigate } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
@@ -37,6 +37,7 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { safeHref } from './safeHref';
+import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
@@ -395,11 +396,13 @@ function UnlockPrompt({
             value={pw}
             onChange={e => setPw(e.target.value)}
             placeholder="Password"
+            aria-invalid={err ? true : undefined}
+            aria-describedby={err ? 'unlock-error' : undefined}
             className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
           />
         </label>
         {err && (
-          <div className="mt-2 rounded-md bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">{err}</div>
+          <div id="unlock-error" role="alert" className="mt-2 rounded-md bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">{err}</div>
         )}
 
         <button
@@ -1760,7 +1763,13 @@ function PasswordDialog(props: {
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<{ text: string; field?: 'current' | 'new' | 'confirm'; seq: number } | null>(null);
+  // A fresh key per error remounts the alert, so a repeated message is announced again.
+  const errSeq = useRef(0);
+  const showErr = (text: string, field?: 'current' | 'new' | 'confirm') =>
+    setErr({ text, field, seq: ++errSeq.current });
+  const errProps = (field: 'current' | 'new' | 'confirm') =>
+    err?.field === field ? { 'aria-invalid': true, 'aria-describedby': 'password-dialog-error' } : {};
   const [submitting, setSubmitting] = useState(false);
 
   const title = mode === 'set' ? 'Set a password' : mode === 'change' ? 'Change password' : 'Remove password';
@@ -1786,16 +1795,16 @@ function PasswordDialog(props: {
     setErr(null);
 
     if (mode !== 'set' && hasPassword && !currentPw) {
-      setErr('Enter the current password.');
+      showErr('Enter the current password.', 'current');
       return;
     }
     if (mode !== 'remove') {
       if (newPw.length < 4) {
-        setErr('Password must be at least 4 characters.');
+        showErr('Password must be at least 4 characters.', 'new');
         return;
       }
       if (newPw !== confirmPw) {
-        setErr('Passwords do not match.');
+        showErr('Passwords do not match.', 'confirm');
         return;
       }
     }
@@ -1807,9 +1816,9 @@ function PasswordDialog(props: {
     });
     setSubmitting(false);
     if (!result.ok) {
-      if (result.error === 'auth_required') setErr('Current password is incorrect.');
-      else if (result.error === 'password_too_short') setErr(result.message ?? 'Password must be at least 4 characters.');
-      else setErr(result.message ?? 'Something went wrong. Try again.');
+      if (result.error === 'auth_required') showErr('Current password is incorrect.', 'current');
+      else if (result.error === 'password_too_short') showErr(result.message ?? 'Password must be at least 4 characters.', 'new');
+      else showErr(result.message ?? 'Something went wrong. Try again.');
       return;
     }
     onClose();
@@ -1852,6 +1861,7 @@ function PasswordDialog(props: {
               ref={firstFieldRef}
               value={currentPw}
               onChange={e => setCurrentPw(e.target.value)}
+              {...errProps('current')}
               className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
             />
           </label>
@@ -1866,6 +1876,7 @@ function PasswordDialog(props: {
                 ref={hasPassword ? undefined : firstFieldRef}
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
+                {...errProps('new')}
                 className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
               />
             </label>
@@ -1875,6 +1886,7 @@ function PasswordDialog(props: {
                 type="password"
                 value={confirmPw}
                 onChange={e => setConfirmPw(e.target.value)}
+                {...errProps('confirm')}
                 className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
               />
             </label>
@@ -1882,7 +1894,7 @@ function PasswordDialog(props: {
         )}
 
         {err && (
-          <div className="mt-3 rounded-md bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">{err}</div>
+          <div key={err.seq} id="password-dialog-error" role="alert" className="mt-3 rounded-md bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">{err.text}</div>
         )}
 
         <div className="mt-5 flex items-center justify-end gap-2">
@@ -1917,14 +1929,17 @@ function PasswordDialog(props: {
 function IconButton(props: {
   onClick?: (e: React.MouseEvent) => void;
   title?: string;
+  ariaLabel?: string;
   danger?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <button
+      type="button"
       onClick={props.onClick}
       title={props.title}
+      aria-label={props.ariaLabel}
       className={
         'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-400 transition ' +
         (props.danger
@@ -1933,7 +1948,7 @@ function IconButton(props: {
         (props.className ? ' ' + props.className : '')
       }
     >
-      {props.children}
+      <span aria-hidden="true">{props.children}</span>
     </button>
   );
 }
@@ -2214,9 +2229,10 @@ function Chart(props: {
                   type="button"
                   onClick={() => props.addPerson()}
                   title="Add person"
+                  aria-label="Add person"
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
                 >
-                  +
+                  <span aria-hidden="true">+</span>
                 </button>
               </div>
             </th>
@@ -2245,7 +2261,7 @@ function Chart(props: {
                       type="button"
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
-                      aria-label={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
+                      aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
                       className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                     >
                       <Chevron open={!isCollapsed} />
@@ -2285,14 +2301,14 @@ function Chart(props: {
                           if (e.target.value) props.setIterationStart(iter.id, e.target.value);
                         }}
                         className="absolute inset-0 cursor-pointer opacity-0"
-                        aria-label="Iteration start date"
+                        aria-label={`Iteration ${idx + 1} start date`}
                       />
                     </label>
                     <button
                       type="button"
                       onClick={() => props.duplicateIteration(iter.id)}
                       title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
-                      aria-label="Duplicate iteration"
+                      aria-label={`Duplicate iteration ${idx + 1}`}
                       className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                     >
                       <DuplicateIcon />
@@ -2302,10 +2318,10 @@ function Chart(props: {
                         props.removeIteration(iter.id);
                       }}
                       title="Remove iteration"
-                      aria-label="Remove iteration"
+                      aria-label={`Remove iteration ${idx + 1}`}
                       className={'ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                     >
-                      ×
+                      <span aria-hidden>×</span>
                     </button>
                   </div>
                   {!isCollapsed && (
@@ -2415,13 +2431,14 @@ function Chart(props: {
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100">
+                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100">
                     <button
                       type="button"
                       onClick={() => props.movePerson(person.id, -1)}
                       disabled={rowIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move up"
+                      aria-label={`Move ${person.name || 'person'} up`}
                     >▲</button>
                     <button
                       type="button"
@@ -2429,11 +2446,13 @@ function Chart(props: {
                       disabled={rowIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move down"
+                      aria-label={`Move ${person.name || 'person'} down`}
                     >▼</button>
                   </div>
                   <IconButton
                     danger
                     title="Remove person"
+                    ariaLabel={`Remove ${person.name || 'person'}`}
                     className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -2538,6 +2557,7 @@ function Chart(props: {
                   >
                     <WeekNoteTextarea
                       value={note}
+                      weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
                       title={note || 'Add a note for this week'}
                       muted={tone === 'past'}
@@ -2680,31 +2700,8 @@ function CollapsedIterationCell(props: {
   );
 }
 
-const FORECAST_LABEL: Record<TargetStatus, string> = { 'on-track': 'On track', 'at-risk': 'At risk', late: 'Late' };
-
 function TodayDot() {
   return <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" title="This week" aria-hidden />;
-}
-
-function describeRelease({ project, milestone, releaseDate, forecast }: ScheduledRelease) {
-  const projectName = project.name || 'Untitled project';
-  const name = milestone ? `${projectName} · ${milestoneLabel(milestone)}` : projectName;
-  const day = (iso: string) => parseISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const finish = forecast?.finishWeek
-    ? `${day(forecast.finishWeek)}${forecast.finishWeekEnd ? `–${day(forecast.finishWeekEnd).replace(/^[A-Za-z]+ /, '')}` : ''}`
-    : null;
-  const forecastText = forecast
-    ? `${FORECAST_LABEL[forecast.status]}${finish
-      ? `, forecast to finish the week of ${finish}`
-      : forecast.status === 'late' && releaseDate >= toISODate(startOfToday()) ? ', no finish in sight at the current pace' : ''}`
-    : '';
-  return {
-    name,
-    finish: forecast?.finishWeek ? day(forecast.finishWeek) : null,
-    date: parseISODate(releaseDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
-    kind: milestone ? 'Milestone ships' : 'Release',
-    forecastText,
-  };
 }
 
 const RELEASE_TEXT: Record<TargetStatus, string> = {
@@ -2743,6 +2740,7 @@ function WeekReleases({ releases, center, onEdit }: {
             <button
               type="button"
               onClick={e => { e.stopPropagation(); onEdit(r.project.id); }}
+              aria-label={d.label}
               title={`${d.name}\n${d.kind} ${d.date}${d.forecastText ? `\n${d.forecastText}` : ''}`}
               className={
                 'flex min-w-0 items-center gap-1 text-[10.5px] font-normal normal-case leading-4 tracking-normal hover:underline focus-visible:underline focus-visible:outline-none ' +
@@ -2921,6 +2919,7 @@ function CollapsedNotesCell(props: {
 
 function WeekNoteTextarea(props: {
   value: string;
+  weekLabel: string;
   onChange: (text: string) => void;
   title?: string;
   compact?: boolean;
@@ -2930,6 +2929,8 @@ function WeekNoteTextarea(props: {
 }) {
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const contentId = useId();
+  const name = `Note for week of ${props.weekLabel}`;
 
   const minH = props.compact ? 48 : 64;
 
@@ -2959,6 +2960,7 @@ function WeekNoteTextarea(props: {
         }}
         placeholder="Notes… (supports markdown)"
         title={props.title}
+        aria-label={name}
         rows={1}
         className={
           'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-300/60 ' +
@@ -2985,13 +2987,15 @@ function WeekNoteTextarea(props: {
         }
       }}
       title={props.title}
+      aria-label={name}
+      aria-describedby={hasValue ? contentId : undefined}
       style={{ minHeight: minH }}
       className={
         'group/note block w-full cursor-text break-words rounded-lg border border-transparent px-2.5 py-2 text-[13px] leading-relaxed transition hover:border-ink-200 hover:bg-white hover:shadow-sm ' +
         (props.muted ? 'text-ink-500' : 'text-ink-700')
       }
     >
-      {hasValue ? <MarkdownText text={props.value} /> : <span className="text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-focus-visible/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>}
+      {hasValue ? <div id={contentId}><MarkdownText text={props.value} /></div> : <span className="text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-focus-visible/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>}
     </div>
   );
 }
@@ -3288,13 +3292,14 @@ function ChartTransposed(props: {
                     onBlur={props.onTextBlur}
                     className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex opacity-0 group-hover/col:opacity-100">
+                  <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100">
                     <button
                       type="button"
                       onClick={() => props.movePerson(person.id, -1)}
                       disabled={colIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move left"
+                      aria-label={`Move ${person.name || 'person'} left`}
                     >◀</button>
                     <button
                       type="button"
@@ -3302,11 +3307,13 @@ function ChartTransposed(props: {
                       disabled={colIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move right"
+                      aria-label={`Move ${person.name || 'person'} right`}
                     >▶</button>
                   </div>
                   <IconButton
                     danger
                     title="Remove person"
+                    ariaLabel={`Remove ${person.name || 'person'}`}
                     className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -3323,9 +3330,10 @@ function ChartTransposed(props: {
                 type="button"
                 onClick={() => props.addPerson()}
                 title="Add person"
+                aria-label="Add person"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
-                +
+                <span aria-hidden="true">+</span>
               </button>
             </th>
             {/* Notes col */}
@@ -3365,7 +3373,7 @@ function ChartTransposed(props: {
                     type="button"
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
-                    aria-label={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
+                    aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
                     className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                   >
                     <Chevron open={!isCollapsed} />
@@ -3397,14 +3405,14 @@ function ChartTransposed(props: {
                         if (e.target.value) props.setIterationStart(iter.id, e.target.value);
                       }}
                       className="absolute inset-0 cursor-pointer opacity-0"
-                      aria-label="Iteration start date"
+                      aria-label={`Iteration ${iterIdx + 1} start date`}
                     />
                   </label>
                   <button
                     type="button"
                     onClick={() => props.duplicateIteration(iter.id)}
                     title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
-                    aria-label="Duplicate iteration"
+                    aria-label={`Duplicate iteration ${iterIdx + 1}`}
                     className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                   >
                     <DuplicateIcon />
@@ -3414,10 +3422,10 @@ function ChartTransposed(props: {
                       props.removeIteration(iter.id);
                     }}
                     title="Remove iteration"
-                    aria-label="Remove iteration"
+                    aria-label={`Remove iteration ${iterIdx + 1}`}
                     className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                   >
-                    ×
+                    <span aria-hidden>×</span>
                   </button>
                 </div>
                 {!isCollapsed && (
@@ -3437,7 +3445,7 @@ function ChartTransposed(props: {
                   type="button"
                   onClick={() => props.toggleIterationCollapsed(iter.id)}
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
-                  aria-label={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
+                  aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
                   className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                 >
                   <Chevron open={!isCollapsed} />
@@ -3467,14 +3475,14 @@ function ChartTransposed(props: {
                       if (e.target.value) props.setIterationStart(iter.id, e.target.value);
                     }}
                     className="absolute inset-0 cursor-pointer opacity-0"
-                    aria-label="Iteration start date"
+                    aria-label={`Iteration ${iterIdx + 1} start date`}
                   />
                 </label>
                 <button
                   type="button"
                   onClick={() => props.duplicateIteration(iter.id)}
                   title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
-                  aria-label="Duplicate iteration"
+                  aria-label={`Duplicate iteration ${iterIdx + 1}`}
                   className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                 >
                   <DuplicateIcon />
@@ -3484,10 +3492,10 @@ function ChartTransposed(props: {
                     props.removeIteration(iter.id);
                   }}
                   title="Remove iteration"
-                  aria-label="Remove iteration"
+                  aria-label={`Remove iteration ${iterIdx + 1}`}
                   className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                 >
-                  ×
+                  <span aria-hidden>×</span>
                 </button>
               </div>
             );
@@ -3625,6 +3633,7 @@ function ChartTransposed(props: {
                   >
                     <WeekNoteTextarea
                       value={state.weekNotes?.[w.id] ?? ''}
+                      weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
                       title={state.weekNotes?.[w.id] || 'Add a note for this week'}
                       compact
@@ -3840,6 +3849,8 @@ function Cell(props: {
                 onOpenMilestones={proj.milestones?.length
                   ? rect => setMilestoneMenu({ assignmentId: a.id, rect })
                   : undefined}
+                milestoneMenuOpen={milestoneMenu?.assignmentId === a.id}
+                assignmentId={a.id}
                 isPto={isPto(a.projectId)}
                 isFR={isFR(a.projectId)}
                 isUnavailable={isUnavailable(a.projectId)}
@@ -3897,6 +3908,7 @@ function Cell(props: {
         if (!a || !proj?.milestones?.length) return null;
         return (
           <MilestoneMenu
+            key={a.id}
             rect={milestoneMenu.rect}
             project={proj}
             currentId={milestoneOf(proj, a.milestoneId)?.id}
@@ -3905,6 +3917,13 @@ function Cell(props: {
               setMilestoneMenu(null);
             }}
             onClose={() => setMilestoneMenu(null)}
+            onRestoreFocus={() => {
+              const cell = cellRef.current;
+              if (!cell?.isConnected) return;
+              // The chip's ◆ button, unless the pick merged the chip into another one.
+              const btn = cell.querySelector<HTMLElement>(`[data-milestone-for="${CSS.escape(a.id)}"]`);
+              (btn ?? cell).focus({ preventScroll: true });
+            }}
           />
         );
       })()}
@@ -3917,6 +3936,8 @@ function AssignChip(props: {
   milestone?: Milestone;
   /** Present when the project has milestones the assignment can be pointed at. */
   onOpenMilestones?: (rect: DOMRect) => void;
+  milestoneMenuOpen?: boolean;
+  assignmentId?: ID;
   isPto?: boolean;
   isFR?: boolean;
   isUnavailable?: boolean;
@@ -3936,6 +3957,13 @@ function AssignChip(props: {
   const ink = isSentinelChip ? 'var(--color-ink-700)' : undefined;
   const joined = !!(joinPrev || joinNext);
   const twoLine = !!props.milestone && !isSentinelChip;
+  const chipLabel = pto
+    ? 'PTO'
+    : fr
+    ? 'First responder duty'
+    : unavail
+    ? 'Not available'
+    : project.name + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
   // Joined segments reach past the cell padding so a run reads as one bar.
   const runClass = vertical
     ? (joined ? ' flex-1 self-stretch !items-start' : ' self-start') +
@@ -4037,7 +4065,10 @@ function AssignChip(props: {
       {props.onOpenMilestones && !isSentinelChip && (
         <button
           type="button"
-          aria-label={props.milestone ? 'Change milestone' : 'Pick a milestone'}
+          aria-label={props.milestone ? `Change milestone of ${chipLabel}` : `Pick a milestone for ${chipLabel}`}
+          aria-haspopup="menu"
+          aria-expanded={!!props.milestoneMenuOpen}
+          data-milestone-for={props.assignmentId}
           title={props.milestone ? 'Change milestone' : 'Pick a milestone'}
           onMouseDown={e => e.stopPropagation()}
           onClick={e => {
@@ -4049,15 +4080,19 @@ function AssignChip(props: {
           ◆
         </button>
       )}
-      <span
+      <button
+        type="button"
+        aria-label={`Remove ${chipLabel}`}
+        title={`Remove ${chipLabel}`}
+        onMouseDown={e => e.stopPropagation()}
         onClick={e => {
           e.stopPropagation();
           props.onRemove();
         }}
-        className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 hover:!opacity-100 hover:bg-black/15"
+        className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
       >
-        ×
-      </span>
+        <span aria-hidden>×</span>
+      </button>
       {/* Run end handle: drag to extend this assignment across consecutive weeks */}
       {!joinNext && <span
         onMouseDown={e => {
@@ -4087,9 +4122,46 @@ function MilestoneMenu(props: {
   currentId?: ID;
   onPick: (milestoneId: ID | undefined) => void;
   onClose: () => void;
+  /** Called after the menu closes if focus was left in it or dropped to the page. */
+  onRestoreFocus: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const { onClose } = props;
+  const restoreRef = useRef(props.onRestoreFocus);
+  restoreRef.current = props.onRestoreFocus;
+
+  useEffect(() => {
+    const menu = ref.current;
+    const first = menu?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ??
+      menu?.querySelector<HTMLElement>('[role="menuitemradio"]');
+    first?.focus();
+    // Skip while the menu is still in the DOM: StrictMode's dev-only effect
+    // cleanup runs then, not on a real close.
+    return () => {
+      const active = document.activeElement;
+      if (!menu?.isConnected && (!active || active === document.body || menu?.contains(active))) {
+        restoreRef.current();
+      }
+    };
+  }, []);
+
+  const onMenuKeyDown = (e: React.KeyboardEvent) => {
+    // Let Tab move focus on from the menu button; the menu's items aren't tab stops.
+    if (e.key === 'Tab') { onClose(); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
+    if (!items.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      e.key === 'Home' ? 0
+      : e.key === 'End' ? items.length - 1
+      : e.key === 'ArrowDown' ? (i + 1) % items.length
+      : (i <= 0 ? items.length : i) - 1;
+    items[next].focus();
+  };
+
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
@@ -4117,8 +4189,10 @@ function MilestoneMenu(props: {
     return (
       <button
         key={id ?? '__none__'}
+        type="button"
         role="menuitemradio"
         aria-checked={selected}
+        tabIndex={-1}
         onClick={e => { e.stopPropagation(); props.onPick(id); }}
         className={
           'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition hover:bg-ink-100 ' +
@@ -4138,6 +4212,7 @@ function MilestoneMenu(props: {
       role="menu"
       aria-label={`Milestones of ${props.project.name}`}
       onClick={e => e.stopPropagation()}
+      onKeyDown={onMenuKeyDown}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
       style={{ top, left, width: w, maxHeight: h }}
     >
