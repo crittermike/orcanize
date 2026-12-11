@@ -36,6 +36,7 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { safeHref } from './safeHref';
+import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
@@ -2684,35 +2685,8 @@ function CollapsedIterationCell(props: {
   );
 }
 
-const FORECAST_LABEL: Record<TargetStatus, string> = { 'on-track': 'On track', 'at-risk': 'At risk', late: 'Late' };
-
 function TodayDot() {
   return <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" title="This week" aria-hidden />;
-}
-
-function describeRelease({ project, milestone, releaseDate, forecast }: ScheduledRelease) {
-  const projectName = project.name || 'Untitled project';
-  const name = milestone ? `${projectName} · ${milestoneLabel(milestone)}` : projectName;
-  const day = (iso: string) => parseISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const finish = forecast?.finishWeek
-    ? `${day(forecast.finishWeek)}${forecast.finishWeekEnd ? `–${day(forecast.finishWeekEnd).replace(/^[A-Za-z]+ /, '')}` : ''}`
-    : null;
-  const forecastText = forecast
-    ? `${FORECAST_LABEL[forecast.status]}${finish
-      ? `, forecast to finish the week of ${finish}`
-      : forecast.status === 'late' && releaseDate >= toISODate(startOfToday()) ? ', no finish in sight at the current pace' : ''}`
-    : '';
-  const kind = milestone ? 'Milestone ships' : 'Release';
-  const date = parseISODate(releaseDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  return {
-    name,
-    finish: forecast?.finishWeek ? day(forecast.finishWeek) : null,
-    date,
-    kind,
-    forecastText,
-    /** Accessible name for header release buttons, whose visible text is only the name. */
-    label: `${name}, ${kind} ${date}${forecastText ? `, ${forecastText}` : ''}`,
-  };
 }
 
 const RELEASE_TEXT: Record<TargetStatus, string> = {
