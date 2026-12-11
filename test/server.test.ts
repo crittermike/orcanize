@@ -273,6 +273,10 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.send(JSON.stringify({ type: 'update', state: [] }));
   b.ws.send(JSON.stringify({ type: 'update', state: { title: 'x' } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: {} } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: [null, { id: 1 }], assignments: [{ id: 'a' }] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ name: 'No id' }] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: ['it'] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, assignments: [{ id: 'a', personId: 'p', weekId: 'w' }] } }));
   // Updates are handled in order, so the next broadcast must be this valid one.
   const valid = { ...before, title: 'Valid' };
   b.ws.send(JSON.stringify({ type: 'update', state: valid }));
