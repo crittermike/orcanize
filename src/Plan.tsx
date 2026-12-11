@@ -4169,12 +4169,13 @@ function ProjectPicker(props: {
   // Read during the first render, before the filter input's autoFocus moves it.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   // Hand focus back to the cell that opened the picker, unless the user has
-  // already moved it somewhere else.
+  // already moved it somewhere else. Skip while the popup is still in the DOM:
+  // StrictMode's dev-only effect cleanup runs then, not on a real close.
   useEffect(() => {
     const popup = ref.current;
     return () => {
       const active = document.activeElement;
-      if (opener?.isConnected && (!active || active === document.body || popup?.contains(active))) {
+      if (opener?.isConnected && !popup?.isConnected && (!active || active === document.body || popup?.contains(active))) {
         opener.focus({ preventScroll: true });
       }
     };
