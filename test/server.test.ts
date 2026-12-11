@@ -6,6 +6,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WebSocket as WsClient } from 'ws';
+import { JSON_BODY_LIMIT_BYTES } from '../server/limits.js';
 
 const SERVER = path.resolve(import.meta.dirname, '..', 'server', 'index.js');
 const dataDir = mkdtempSync(path.join(tmpdir(), 'planner-test-'));
@@ -197,6 +198,34 @@ test('creates a plan from a given starting state and rejects a malformed one', a
   ]) {
     assert.equal((await api('POST', '/api/plans', { name: 'Bad', state: bad })).status, 400);
   }
+});
+
+test('rejects non-string plan names and answers malformed JSON with a JSON error', async () => {
+  const before = (await api('GET', '/api/plans')).body;
+  for (const name of [{ a: 1 }, 42, ['x'], true]) {
+    const { status, body } = await api('POST', '/api/plans', { name });
+    assert.equal(status, 400);
+    assert.equal(body.error, 'name required');
+  }
+  // The list is capped at 100, newest first, so a created plan would change its entries, not always its length.
+  assert.deepEqual((await api('GET', '/api/plans')).body, before);
+
+  const res = await fetch(`${base()}/api/plans`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{bad',
+  });
+  assert.equal(res.status, 400);
+  assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+  assert.equal((await res.json()).error, 'invalid_json');
+
+  const big = await fetch(`${base()}/api/plans`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Big', pad: 'x'.repeat(JSON_BODY_LIMIT_BYTES) }),
+  });
+  assert.equal(big.status, 413);
+  assert.equal((await big.json()).error, 'too_large');
 });
 
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
