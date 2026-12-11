@@ -131,6 +131,45 @@ test('chart cells open the project picker from the keyboard in both orientations
   await expect(filter).toBeFocused();
 });
 
+test('assignment chips can be removed from the keyboard in both orientations', async ({ page, request }) => {
+  // A past iteration renders collapsed, so start it this week.
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Remove',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }] }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Remove', state } })).json();
+  const assignmentCount = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments.length;
+
+  await page.goto(`/${slug}`);
+  const removeChip = page.getByRole('button', { name: 'Remove Exports – Beta' });
+  await expect(removeChip).toHaveCSS('opacity', '0');
+  await removeChip.focus();
+  await expect(removeChip).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
+  await expect(removeChip).toBeHidden();
+  await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeHidden();
+  await expect.poll(assignmentCount).toBe(1);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const removePto = page.getByRole('button', { name: 'Remove PTO' });
+  await removePto.focus();
+  await page.keyboard.press('Enter');
+  await expect(removePto).toBeHidden();
+  await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeHidden();
+  await expect.poll(assignmentCount).toBe(0);
+});
+
 test('week note editors name their week in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Notes' } })).json();
   const notes = page.getByRole('button', { name: /^Note for week of / });

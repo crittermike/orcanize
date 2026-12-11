@@ -3951,6 +3951,13 @@ function AssignChip(props: {
   const ink = isSentinelChip ? 'var(--color-ink-700)' : undefined;
   const joined = !!(joinPrev || joinNext);
   const twoLine = !!props.milestone && !isSentinelChip;
+  const chipLabel = pto
+    ? 'PTO'
+    : fr
+    ? 'First responder duty'
+    : unavail
+    ? 'Not available'
+    : project.name + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
   // Joined segments reach past the cell padding so a run reads as one bar.
   const runClass = vertical
     ? (joined ? ' flex-1 self-stretch !items-start' : ' self-start') +
@@ -4064,15 +4071,19 @@ function AssignChip(props: {
           ◆
         </button>
       )}
-      <span
+      <button
+        type="button"
+        aria-label={`Remove ${chipLabel}`}
+        title={`Remove ${chipLabel}`}
+        onMouseDown={e => e.stopPropagation()}
         onClick={e => {
           e.stopPropagation();
           props.onRemove();
         }}
-        className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 hover:!opacity-100 hover:bg-black/15"
+        className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
       >
-        ×
-      </span>
+        <span aria-hidden>×</span>
+      </button>
       {/* Run end handle: drag to extend this assignment across consecutive weeks */}
       {!joinNext && <span
         onMouseDown={e => {
