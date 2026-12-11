@@ -59,6 +59,35 @@ test('the new plan, project filter and iteration goal inputs have accessible nam
   await expect(page.getByRole('textbox', { name: 'Iteration goal' })).toBeFocused();
 });
 
+test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
+
+  await page.goto(`/${slug}`);
+  const cell = page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).first();
+  await cell.focus();
+  await page.keyboard.press('Enter');
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  await expect(filter).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(filter).toBeHidden();
+  await expect(cell).toBeFocused();
+
+  await page.keyboard.press(' ');
+  await expect(filter).toBeFocused();
+  await page.getByTitle('Mark this week as PTO (not a project)').click();
+  await expect(cell).toContainText('PTO');
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments.length)
+    .toBe(1);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const tcell = page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).nth(1);
+  await tcell.focus();
+  await page.keyboard.press('Enter');
+  await expect(filter).toBeFocused();
+});
+
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
   const sourceState = {
     title: 'Carryover',
