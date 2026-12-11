@@ -82,6 +82,26 @@ test('person reorder buttons show on keyboard focus and name their action in bot
   await expect(names.first()).toHaveValue('Person 1');
 });
 
+test('add and remove person buttons have accessible names in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'People' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+
+  await page.goto(`/${slug}`);
+  await expect(names.nth(1)).toHaveValue('Person 2');
+  await expect(page.getByRole('button', { name: 'Add person', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
+  const remove = page.getByRole('button', { name: 'Remove Person 1', exact: true });
+  await remove.focus();
+  await expect(remove).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveValue('Person 2');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.getByRole('button', { name: 'Add person', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
+});
+
 test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
 
@@ -148,6 +168,30 @@ test('assignment chips can be removed from the keyboard in both orientations', a
   await expect(removePto).toBeHidden();
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeHidden();
   await expect.poll(assignmentCount).toBe(0);
+});
+
+test('week note editors name their week in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Notes' } })).json();
+  const notes = page.getByRole('button', { name: /^Note for week of / });
+
+  await page.goto(`/${slug}`);
+  const first = notes.first();
+  const label = (await first.getAttribute('aria-label'))!;
+  await first.focus();
+  await page.keyboard.press('Enter');
+  const editor = page.getByRole('textbox', { name: label });
+  await expect(editor).toBeFocused();
+  await editor.fill('Ship it');
+  await editor.blur();
+  const saved = page.getByRole('button', { name: label });
+  await expect(saved).toHaveAccessibleDescription('Ship it');
+  await expect(notes.nth(1)).not.toHaveAccessibleName(label);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.getByRole('button', { name: label })).toHaveAccessibleDescription('Ship it');
+  await page.getByRole('button', { name: label }).press(' ');
+  await expect(page.getByRole('textbox', { name: label })).toHaveValue('Ship it');
 });
 
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
@@ -644,4 +688,30 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(menu).toBeFocused();
+});
+
+test('iteration header controls name their iteration in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration names' } })).json();
+  const iterationCount = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.length;
+  const before = await iterationCount();
+  expect(before).toBeGreaterThanOrEqual(2);
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  for (const name of ['Collapse iteration 2', 'Duplicate iteration 2', 'Remove iteration 2']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
+  }
+  await expect(page.getByLabel('Iteration 2 start date', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Remove iteration', exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
+  for (const name of ['Expand iteration 1', 'Duplicate iteration 1', 'Remove iteration 1', 'Collapse iteration 2', 'Remove iteration 2']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
+  }
+  await expect(page.getByLabel('Iteration 1 start date', { exact: true })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Remove iteration 2', exact: true }).click();
+  await expect.poll(iterationCount).toBe(before - 1);
 });

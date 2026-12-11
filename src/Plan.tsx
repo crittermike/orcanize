@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { navigate } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
@@ -1913,14 +1913,17 @@ function PasswordDialog(props: {
 function IconButton(props: {
   onClick?: (e: React.MouseEvent) => void;
   title?: string;
+  ariaLabel?: string;
   danger?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <button
+      type="button"
       onClick={props.onClick}
       title={props.title}
+      aria-label={props.ariaLabel}
       className={
         'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-400 transition ' +
         (props.danger
@@ -1929,7 +1932,7 @@ function IconButton(props: {
         (props.className ? ' ' + props.className : '')
       }
     >
-      {props.children}
+      <span aria-hidden="true">{props.children}</span>
     </button>
   );
 }
@@ -2210,9 +2213,10 @@ function Chart(props: {
                   type="button"
                   onClick={() => props.addPerson()}
                   title="Add person"
+                  aria-label="Add person"
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
                 >
-                  +
+                  <span aria-hidden="true">+</span>
                 </button>
               </div>
             </th>
@@ -2241,7 +2245,7 @@ function Chart(props: {
                       type="button"
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
-                      aria-label={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
+                      aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
                       className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                     >
                       <Chevron open={!isCollapsed} />
@@ -2281,14 +2285,14 @@ function Chart(props: {
                           if (e.target.value) props.setIterationStart(iter.id, e.target.value);
                         }}
                         className="absolute inset-0 cursor-pointer opacity-0"
-                        aria-label="Iteration start date"
+                        aria-label={`Iteration ${idx + 1} start date`}
                       />
                     </label>
                     <button
                       type="button"
                       onClick={() => props.duplicateIteration(iter.id)}
                       title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
-                      aria-label="Duplicate iteration"
+                      aria-label={`Duplicate iteration ${idx + 1}`}
                       className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                     >
                       <DuplicateIcon />
@@ -2298,10 +2302,10 @@ function Chart(props: {
                         props.removeIteration(iter.id);
                       }}
                       title="Remove iteration"
-                      aria-label="Remove iteration"
+                      aria-label={`Remove iteration ${idx + 1}`}
                       className={'ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                     >
-                      ×
+                      <span aria-hidden>×</span>
                     </button>
                   </div>
                   {!isCollapsed && (
@@ -2432,6 +2436,7 @@ function Chart(props: {
                   <IconButton
                     danger
                     title="Remove person"
+                    ariaLabel={`Remove ${person.name || 'person'}`}
                     className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -2536,6 +2541,7 @@ function Chart(props: {
                   >
                     <WeekNoteTextarea
                       value={note}
+                      weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
                       title={note || 'Add a note for this week'}
                       muted={tone === 'past'}
@@ -2919,6 +2925,7 @@ function CollapsedNotesCell(props: {
 
 function WeekNoteTextarea(props: {
   value: string;
+  weekLabel: string;
   onChange: (text: string) => void;
   title?: string;
   compact?: boolean;
@@ -2928,6 +2935,8 @@ function WeekNoteTextarea(props: {
 }) {
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const contentId = useId();
+  const name = `Note for week of ${props.weekLabel}`;
 
   const minH = props.compact ? 48 : 64;
 
@@ -2957,6 +2966,7 @@ function WeekNoteTextarea(props: {
         }}
         placeholder="Notes… (supports markdown)"
         title={props.title}
+        aria-label={name}
         rows={1}
         className={
           'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-300/60 ' +
@@ -2983,13 +2993,15 @@ function WeekNoteTextarea(props: {
         }
       }}
       title={props.title}
+      aria-label={name}
+      aria-describedby={hasValue ? contentId : undefined}
       style={{ minHeight: minH }}
       className={
         'group/note block w-full cursor-text break-words rounded-lg border border-transparent px-2.5 py-2 text-[13px] leading-relaxed transition hover:border-ink-200 hover:bg-white hover:shadow-sm ' +
         (props.muted ? 'text-ink-500' : 'text-ink-700')
       }
     >
-      {hasValue ? <MarkdownText text={props.value} /> : <span className="text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-focus-visible/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>}
+      {hasValue ? <div id={contentId}><MarkdownText text={props.value} /></div> : <span className="text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-focus-visible/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>}
     </div>
   );
 }
@@ -3307,6 +3319,7 @@ function ChartTransposed(props: {
                   <IconButton
                     danger
                     title="Remove person"
+                    ariaLabel={`Remove ${person.name || 'person'}`}
                     className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -3323,9 +3336,10 @@ function ChartTransposed(props: {
                 type="button"
                 onClick={() => props.addPerson()}
                 title="Add person"
+                aria-label="Add person"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
-                +
+                <span aria-hidden="true">+</span>
               </button>
             </th>
             {/* Notes col */}
@@ -3365,7 +3379,7 @@ function ChartTransposed(props: {
                     type="button"
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
-                    aria-label={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
+                    aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
                     className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                   >
                     <Chevron open={!isCollapsed} />
@@ -3397,14 +3411,14 @@ function ChartTransposed(props: {
                         if (e.target.value) props.setIterationStart(iter.id, e.target.value);
                       }}
                       className="absolute inset-0 cursor-pointer opacity-0"
-                      aria-label="Iteration start date"
+                      aria-label={`Iteration ${iterIdx + 1} start date`}
                     />
                   </label>
                   <button
                     type="button"
                     onClick={() => props.duplicateIteration(iter.id)}
                     title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
-                    aria-label="Duplicate iteration"
+                    aria-label={`Duplicate iteration ${iterIdx + 1}`}
                     className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                   >
                     <DuplicateIcon />
@@ -3414,10 +3428,10 @@ function ChartTransposed(props: {
                       props.removeIteration(iter.id);
                     }}
                     title="Remove iteration"
-                    aria-label="Remove iteration"
+                    aria-label={`Remove iteration ${iterIdx + 1}`}
                     className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                   >
-                    ×
+                    <span aria-hidden>×</span>
                   </button>
                 </div>
                 {!isCollapsed && (
@@ -3437,7 +3451,7 @@ function ChartTransposed(props: {
                   type="button"
                   onClick={() => props.toggleIterationCollapsed(iter.id)}
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
-                  aria-label={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
+                  aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
                   className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                 >
                   <Chevron open={!isCollapsed} />
@@ -3467,14 +3481,14 @@ function ChartTransposed(props: {
                       if (e.target.value) props.setIterationStart(iter.id, e.target.value);
                     }}
                     className="absolute inset-0 cursor-pointer opacity-0"
-                    aria-label="Iteration start date"
+                    aria-label={`Iteration ${iterIdx + 1} start date`}
                   />
                 </label>
                 <button
                   type="button"
                   onClick={() => props.duplicateIteration(iter.id)}
                   title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
-                  aria-label="Duplicate iteration"
+                  aria-label={`Duplicate iteration ${iterIdx + 1}`}
                   className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                 >
                   <DuplicateIcon />
@@ -3484,10 +3498,10 @@ function ChartTransposed(props: {
                     props.removeIteration(iter.id);
                   }}
                   title="Remove iteration"
-                  aria-label="Remove iteration"
+                  aria-label={`Remove iteration ${iterIdx + 1}`}
                   className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                 >
-                  ×
+                  <span aria-hidden>×</span>
                 </button>
               </div>
             );
@@ -3625,6 +3639,7 @@ function ChartTransposed(props: {
                   >
                     <WeekNoteTextarea
                       value={state.weekNotes?.[w.id] ?? ''}
+                      weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
                       title={state.weekNotes?.[w.id] || 'Add a note for this week'}
                       compact
