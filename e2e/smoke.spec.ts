@@ -777,3 +777,36 @@ test('week header releases name their kind and ship date in both orientations', 
   await expect(releases.getByRole('button', { name: `Exports, Release ${shipDay}`, exact: true })).toBeVisible();
   await expect(releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true })).toBeVisible();
 });
+
+test('the project color picker names its swatches and works from the keyboard', async ({ page, request }) => {
+  const state = {
+    title: 'Colors',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Colors', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const dialog = page.getByRole('dialog', { name: 'Exports' });
+  const trigger = dialog.getByRole('button', { name: 'Project color: blue' });
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const swatches = dialog.getByRole('group', { name: 'Project color' });
+  await expect(swatches.getByRole('button', { name: 'blue' })).toBeFocused();
+  await expect(swatches.getByRole('button', { name: 'blue' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(swatches.getByRole('button', { name: 'rose' })).toHaveAttribute('aria-pressed', 'false');
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(trigger).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  await expect(swatches.getByRole('button', { name: 'cyan' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Project color: cyan' })).toBeFocused();
+});
