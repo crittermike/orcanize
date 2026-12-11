@@ -1,8 +1,8 @@
 import type { PlanState, Project, Quarter } from './types';
 
-const PTO_ID = '__pto__';
-const FR_ID = '__fr__';
-const UNAVAILABLE_ID = '__unavailable__';
+export const PTO_ID = '__pto__';
+export const FR_ID = '__fr__';
+export const UNAVAILABLE_ID = '__unavailable__';
 
 export const isSentinel = (id: string): boolean =>
   id === PTO_ID || id === FR_ID || id === UNAVAILABLE_ID;
@@ -41,6 +41,9 @@ export type CapacityInfo = {
   /** Planned eng-weeks per project, computed from non-sentinel assignments
    *  with fractional crediting for multi-project weeks. */
   plannedByProject: Record<string, number>;
+  /** Planned engineering-months per project: `plannedByProject` ÷ `WEEKS_PER_EM`.
+   *  Read this instead of converting weeks to EM locally. */
+  plannedEMByProject: Record<string, number>;
   /** Count of person-weeks marked as first-responder duty in the plan.
    *  Independent from `quarter.firstResponderWeeks`; the QuarterModal surfaces
    *  any mismatch so users can keep config + plan in sync. */
@@ -84,22 +87,29 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     .filter(p => !p.descoped)
     .reduce((sum, p) => sum + (p.estimateEM ?? 0), 0);
 
-  // Planned-per-project: each assignment contributes 1/N where N is the
-  // number of non-sentinel assignments for that person in that week.
-  const counts = new Map<string, number>();
+  // Planned-per-project: each distinct project in a person-week gets 1/N,
+  // where N is the number of distinct non-sentinel projects that person has
+  // that week. Milestone slots of one project don't add extra shares.
+  const projectsByPersonWeek = new Map<string, Set<string>>();
   let frWeeksInPlan = 0;
   for (const a of state.assignments) {
     if (a.projectId === FR_ID) frWeeksInPlan += 1;
     if (isSentinel(a.projectId)) continue;
     const key = `${a.personId}\0${a.weekId}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    let projects = projectsByPersonWeek.get(key);
+    if (!projects) projectsByPersonWeek.set(key, projects = new Set());
+    projects.add(a.projectId);
   }
   const plannedByProject: Record<string, number> = {};
-  for (const a of state.assignments) {
-    if (isSentinel(a.projectId)) continue;
-    const key = `${a.personId}\0${a.weekId}`;
-    const n = counts.get(key) ?? 1;
-    plannedByProject[a.projectId] = (plannedByProject[a.projectId] ?? 0) + 1 / n;
+  for (const projects of projectsByPersonWeek.values()) {
+    for (const projectId of projects) {
+      plannedByProject[projectId] = (plannedByProject[projectId] ?? 0) + 1 / projects.size;
+    }
+  }
+
+  const plannedEMByProject: Record<string, number> = {};
+  for (const [projectId, weeks] of Object.entries(plannedByProject)) {
+    plannedEMByProject[projectId] = weeks / WEEKS_PER_EM;
   }
 
   return {
@@ -113,6 +123,7 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     demandEM,
     gap: capacityEM - demandEM,
     plannedByProject,
+    plannedEMByProject,
     frWeeksInPlan,
   };
 }

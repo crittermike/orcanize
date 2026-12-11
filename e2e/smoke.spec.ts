@@ -7,6 +7,8 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   const cells = page.locator('td[data-cell]');
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await expect(cells.first()).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Smoke');
+  await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toHaveValue('Person 1');
 
   await cells.first().click();
   await page.getByTitle('Mark this week as PTO (not a project)').click();
@@ -18,6 +20,72 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
 
   await page.reload();
   await expect(cells.first()).toContainText('PTO');
+});
+
+test('person names and buffer fields have accessible names', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toHaveValue('Person 1');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Buffer label' })).toBeVisible();
+  await expect(dialog.getByRole('spinbutton', { name: 'Buffer percent' })).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Buffer note' })).toBeVisible();
+});
+
+test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
+  await page.goto('/');
+  const planName = page.getByRole('textbox', { name: 'Create a new plan' });
+  await expect(planName).toBeVisible();
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.getByText('Create a new plan').click();
+  await expect(planName).toBeFocused();
+
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Labels' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.locator('td[data-cell]').first().click();
+  await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: '+ goal' }).first().click();
+  await expect(page.getByRole('textbox', { name: 'Iteration goal' })).toBeFocused();
+});
+
+test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
+
+  await page.goto(`/${slug}`);
+  const cell = page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).first();
+  await cell.focus();
+  await page.keyboard.press('Enter');
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  await expect(filter).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(filter).toBeHidden();
+  await expect(cell).toBeFocused();
+
+  await page.keyboard.press(' ');
+  await expect(filter).toBeFocused();
+  await page.getByTitle('Mark this week as PTO (not a project)').click();
+  await expect(cell).toContainText('PTO');
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments.length)
+    .toBe(1);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const tcell = page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).nth(1);
+  await tcell.focus();
+  await page.keyboard.press('Enter');
+  await expect(filter).toBeFocused();
 });
 
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
@@ -332,6 +400,28 @@ test('the projects table numbers active projects by position after a descope', a
   await page.goto(`/${slug}`);
   await expect(page.locator('tr', { hasText: 'Bravo' }).locator('[data-rank]')).toHaveText('1');
   await expect(page.locator('tr', { hasText: 'Charlie' }).locator('[data-rank]')).toHaveText('2');
+
+  const descoped = page.getByRole('button', { name: /^Descoped/ });
+  await expect(descoped).toHaveAttribute('aria-expanded', 'false');
+  await descoped.click();
+  await expect(descoped).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('the overflow menu exposes its open state and Escape returns focus to it', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Overflow' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const trigger = page.getByRole('button', { name: 'More options' });
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Tab');
+  await expect(trigger).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger).toBeFocused();
 });
 
 test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
@@ -418,4 +508,27 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
   await page.getByRole('button', { name: 'Milestoned', exact: true }).click();
   await expect(page.getByRole('dialog').locator('a[href="https://example.com/project"]')).toHaveCount(1);
   await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
+});
+
+test('the password dialog is a modal that traps focus and returns it on close', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Locked' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const menu = page.getByRole('button', { name: 'More options' });
+  await menu.click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(dialog.getByLabel('New password', { exact: true })).toBeFocused();
+
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  }
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(menu).toBeFocused();
 });

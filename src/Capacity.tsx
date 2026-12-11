@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { clampToRange, computeSegments, fmtNum, numberInputValue, WEEKS_PER_EM, type BarSegment, type CapacityInfo } from './capacityShared';
-import { ProjectEditModal, ReleaseDatePicker, WorkAfterShipMarker } from './ProjectModal';
+import { clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
+import { ReleaseDatePicker, WorkAfterShipMarker } from './ProjectModal';
 import type { WorkAfterShip } from './milestones';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -8,17 +8,6 @@ import { safeHref } from './safeHref';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
-
-const uid = () => Math.random().toString(36).slice(2, 10);
-
-export const DEFAULT_QUARTER: Quarter = {
-  engineers: 5,
-  engineersNote: '',
-  weeksInQuarter: 13,
-  firstResponderWeeks: 0,
-  weeksPerEM: 4,
-  buffers: [],
-};
 
 export const DEFAULT_BUFFERS: Buffer[] = [
   { id: 'b-hiring', label: 'Hiring & onboarding buffer', pct: 5 },
@@ -253,27 +242,17 @@ function BarRow({
 export function CapacityBars({
   info,
   initiatives,
-  plannedByProject,
   onConfigureQuarter,
   highlightedProjectId,
   onHoverProject,
 }: {
   info: CapacityInfo;
   initiatives: Project[];
-  plannedByProject: Record<ID, number>;
   onConfigureQuarter?: () => void;
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
 }) {
-  const { capacityEM, demandEM, hasConfiguredQuarter } = info;
-
-  const plannedEM = useMemo<Record<ID, number>>(() => {
-    const out: Record<ID, number> = {};
-    for (const [pid, weeks] of Object.entries(plannedByProject)) {
-      out[pid] = weeks / WEEKS_PER_EM;
-    }
-    return out;
-  }, [plannedByProject]);
+  const { capacityEM, demandEM, hasConfiguredQuarter, plannedEMByProject: plannedEM } = info;
   const totalPlanned = useMemo(
     () => initiatives.reduce((s, p) => s + (plannedEM[p.id] ?? 0), 0),
     [initiatives, plannedEM],
@@ -515,6 +494,7 @@ export function QuarterModal({
                       <tr key={b.id}>
                         <td className="px-3 py-1.5">
                           <input
+                            aria-label="Buffer label"
                             value={b.label}
                             onChange={e => editBufferText(b.id, { label: e.target.value })}
                             onFocus={onTextFocus}
@@ -528,6 +508,7 @@ export function QuarterModal({
                             step={0.5}
                             min={0}
                             max={100}
+                            aria-label="Buffer percent"
                             value={b.pct}
                             onChange={e => updateBuffer(b.id, { pct: numberInputValue(e.target.value, 0, 100) ?? 0 })}
                             className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
@@ -536,6 +517,7 @@ export function QuarterModal({
                         </td>
                         <td className="px-3 py-1.5">
                           <input
+                            aria-label="Buffer note"
                             value={b.note ?? ''}
                             onChange={e => editBufferText(b.id, { note: e.target.value || undefined })}
                             onFocus={onTextFocus}
@@ -629,8 +611,7 @@ export function PrioritizationTable({
   descopeInitiative,
   removeInitiative,
   moveProjectToIndex,
-  weeksPerEM,
-  plannedByProject,
+  plannedEMByProject,
   doneProjectIds,
   workAfterShip,
   onEdit,
@@ -649,8 +630,7 @@ export function PrioritizationTable({
   descopeInitiative: (id: ID) => void;
   removeInitiative: (id: ID) => void;
   moveProjectToIndex: (id: ID, targetIndex: number) => void;
-  weeksPerEM: number;
-  plannedByProject: Record<ID, number>;
+  plannedEMByProject: Record<ID, number>;
   doneProjectIds?: Set<ID>;
   workAfterShip?: WorkAfterShip[];
   onEdit: (id: ID) => void;
@@ -709,8 +689,7 @@ export function PrioritizationTable({
             showWhatFits={showWhatFits}
             pastFitLine={fitMarkerIndex !== -1 && idx >= fitMarkerIndex}
             isFitLine={showWhatFits && idx === fitMarkerIndex}
-            weeksPerEM={weeksPerEM}
-            plannedWeeks={plannedByProject[p.id] ?? 0}
+            plannedEM={plannedEMByProject[p.id] ?? 0}
             isDone={doneProjectIds?.has(p.id) ?? false}
             workAfterShip={workAfterShip?.find(w => w.projectId === p.id && !w.milestoneId)}
             isHighlighted={highlightedProjectId === p.id}
@@ -756,8 +735,7 @@ function InitiativeRow({
   showWhatFits,
   pastFitLine,
   isFitLine,
-  weeksPerEM,
-  plannedWeeks,
+  plannedEM,
   isDone,
   workAfterShip,
   isHighlighted,
@@ -779,8 +757,7 @@ function InitiativeRow({
   showWhatFits: boolean;
   pastFitLine: boolean;
   isFitLine: boolean;
-  weeksPerEM: number;
-  plannedWeeks: number;
+  plannedEM: number;
   isDone: boolean;
   workAfterShip?: WorkAfterShip;
   isHighlighted?: boolean;
@@ -803,7 +780,6 @@ function InitiativeRow({
   const draggingClass = isBeingDragged ? 'opacity-40' : '';
 
   const est = project.estimateEM;
-  const plannedEM = weeksPerEM > 0 ? plannedWeeks / weeksPerEM : 0;
   let emBadgeClass = 'border-transparent text-ink-300';
   let emBadgeText = '—';
   let emBadgeTitle = 'Click to set estimate';
@@ -1034,6 +1010,7 @@ export function DescopedDrawer({
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
         className="flex w-full items-center gap-2 bg-ink-50/40 px-5 py-3 text-left transition hover:bg-ink-50"
       >
         <span className="text-[15px] font-semibold tracking-tight text-ink-900">Descoped</span>

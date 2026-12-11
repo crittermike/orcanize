@@ -72,6 +72,38 @@ test('excludes sentinel assignments and fractionally credits multi-project weeks
   assert.equal(capacity.frWeeksInPlan, 1);
 });
 
+test('milestone slots of one project share a week as a single project', () => {
+  const capacity = deriveCapacity(state({
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'w1', projectId: 'a' },
+      { id: 'a1m', personId: 'p1', weekId: 'w1', projectId: 'a', milestoneId: 'm1' },
+      { id: 'b1', personId: 'p1', weekId: 'w1', projectId: 'b' },
+      { id: 'a2', personId: 'p1', weekId: 'w2', projectId: 'a' },
+      { id: 'a2m', personId: 'p1', weekId: 'w2', projectId: 'a', milestoneId: 'm1' },
+    ],
+  }));
+
+  assert.deepEqual(capacity.plannedByProject, { a: 1.5, b: 0.5 });
+});
+
+test('plannedEMByProject is planned weeks divided by WEEKS_PER_EM', () => {
+  const capacity = deriveCapacity(state({
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'w1', projectId: 'a' },
+      { id: 'a1m', personId: 'p1', weekId: 'w1', projectId: 'a', milestoneId: 'm1' },
+      { id: 'b1', personId: 'p1', weekId: 'w1', projectId: 'b' },
+      { id: 'a2m', personId: 'p1', weekId: 'w2', projectId: 'a', milestoneId: 'm1' },
+      { id: 'a3', personId: 'p2', weekId: 'w2', projectId: 'a' },
+      { id: 'pto', personId: 'p2', weekId: 'w1', projectId: '__pto__' },
+      { id: 'fr', personId: 'p2', weekId: 'w3', projectId: '__fr__' },
+    ],
+  }));
+
+  assert.deepEqual(capacity.plannedByProject, { a: 2.5, b: 0.5 });
+  assert.deepEqual(capacity.plannedEMByProject, { a: 2.5 / WEEKS_PER_EM, b: 0.5 / WEEKS_PER_EM });
+  for (const id of ['__pto__', '__fr__']) assert.equal(id in capacity.plannedEMByProject, false);
+});
+
 test('fmtNum shows a dash for non-finite input', () => {
   assert.equal(fmtNum(NaN), '—');
   assert.equal(fmtNum(Infinity), '—');

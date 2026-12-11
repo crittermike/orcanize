@@ -456,13 +456,16 @@ const broadcast = (slug, fromWs, payload) => {
   }
 };
 
-// Light shape check for client updates: a malformed state would replace the whole plan.
-const isPlanState = state =>
-  !!state && typeof state === 'object' && !Array.isArray(state) &&
-  ['people', 'projects', 'iterations', 'assignments'].every(key => Array.isArray(state[key]));
-
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const hasStrings = (value, keys) => isRecord(value) && keys.every(key => typeof value[key] === 'string');
+
+// Light shape check for client updates: a malformed state would replace the whole plan, and
+// the planner crashes on list entries that aren't objects with an id. Optional fields stay unchecked.
+const isPlanState = state =>
+  isRecord(state) &&
+  ['people', 'projects', 'iterations', 'assignments'].every(key =>
+    Array.isArray(state[key]) && state[key].every(entry => hasStrings(entry, ['id']))) &&
+  state.assignments.every(a => hasStrings(a, ['personId', 'weekId', 'projectId']));
 const optionalStrings = (value, keys) => keys.every(key => value[key] === undefined || typeof value[key] === 'string');
 const isQuarter = q =>
   isRecord(q) &&

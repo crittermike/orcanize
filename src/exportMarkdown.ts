@@ -1,4 +1,4 @@
-import { fmtNum, WEEKS_PER_EM, type CapacityInfo } from './capacityShared.ts';
+import { fmtNum, type CapacityInfo } from './capacityShared.ts';
 import { milestoneLabel } from './milestones.ts';
 import type { PlanState, Project } from './types.ts';
 
@@ -15,7 +15,7 @@ export function exportPlanMarkdown(
   activeInitiatives: Project[],
   descopedInitiatives: Project[],
 ): string {
-  const { quarter, capacityEM, demandEM, gap, hasConfiguredQuarter, plannedByProject } = info;
+  const { quarter, capacityEM, demandEM, gap, hasConfiguredQuarter, plannedEMByProject } = info;
   const lines: string[] = [];
   const title = state.title?.trim() || 'Quarter plan';
   lines.push(`# ${title}`);
@@ -56,7 +56,7 @@ export function exportPlanMarkdown(
     lines.push('|---|---------|-------:|-----------:|--------------|-------|');
     activeInitiatives.forEach((p, i) => {
       const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
-      const plannedEMVal = (plannedByProject[p.id] ?? 0) / WEEKS_PER_EM;
+      const plannedEMVal = plannedEMByProject[p.id] ?? 0;
       const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal) : '0';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';

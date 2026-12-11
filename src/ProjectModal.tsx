@@ -349,8 +349,8 @@ function MilestonesSection(props: {
 export function ProjectEditModal(props: {
   project: Project;
   people: Person[];
-  planned: number;
-  weeksPerEM: number;
+  /** Planned engineering-months, from `deriveCapacity`'s `plannedEMByProject`. */
+  plannedEM: number;
   onUpdate: (patch: Partial<Project>) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -369,7 +369,7 @@ export function ProjectEditModal(props: {
   /** This project's work in weeks starting after its or its milestones' ship dates. */
   workAfterShip?: WorkAfterShip[];
 }) {
-  const { project, planned, weeksPerEM } = props;
+  const { project, plannedEM } = props;
   const projectLate = props.workAfterShip?.find(w => !w.milestoneId);
   const swatchRef = useRef<HTMLButtonElement>(null);
   const [colorOpen, setColorOpen] = useState(false);
@@ -407,7 +407,6 @@ export function ProjectEditModal(props: {
 
   const ink = inkFor(project.color);
   const est = project.estimateEM;
-  const plannedEM = weeksPerEM > 0 ? planned / weeksPerEM : 0;
   let badgeClass = 'bg-ink-100 text-ink-500 border-ink-200';
   let badgeText = fmtWk(plannedEM);
   if (est != null && est > 0) {
