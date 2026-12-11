@@ -1913,14 +1913,17 @@ function PasswordDialog(props: {
 function IconButton(props: {
   onClick?: (e: React.MouseEvent) => void;
   title?: string;
+  ariaLabel?: string;
   danger?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <button
+      type="button"
       onClick={props.onClick}
       title={props.title}
+      aria-label={props.ariaLabel}
       className={
         'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-400 transition ' +
         (props.danger
@@ -1929,7 +1932,7 @@ function IconButton(props: {
         (props.className ? ' ' + props.className : '')
       }
     >
-      {props.children}
+      <span aria-hidden="true">{props.children}</span>
     </button>
   );
 }
@@ -2210,9 +2213,10 @@ function Chart(props: {
                   type="button"
                   onClick={() => props.addPerson()}
                   title="Add person"
+                  aria-label="Add person"
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
                 >
-                  +
+                  <span aria-hidden="true">+</span>
                 </button>
               </div>
             </th>
@@ -2432,6 +2436,7 @@ function Chart(props: {
                   <IconButton
                     danger
                     title="Remove person"
+                    ariaLabel={`Remove ${person.name || 'person'}`}
                     className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -3307,6 +3312,7 @@ function ChartTransposed(props: {
                   <IconButton
                     danger
                     title="Remove person"
+                    ariaLabel={`Remove ${person.name || 'person'}`}
                     className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -3323,9 +3329,10 @@ function ChartTransposed(props: {
                 type="button"
                 onClick={() => props.addPerson()}
                 title="Add person"
+                aria-label="Add person"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
-                +
+                <span aria-hidden="true">+</span>
               </button>
             </th>
             {/* Notes col */}

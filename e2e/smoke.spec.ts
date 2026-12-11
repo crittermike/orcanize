@@ -82,6 +82,26 @@ test('person reorder buttons show on keyboard focus and name their action in bot
   await expect(names.first()).toHaveValue('Person 1');
 });
 
+test('add and remove person buttons have accessible names in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'People' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+
+  await page.goto(`/${slug}`);
+  await expect(names.nth(1)).toHaveValue('Person 2');
+  await expect(page.getByRole('button', { name: 'Add person', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
+  const remove = page.getByRole('button', { name: 'Remove Person 1', exact: true });
+  await remove.focus();
+  await expect(remove).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveValue('Person 2');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.getByRole('button', { name: 'Add person', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
+});
+
 test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
 
