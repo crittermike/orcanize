@@ -125,6 +125,8 @@ export function Home() {
               value={name}
               maxLength={MAX_PLAN_NAME_LENGTH}
               onChange={e => setName(e.target.value)}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'new-plan-error' : undefined}
               className="min-w-0 flex-1 rounded-lg border border-ink-200 bg-white px-3.5 py-2.5 text-[15px] outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
             />
             <button
@@ -141,7 +143,7 @@ export function Home() {
             </div>
           )}
           {error && (
-            <div className="mt-2.5 text-[12px] text-rose-600">{error}</div>
+            <div id="new-plan-error" role="alert" className="mt-2.5 text-[12px] text-rose-600">{error}</div>
           )}
         </section>
 

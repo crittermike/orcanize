@@ -781,6 +781,45 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(menu).toBeFocused();
 });
 
+test('password and new-plan errors are announced and point their field at the message', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Announced errors' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await dialog.getByLabel('New password', { exact: true }).fill('hunter2');
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill('hunter3');
+  await dialog.getByRole('button', { name: 'Set password' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Passwords do not match.');
+  await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAccessibleDescription('Passwords do not match.');
+  await expect(dialog.getByLabel('New password', { exact: true })).not.toHaveAttribute('aria-invalid');
+  await page.keyboard.press('Escape');
+
+  await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } });
+  await page.evaluate(key => localStorage.removeItem(key), `plan-token:${slug}`);
+  await page.reload();
+  const password = page.getByLabel('Password', { exact: true });
+  await password.fill('wrong');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Wrong password.');
+  await expect(password).toHaveAttribute('aria-invalid', 'true');
+  await expect(password).toHaveAccessibleDescription('Wrong password.');
+
+  await page.route('/api/plans', route => route.request().method() === 'POST'
+    ? route.fulfill({ status: 500, body: 'Server unavailable' })
+    : route.continue());
+  await page.goto('/');
+  const name = page.getByRole('textbox', { name: 'Create a new plan' });
+  await name.fill('Will fail');
+  await page.getByRole('button', { name: 'Create plan' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Server unavailable');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription('Server unavailable');
+});
+
 test('iteration header controls name their iteration in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration names' } })).json();
   const iterationCount = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.length;
