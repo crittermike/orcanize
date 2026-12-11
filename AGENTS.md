@@ -50,7 +50,7 @@ Run `npm run build` before claiming code changes are complete — it both typech
 - `src/styles.css`: small custom CSS layered on top of Tailwind v4.
 
 ### Backend / infra
-- `server/index.js`: SQLite schema + migrations (password columns are idempotent `ALTER TABLE`s), REST API, static frontend serving, WebSocket room management (one room per slug), and the initial plan state used when a new plan is created. Loads `.env` from the repo root when present.
+- `server/index.js`: SQLite schema + migrations (password columns are idempotent `ALTER TABLE`s), REST API, static frontend serving, WebSocket room management (one room per slug), and the initial plan state used when a new plan is created. `RESERVED_SLUGS` (`api`, `ws`) are never given to a plan, on create or rename, since they'd shadow the plan's project links. Loads `.env` from the repo root when present.
 - `server/dates.js`: calendar-day date helpers for new plans' first iterations (`initialIterationDates`; tested in `test/dates.test.ts`).
 - `server/rateLimit.js`: `createRateLimiter`, the fixed-window limiter behind `/unlock` (8 wrong passwords per 60 s per slug+IP); it sweeps expired keys at most once per window (tested in `test/rateLimit.test.ts`).
 - `server/limits.js`: `JSON_BODY_LIMIT_BYTES`, the API's JSON body limit (larger bodies get `413 too_large`), shared with `test/server.test.ts`.
