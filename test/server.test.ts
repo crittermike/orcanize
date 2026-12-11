@@ -199,6 +199,33 @@ test('creates a plan from a given starting state and rejects a malformed one', a
   }
 });
 
+test('rejects non-string plan names and answers malformed JSON with a JSON error', async () => {
+  const before = (await api('GET', '/api/plans')).body.length;
+  for (const name of [{ a: 1 }, 42, ['x'], true]) {
+    const { status, body } = await api('POST', '/api/plans', { name });
+    assert.equal(status, 400);
+    assert.equal(body.error, 'name required');
+  }
+  assert.equal((await api('GET', '/api/plans')).body.length, before);
+
+  const res = await fetch(`${base()}/api/plans`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{bad',
+  });
+  assert.equal(res.status, 400);
+  assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+  assert.equal((await res.json()).error, 'invalid_json');
+
+  const big = await fetch(`${base()}/api/plans`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Big', pad: 'x'.repeat(5 * 1024 * 1024) }),
+  });
+  assert.equal(big.status, 413);
+  assert.equal((await big.json()).error, 'too_large');
+});
+
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
   const { body } = await api('POST', '/api/plans', { name: 'a'.repeat(79) + ' b' });
   assert.equal(body.slug, 'a'.repeat(79));

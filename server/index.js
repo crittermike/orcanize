@@ -217,7 +217,8 @@ app.get('/api/plans', (req, res) => {
 });
 
 app.post('/api/plans', (req, res) => {
-  const name = String(req.body?.name ?? '').trim().slice(0, MAX_NAME_LENGTH);
+  const raw = req.body?.name;
+  const name = typeof raw === 'string' ? raw.trim().slice(0, MAX_NAME_LENGTH) : '';
   if (!name) return res.status(400).json({ error: 'name required' });
   const base = slugify(name);
   const slug = uniqueSlug(base);
@@ -426,6 +427,14 @@ if (fs.existsSync(DIST_DIR)) {
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }
+
+// Body-parse failures answer JSON like every other API error, not Express's HTML page.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_json' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
+  next(err);
+});
 
 /* ------------ WebSocket ------------ */
 
