@@ -365,7 +365,6 @@ test('the overflow menu exposes its open state and Escape returns focus to it', 
   await page.goto(`/${slug}`);
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   const trigger = page.getByRole('button', { name: 'More options' });
-  await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await trigger.focus();
   await page.keyboard.press('Enter');

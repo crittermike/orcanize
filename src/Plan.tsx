@@ -1708,7 +1708,6 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
         title="More options"
         aria-label="More options"
         aria-expanded={open}
-        aria-haspopup="menu"
         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[16px] leading-none text-ink-500 transition hover:bg-ink-100 hover:text-ink-900 active:scale-[0.92]"
       >
         ⋯
