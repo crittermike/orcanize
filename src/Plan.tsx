@@ -1515,7 +1515,7 @@ function PlanView({
         project={editingProject}
         people={state.people}
         planned={plannedByProject[editingProject.id] ?? 0}
-        weeksPerEM={state.quarter?.weeksPerEM ?? 4}
+        weeksPerEM={cap.quarter.weeksPerEM}
         onUpdate={patch => updateProject(editingProject.id, patch)}
         onAddMilestones={items => addMilestones(editingProject.id, items)}
         onSyncMilestones={found => syncMilestones(editingProject.id, found)}
