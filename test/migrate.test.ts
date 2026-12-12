@@ -83,3 +83,31 @@ test('clears a driId that names no person and keeps one that does', () => {
   assert.equal(s.projects[0].driId, null);
   assert.equal(s.projects[1].driId, 'x');
 });
+
+test('drops week notes that are not strings and resets a non-object notes value', () => {
+  const s = migrateState(base({
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    weekNotes: { 'i1:0': 5, 'i1:1': 'keep' },
+  }));
+  assert.deepEqual(s.weekNotes, { 'i1:1': 'keep' });
+  for (const weekNotes of [null, 5, []]) assert.deepEqual(migrateState(base({ weekNotes })).weekNotes, {});
+  assert.equal(migrateState(base()).weekNotes, undefined);
+  const notes = { 'i1:0': 'a' };
+  assert.equal(migrateState(base({ iterations: [{ id: 'i1', startDate: '2026-01-05' }], weekNotes: notes })).weekNotes, notes);
+});
+
+test('repairs a quarter so it has every number and only valid buffers', () => {
+  assert.deepEqual(migrateState(base({ quarter: { engineers: 5 } })).quarter,
+    { engineers: 5, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] });
+  const buffer = { id: 'b', label: 'L', pct: 10 };
+  const quarter = { engineers: 3, weeksInQuarter: 12, firstResponderWeeks: 1, weeksPerEM: 4 };
+  const s = migrateState(base({ quarter: { ...quarter, engineers: 'x', buffers: [
+    null, 'x', buffer, { id: 'c', label: 5, pct: 10 }, { id: 'd', label: 'D' }, { id: 'e', label: 'E', pct: 5, note: 7 },
+  ] } }));
+  assert.deepEqual(s.quarter, { ...quarter, engineers: 5, buffers: [buffer, { id: 'e', label: 'E', pct: 5 }] });
+  assert.equal(s.quarter!.buffers[0], buffer);
+  const valid = { ...quarter, buffers: [{ ...buffer, note: 'n' }] };
+  assert.equal(migrateState(base({ quarter: valid })).quarter, valid);
+  for (const bad of [null, 5, []]) assert.ok(!('quarter' in migrateState(base({ quarter: bad }))));
+  assert.equal(migrateState(base()).quarter, undefined);
+});
