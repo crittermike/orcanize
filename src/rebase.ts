@@ -130,8 +130,9 @@ const priorityRank = (s: PlanState) =>
 function mergePriorities(base: PlanState, mine: PlanState, theirs: PlanState, merged: Project[], prefer: Prefer): Project[] {
   const priorities = (s: PlanState) => new Map(s.projects.map(p => [p.id, p.priority]));
   const basePriorities = priorities(base);
+  // A project added (or restored) on one side takes a rank too, so it counts as a change.
   const changed = (s: PlanState) =>
-    [...priorities(s)].some(([id, v]) => basePriorities.has(id) && basePriorities.get(id) !== v);
+    [...priorities(s)].some(([id, v]) => !basePriorities.has(id) || basePriorities.get(id) !== v);
   if (!changed(mine) || !changed(theirs)) return merged;
   const active = new Set(merged.filter(p => !p.descoped).map(p => p.id));
   const ranks = new Map(
@@ -148,7 +149,7 @@ function mergePriorities(base: PlanState, mine: PlanState, theirs: PlanState, me
 /**
  * `rebaseEdit` for a whole plan, then drops what the merge left dangling: assignments for
  * removed people, projects or iterations, DRIs who were removed, duplicate assignments in
- * one person/week/project/milestone slot, and (via `migrateState`) milestone references
+ * one person/week/project/milestone slot (keeping the `prefer` side's), and (via `migrateState`) milestone references
  * and week notes whose target is gone.
  */
 export function rebasePlan(base: PlanState, mine: PlanState, theirs: PlanState, prefer: Prefer = 'mine'): PlanState {
@@ -171,9 +172,13 @@ export function rebasePlan(base: PlanState, mine: PlanState, theirs: PlanState, 
   const fixedProjects = merged.projects.map(p =>
     p.driId && !people.has(p.driId) ? { ...p, driId: null } : p);
   const migrated = migrateState({ ...merged, projects: fixedProjects, assignments: kept });
+  // Where both sides filled one slot, `prefer` picks whose assignment stays.
+  const preferred = new Set((prefer === 'theirs' ? theirs : mine).assignments.map(a => a.id));
   const assignments: Assignment[] = [];
   for (const a of migrated.assignments) {
-    if (!assignments.some(x => x.weekId === a.weekId && sameSlot(x, a))) assignments.push(a);
+    const i = assignments.findIndex(x => x.weekId === a.weekId && sameSlot(x, a));
+    if (i < 0) assignments.push(a);
+    else if (preferred.has(a.id) && !preferred.has(assignments[i].id)) assignments[i] = a;
   }
   return { ...migrated, assignments };
 }

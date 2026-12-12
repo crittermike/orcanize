@@ -132,3 +132,31 @@ test("undoing a project reorder keeps a teammate's later reorder, with unique ra
   assert.equal(rank(undone), 'B1 C2 A3');
   assert.equal(rank(reapplyEntry(entry, undone)), 'B1 C2 A3');
 });
+
+test("undoing a removal keeps a teammate's assignment in the same slot, and undoing the add leaves it", () => {
+  const withProject: PlanState = { ...plan, projects: [teammateProject] };
+  const slot = { personId: 'a', weekId: 'i1:0', projectId: 'p' };
+  const withA: PlanState = { ...withProject, assignments: [{ id: 'A', ...slot }] };
+  const addEntry = recordLocalEdit(startEntry(withProject), withProject, withA);
+  const removeEntry = recordLocalEdit(startEntry(withA), withA, withProject);
+  const remote: PlanState = { ...withProject, assignments: [{ id: 'B', ...slot }] };
+  const undoneRemove = revertEntry(removeEntry, remote);
+  assert.deepEqual(undoneRemove.assignments.map(a => a.id), ['B']);
+  assert.deepEqual(revertEntry(addEntry, undoneRemove).assignments.map(a => a.id), ['B']);
+});
+
+test("undoing a project add keeps a teammate's appended project last", () => {
+  const unranked: PlanState = {
+    ...plan,
+    projects: ['A', 'B'].map(id => ({ id, name: id, color: 'blue' })),
+  };
+  const added: PlanState = {
+    ...plan,
+    projects: [...['A', 'B', 'C'].map((id, i) => ({ id, name: id, color: 'blue', priority: i + 1 }))],
+  };
+  const entry = recordLocalEdit(startEntry(unranked), unranked, added);
+  const remote: PlanState = { ...added, projects: [...added.projects, { id: 'D', name: 'D', color: 'blue', priority: 4 }] };
+  const undone = revertEntry(entry, remote);
+  const rank = [...undone.projects].sort((x, y) => (x.priority ?? 99) - (y.priority ?? 99)).map(p => `${p.id}${p.priority}`);
+  assert.deepEqual(rank, ['A1', 'B2', 'D3']);
+});
