@@ -55,3 +55,46 @@ test("undoing a removal restores the person and drops assignments to a project r
   assert.deepEqual(undone.people, plan.people);
   assert.deepEqual(undone.assignments, []);
 });
+
+test("redo after undo restores a teammate's change to the re-added item", () => {
+  const added: PlanState = { ...plan, projects: [teammateProject] };
+  const entry = recordLocalEdit(startEntry(plan), plan, added);
+  const withUrl: PlanState = { ...added, projects: [{ ...teammateProject, url: 'https://example.com' }] };
+  const undone = revertEntry(entry, withUrl);
+  assert.deepEqual(undone.projects, []);
+  // Plan.tsx puts what the undo did on the redo stack.
+  const redone = reapplyEntry({ before: undone, after: withUrl }, undone);
+  assert.equal(redone.projects[0].url, 'https://example.com');
+});
+
+test("undoing the first week note or milestone keeps a teammate's", () => {
+  const withProject: PlanState = { ...plan, projects: [teammateProject] };
+  const mine: PlanState = {
+    ...withProject,
+    weekNotes: { 'i1:0': 'mine' },
+    projects: [{ ...teammateProject, milestones: [{ id: 'm1', name: 'Mine' }] }],
+  };
+  const entry = recordLocalEdit(startEntry(withProject), withProject, mine);
+  const remote: PlanState = {
+    ...mine,
+    weekNotes: { ...mine.weekNotes, 'i1:1': 'theirs' },
+    projects: [{ ...teammateProject, milestones: [{ id: 'm1', name: 'Mine' }, { id: 'm2', name: 'Theirs' }] }],
+  };
+  const undone = revertEntry(entry, remote);
+  assert.deepEqual(undone.weekNotes, { 'i1:1': 'theirs' });
+  assert.deepEqual(undone.projects[0].milestones?.map(m => m.id), ['m2']);
+  assert.deepEqual(revertEntry(entry, mine), withProject);
+});
+
+test("collaborators' conflicting edits win while recording and on undo", () => {
+  let entry = recordLocalEdit(startEntry(plan), plan, { ...plan, title: 'P' });
+  entry = recordLocalEdit(entry, { ...entry.after, title: 'X' }, { ...plan, title: 'Xl' });
+  assert.equal(entry.before.title, 'X');
+
+  const withProject: PlanState = { ...plan, projects: [teammateProject] };
+  const renamed: PlanState = { ...plan, projects: [{ ...teammateProject, name: 'Renamed' }] };
+  const rename = recordLocalEdit(startEntry(withProject), withProject, renamed);
+  assert.deepEqual(revertEntry(rename, { ...renamed, projects: [] }).projects, []);
+  const theirName: PlanState = { ...plan, projects: [{ ...teammateProject, name: 'Theirs' }] };
+  assert.equal(revertEntry(rename, theirName).projects[0].name, 'Theirs');
+});

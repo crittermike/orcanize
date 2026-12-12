@@ -1233,33 +1233,32 @@ test("undo and redo keep a collaborator's edit made after the checkpoint", async
   await expect(names).toHaveCount(startPeople + 1);
   await expect.poll(async () => (await saved()).people.length).toBe(startPeople + 1);
 
-  // A second client adds a project over the WebSocket.
+  // A second client sets an iteration goal over the WebSocket.
   await page.evaluate(async slug => {
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${slug}`);
     await new Promise<void>(resolve => {
       ws.onmessage = e => {
         const msg = JSON.parse(e.data);
         if (msg.type !== 'hello') return;
-        const project = { id: 'teammate', name: 'Teammate project', color: 'blue' };
-        ws.send(JSON.stringify({ type: 'update', state: { ...msg.state, projects: [...msg.state.projects, project] } }));
+        const iterations = msg.state.iterations.map((it: object, i: number) => (i === 1 ? { ...it, goal: 'Ship exports' } : it));
+        ws.send(JSON.stringify({ type: 'update', state: { ...msg.state, iterations } }));
         setTimeout(() => { ws.close(); resolve(); }, 200);
       };
     });
   }, slug);
-  await expect.poll(async () => (await saved()).projects.some((p: { id: string }) => p.id === 'teammate')).toBe(true);
+  // Wait until this page has the update, so undo runs on top of it.
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toBeVisible();
+  const kept = async () => {
+    const s = await saved();
+    return [s.people.length, s.iterations[1].goal];
+  };
 
   await page.locator('body').click({ position: { x: 1, y: 1 } });
   await page.keyboard.press('Control+z');
   await expect(names).toHaveCount(startPeople);
-  await expect.poll(async () => {
-    const s = await saved();
-    return [s.people.length, s.projects.some((p: { id: string }) => p.id === 'teammate')];
-  }).toEqual([startPeople, true]);
+  await expect.poll(kept).toEqual([startPeople, 'Ship exports']);
 
   await page.keyboard.press('Control+Shift+z');
   await expect(names).toHaveCount(startPeople + 1);
-  await expect.poll(async () => {
-    const s = await saved();
-    return [s.people.length, s.projects.some((p: { id: string }) => p.id === 'teammate')];
-  }).toEqual([startPeople + 1, true]);
+  await expect.poll(kept).toEqual([startPeople + 1, 'Ship exports']);
 });

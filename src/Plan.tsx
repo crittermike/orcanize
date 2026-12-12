@@ -548,8 +548,14 @@ function PlanView({
     const stack = undoStackRef.current;
     const entry = stack.pop();
     if (!entry) return;
-    redoStackRef.current.push(entry);
-    setPlanState(s => revertEntry(entry, s));
+    // Redo replays what this undo actually did, so edits others made in between stay.
+    const redoEntry = startEntry(stateRef.current);
+    redoStackRef.current.push(redoEntry);
+    setPlanState(s => {
+      const next = revertEntry(entry, s);
+      Object.assign(redoEntry, { before: next, after: s });
+      return next;
+    });
     setUndoLen(stack.length);
     setRedoLen(redoStackRef.current.length);
   }, [setPlanState]);
@@ -558,8 +564,13 @@ function PlanView({
     const stack = redoStackRef.current;
     const entry = stack.pop();
     if (!entry) return;
-    undoStackRef.current.push(entry);
-    setPlanState(s => reapplyEntry(entry, s));
+    const undoEntry = startEntry(stateRef.current);
+    undoStackRef.current.push(undoEntry);
+    setPlanState(s => {
+      const next = reapplyEntry(entry, s);
+      Object.assign(undoEntry, { before: s, after: next });
+      return next;
+    });
     setUndoLen(undoStackRef.current.length);
     setRedoLen(stack.length);
   }, [setPlanState]);

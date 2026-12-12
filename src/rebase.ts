@@ -25,12 +25,17 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 
 const sameOrder = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-function rebaseById(base: { id: string }[], mine: { id: string }[], theirs: { id: string }[]) {
+/** Which side wins where both changed a value. */
+export type Prefer = 'mine' | 'theirs';
+
+function rebaseById(base: { id: string }[], mine: { id: string }[], theirs: { id: string }[], prefer: Prefer) {
   const byId = (list: { id: string }[]) => new Map(list.map(x => [x.id, x]));
   const b = byId(base), m = byId(mine), t = byId(theirs);
   const merged = new Map<string, unknown>();
   for (const id of new Set([...t.keys(), ...m.keys(), ...b.keys()])) {
-    const v = rebaseEdit(b.get(id), m.get(id), t.get(id));
+    // An item I removed stays removed, even if they changed it.
+    if (b.has(id) && !m.has(id)) continue;
+    const v = rebaseEdit(b.get(id), m.get(id), t.get(id), prefer);
     if (v !== undefined) merged.set(id, v);
   }
   // Keep my order when I reordered the items we both had, else theirs. Items only the
@@ -57,21 +62,50 @@ function rebaseById(base: { id: string }[], mine: { id: string }[], theirs: { id
 /**
  * Three-way merge of a local edit onto newer server state. `mine` was made from `base`;
  * `theirs` is what the server holds now. Parts only one side changed take that side's
- * value; arrays of `{ id }` items merge per item; where both changed a value, mine wins.
+ * value; arrays of `{ id }` items merge per item; where both changed a value, `prefer`
+ * wins (mine by default). An item I removed from such an array stays removed either way.
  */
-export function rebaseEdit<T>(base: unknown, mine: T, theirs: unknown): T {
+export function rebaseEdit<T>(base: unknown, mine: T, theirs: unknown, prefer: Prefer = 'mine'): T {
   if (deepEqual(mine, base)) return theirs as T;
   if (deepEqual(theirs, base)) return mine;
   if (isObject(base) && isObject(mine) && isObject(theirs)) {
     const out: Record<string, unknown> = {};
     for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
-      const v = rebaseEdit(base[k], mine[k], theirs[k]);
+      const v = rebaseEdit(base[k], mine[k], theirs[k], prefer);
       if (v !== undefined) out[k] = v;
     }
     return out as T;
   }
-  if (hasIds(base) && hasIds(mine) && hasIds(theirs)) return rebaseById(base, mine, theirs) as T;
-  return mine;
+  if (hasIds(base) && hasIds(mine) && hasIds(theirs)) return rebaseById(base, mine, theirs, prefer) as T;
+  return prefer === 'theirs' ? theirs as T : mine;
+}
+
+// Optional containers merge per key or item, with absence treated as empty, so adding the
+// first week note or milestone doesn't conflict with someone else adding another.
+const withContainers = (s: PlanState): PlanState => ({
+  ...s,
+  weekNotes: s.weekNotes ?? {},
+  quarter: s.quarter ?? ({} as PlanState['quarter']),
+  projects: s.projects.map(p => (p.milestones ? p : { ...p, milestones: [] })),
+});
+
+const isEmpty = (v: object | undefined) =>
+  v !== undefined && Object.values(v).every(x => x === undefined);
+
+/** Drops the empty containers `withContainers` added where mine or theirs had none. */
+function withoutAddedContainers(merged: PlanState, mine: PlanState, theirs: PlanState): PlanState {
+  const out = { ...merged };
+  if (isEmpty(out.weekNotes) && (!mine.weekNotes || !theirs.weekNotes)) delete out.weekNotes;
+  if (isEmpty(out.quarter)) delete out.quarter;
+  const lacksMilestones = (list: PlanState['projects'], id: string) =>
+    list.some(p => p.id === id && !p.milestones);
+  out.projects = out.projects.map(p => {
+    if (p.milestones?.length !== 0) return p;
+    if (!lacksMilestones(mine.projects, p.id) && !lacksMilestones(theirs.projects, p.id)) return p;
+    const { milestones: _empty, ...rest } = p;
+    return rest;
+  });
+  return out;
 }
 
 /**
@@ -80,9 +114,12 @@ export function rebaseEdit<T>(base: unknown, mine: T, theirs: unknown): T {
  * one person/week/project/milestone slot, and (via `migrateState`) milestone references
  * and week notes whose target is gone.
  */
-export function rebasePlan(base: PlanState, mine: PlanState, theirs: PlanState): PlanState {
-  const merged = rebaseEdit(base, mine, theirs);
-  if (merged === mine || merged === theirs) return merged;
+export function rebasePlan(base: PlanState, mine: PlanState, theirs: PlanState, prefer: Prefer = 'mine'): PlanState {
+  const filledMine = withContainers(mine), filledTheirs = withContainers(theirs);
+  const filled = rebaseEdit(withContainers(base), filledMine, filledTheirs, prefer);
+  if (filled === filledMine) return mine;
+  if (filled === filledTheirs) return theirs;
+  const merged = withoutAddedContainers(filled, mine, theirs);
   const people = new Set(merged.people.map(p => p.id));
   const projects = new Set(merged.projects.map(p => p.id));
   const iterations = new Set(merged.iterations.map(i => i.id));
