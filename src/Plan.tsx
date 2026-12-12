@@ -26,6 +26,8 @@ import {
   removeMilestone as removeMilestoneFromState,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
+  withAssignmentAdded,
+  withAssignmentMoved,
   type ScheduledRelease,
 } from './milestones';
 import type { Assignment, Milestone, Project } from './types';
@@ -917,30 +919,16 @@ function PlanView({
     });
   };
   const addAssignment = (personId: ID, weekId: string, projectId: ID, milestoneId?: ID) => {
+    const slot = { personId, weekId, projectId, milestoneId };
+    const id = uid();
+    if (withAssignmentAdded(stateRef.current, slot, id) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const valid = milestoneOf(s.projects.find(p => p.id === projectId), milestoneId) ? milestoneId : undefined;
-      const next: Assignment = valid
-        ? { id: uid(), personId, weekId, projectId, milestoneId: valid }
-        : { id: uid(), personId, weekId, projectId };
-      if (s.assignments.some(a => sameSlot(a, next))) return s;
-      return { ...s, assignments: [...s.assignments, next] };
-    });
+    setState(s => withAssignmentAdded(s, slot, id));
   };
   const moveAssignment = (assignmentId: ID, personId: ID, weekId: string) => {
+    if (withAssignmentMoved(stateRef.current, assignmentId, personId, weekId) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const a = s.assignments.find(x => x.id === assignmentId);
-      if (!a) return s;
-      const dup = s.assignments.some(
-        x => x.id !== assignmentId && sameSlot(x, { ...a, personId, weekId }),
-      );
-      if (dup) return { ...s, assignments: s.assignments.filter(x => x.id !== assignmentId) };
-      return {
-        ...s,
-        assignments: s.assignments.map(x => (x.id === assignmentId ? { ...x, personId, weekId } : x)),
-      };
-    });
+    setState(s => withAssignmentMoved(s, assignmentId, personId, weekId));
   };
   const removeAssignment = (id: ID) => {
     pushUndo();
