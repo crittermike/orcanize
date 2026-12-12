@@ -2,6 +2,7 @@ import type { PlanState } from './types';
 import { isCalendarDay, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
 import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
 import { DEFAULT_QUARTER } from './capacityShared.ts';
+import { COLORS } from './palette.ts';
 
 /** Migrate plan state from older schemas so old plans keep working.
  *  Convert legacy `estimatedWeeks` to EM (and remove it, so a dropped estimate
@@ -15,15 +16,21 @@ import { DEFAULT_QUARTER } from './capacityShared.ts';
  *  replace a title that isn't a string with an empty one and cap the title at the server's plan-name length so it matches the plans list,
  *  drop week notes whose iteration was removed or whose text isn't a string,
  *  repair the quarter so the server accepts later edits (see `repairQuarter`),
- *  and clear a DRI who is no longer one of the plan's people. */
+ *  and clear a DRI who is no longer one of the plan's people.
+ *  Like the server's `isPlanState`, drop people, projects and iterations that aren't objects with a string `id`
+ *  and assignments without string `id`, `personId`, `weekId` and `projectId`, give a person or project without
+ *  a string `name` an empty one and a project without a string `color` the first palette color
+ *  (plans saved before the server checked these would otherwise crash the planner). */
 export function migrateState(raw: any): PlanState {
   if (!raw || typeof raw !== 'object') return raw;
-  const personIds = Array.isArray(raw.people)
-    ? new Set(raw.people.filter(Boolean).map((p: any) => p.id))
+  const people = Array.isArray(raw.people)
+    ? keepChanged(raw.people, raw.people.filter(hasId).map((p: any) => typeof p.name === 'string' ? p : { ...p, name: '' }))
+    : raw.people;
+  const personIds = Array.isArray(people)
+    ? new Set(people.map((p: any) => p.id))
     : null;
   const projects = Array.isArray(raw.projects)
-    ? raw.projects.map((p: any) => {
-        if (!p) return p;
+    ? raw.projects.filter(hasId).map((p: any) => {
         const { estimatedWeeks: _legacyWeeks, ...rest } = p;
         if (rest.url !== undefined && typeof rest.url !== 'string') delete rest.url;
         if (rest.notes !== undefined && typeof rest.notes !== 'string') delete rest.notes;
@@ -36,6 +43,8 @@ export function migrateState(raw: any): PlanState {
             : undefined;
         return {
           ...rest,
+          name: typeof p.name === 'string' ? p.name : '',
+          color: typeof p.color === 'string' ? p.color : COLORS[0],
           estimateEM,
           releaseDate: isCalendarDay(p.releaseDate) ? p.releaseDate : undefined,
           milestones: sanitizeMilestones(p.milestones),
@@ -49,37 +58,43 @@ export function migrateState(raw: any): PlanState {
       ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
       : raw.title;
   const iterations = Array.isArray(raw.iterations)
-    ? raw.iterations.filter((it: any) => !isRecord(it) || isCalendarDay(it.startDate)).map((it: any) => {
-        if (!isRecord(it) || it.goal === undefined || typeof it.goal === 'string') return it;
+    ? raw.iterations.filter((it: any) => hasId(it) && isCalendarDay(it.startDate)).map((it: any) => {
+        if (it.goal === undefined || typeof it.goal === 'string') return it;
         const { goal: _goal, ...rest } = it;
         return rest;
       })
     : raw.iterations;
   // An id is only dropped when no iteration with it survives (older plans can repeat ids).
-  const keptIterationIds = new Set(Array.isArray(iterations) ? iterations.filter(isRecord).map((it: any) => it.id) : []);
+  const keptIterationIds = new Set(Array.isArray(iterations) ? iterations.map((it: any) => it.id) : []);
   const droppedIterationIds = new Set(
     Array.isArray(raw.iterations)
       ? raw.iterations
-          .filter((it: any) => isRecord(it) && !isCalendarDay(it.startDate) && !keptIterationIds.has(it.id))
+          .filter((it: any) => hasId(it) && !isCalendarDay(it.startDate) && !keptIterationIds.has(it.id))
           .map((it: any) => it.id)
       : [],
   );
-  const keptAssignments = Array.isArray(raw.assignments) && droppedIterationIds.size
-    ? raw.assignments.filter((a: any) => !isRecord(a) || typeof a.weekId !== 'string'
-        || !droppedIterationIds.has(a.weekId.slice(0, a.weekId.lastIndexOf(':'))))
+  const keptAssignments = Array.isArray(raw.assignments)
+    ? keepChanged(raw.assignments, raw.assignments.filter((a: any) =>
+        hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])
+        && !droppedIterationIds.has(a.weekId.slice(0, a.weekId.lastIndexOf(':')))))
     : raw.assignments;
   const assignments = Array.isArray(keptAssignments) && Array.isArray(projects)
-    ? pruneMilestoneRefs(keptAssignments, projects.filter(Boolean))
+    ? pruneMilestoneRefs(keptAssignments, projects)
     : keptAssignments;
   const weekNotes = pruneWeekNotes(raw.weekNotes, iterations);
   const quarter = repairQuarter(raw.quarter);
-  const out = { ...raw, title, projects, iterations, assignments, weekNotes };
+  const out = { ...raw, title, people, projects, iterations, assignments, weekNotes };
   if (quarter === undefined) delete out.quarter;
   else out.quarter = quarter;
   return out as PlanState;
 }
 
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
+const hasStrings = (v: any, keys: string[]): boolean => isRecord(v) && keys.every(k => typeof v[k] === 'string');
+const hasId = (v: any): boolean => hasStrings(v, ['id']);
+/** The original array when nothing was dropped or replaced, so unchanged plans keep their arrays. */
+const keepChanged = (orig: any[], next: any[]): any[] =>
+  next.length === orig.length && next.every((v, i) => v === orig[i]) ? orig : next;
 
 const QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'] as const;
 
