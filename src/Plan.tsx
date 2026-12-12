@@ -23,6 +23,7 @@ import {
   milestoneOf,
   syncGitHubMilestones,
   releasesByWeek as groupReleasesByWeek,
+  workAfterShip as findWorkAfterShip,
   removeMilestone as removeMilestoneFromState,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
@@ -477,6 +478,7 @@ function PlanView({
     () => groupReleasesByWeek(state.projects, allWeeks, releaseForecasts),
     [state.projects, allWeeks, releaseForecasts],
   );
+  const workAfterShip = useMemo(() => findWorkAfterShip(state), [state]);
   const iterationToneById = useMemo(() => {
     const today = startOfToday();
     const tones: Record<ID, IterationTone> = {};
@@ -1522,6 +1524,7 @@ function PlanView({
                 moveProjectToIndex={moveProjectToIndex}
                 plannedEMByProject={cap.plannedEMByProject}
                 doneProjectIds={doneProjectIds}
+                workAfterShip={workAfterShip}
                 onEdit={editProject}
                 highlightedProjectId={highlightedProjectId}
                 onHoverProject={setHighlightedProjectId}
@@ -1569,6 +1572,7 @@ function PlanView({
         onUpdateMilestone={(milestoneId, patch) => updateMilestone(editingProject.id, milestoneId, patch)}
         onRemoveMilestone={milestoneId => removeMilestone(editingProject.id, milestoneId)}
         assignedByMilestone={assignedByMilestone}
+        workAfterShip={workAfterShip.filter(w => w.projectId === editingProject.id)}
         onRemove={() => removeProject(editingProject.id)}
         onClose={() => {
           // Unmounting the focused field fires no blur, so record its pending text edit now.

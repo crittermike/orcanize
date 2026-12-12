@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
-import { milestoneLabel } from './milestones';
+import { describeWorkAfterShip, milestoneLabel, type WorkAfterShip } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
 import { scopeSourceFor, useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
@@ -268,6 +268,7 @@ function isGitHubUrl(href: string): boolean {
 function MilestonesSection(props: {
   project: Project;
   assignedByMilestone: Record<string, number>;
+  workAfterShip?: WorkAfterShip[];
   onAdd: (items: Omit<Milestone, 'id'>[]) => void;
   onUpdate: (milestoneId: string, patch: Partial<Omit<Milestone, 'id'>>) => void;
   onRemove: (milestoneId: string) => void;
@@ -296,10 +297,12 @@ function MilestonesSection(props: {
           {milestones.map((m, i) => {
             const label = milestoneLabel(m);
             const weeks = props.assignedByMilestone[m.id] ?? 0;
+            const late = props.workAfterShip?.find(w => w.milestoneId === m.id);
             const weeksText = `${weeks} assignment-week${weeks === 1 ? '' : 's'} planned on`;
             const href = safeHref(m.url);
             return (
-              <li key={m.id} className="flex items-center gap-2">
+              <li key={m.id} className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-2">
                 <span
                   className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
                   style={{ background: project.color }}
@@ -360,6 +363,8 @@ function MilestonesSection(props: {
                   ×
                 </button>
                 </div>
+                </div>
+                {late && <WorkAfterShipNote work={late} className="pl-4" />}
               </li>
             );
           })}
@@ -406,8 +411,11 @@ export function ProjectEditModal(props: {
   onRemoveMilestone: (milestoneId: string) => void;
   /** Assignment-weeks per milestone of this project. */
   assignedByMilestone?: Record<string, number>;
+  /** This project's work in weeks starting after its or its milestones' ship dates. */
+  workAfterShip?: WorkAfterShip[];
 }) {
   const { project, plannedEM } = props;
+  const projectLate = props.workAfterShip?.find(w => !w.milestoneId);
   const swatchRef = useRef<HTMLButtonElement>(null);
   const [colorOpen, setColorOpen] = useState(false);
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
@@ -584,11 +592,13 @@ export function ProjectEditModal(props: {
               name={project.name || 'Untitled project'}
               onChange={releaseDate => props.onUpdate({ releaseDate })}
             />
+            {projectLate && <WorkAfterShipNote work={projectLate} />}
           </div>
 
           <MilestonesSection
             project={project}
             assignedByMilestone={props.assignedByMilestone ?? {}}
+            workAfterShip={props.workAfterShip}
             onAdd={props.onAddMilestones}
             onUpdate={props.onUpdateMilestone}
             onRemove={props.onRemoveMilestone}
@@ -675,5 +685,26 @@ export function ProjectEditModal(props: {
         )}
       </div>
     </div>
+  );
+}
+
+export function WorkAfterShipMarker({ work }: { work: WorkAfterShip }) {
+  return (
+    <span
+      className="shrink-0 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-1.5 text-[11px] font-medium text-amber-700"
+      title={describeWorkAfterShip(work)}
+    >
+      Work after ship date
+      <span className="sr-only">: {describeWorkAfterShip(work)}</span>
+    </span>
+  );
+}
+
+/** The marker's details as visible text, for places with room (the project modal). */
+function WorkAfterShipNote({ work, className = '' }: { work: WorkAfterShip; className?: string }) {
+  return (
+    <p className={'text-[11px] font-medium text-amber-700 ' + className}>
+      Work after ship date: {describeWorkAfterShip(work)}
+    </p>
   );
 }
