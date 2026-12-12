@@ -4,7 +4,6 @@ import { deriveCapacity } from '../src/capacityShared.ts';
 import { exportPlanMarkdown } from '../src/exportMarkdown.ts';
 import { migrateState } from '../src/migrate.ts';
 import { nextQuarterName } from '../src/nextQuarter.ts';
-import { exportPlanMarkdown } from '../src/exportMarkdown.ts';
 
 const base = (over: Record<string, unknown> = {}) => ({
   title: 'T', people: [], projects: [], iterations: [], assignments: [], ...over,
