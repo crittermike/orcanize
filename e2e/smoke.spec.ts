@@ -932,6 +932,39 @@ test('the project color picker names its swatches and works from the keyboard', 
   await expect(dialog.getByRole('button', { name: 'Project color: cyan' })).toBeFocused();
 });
 
+test('project modal milestone rows name their milestone', async ({ page, request }) => {
+  const state = {
+    title: 'Milestone rows',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue',
+      milestones: [
+        { id: 'm1', name: 'Beta', url: 'https://github.com/acme/app/issues/2' },
+        { id: 'm2', name: 'GA', url: 'https://example.com/ga' },
+      ],
+    }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Milestone rows', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const dialog = page.getByRole('dialog', { name: 'Exports' });
+  await expect(dialog.getByRole('textbox', { name: 'Name of milestone 1', exact: true })).toHaveValue('Beta');
+  await expect(dialog.getByRole('textbox', { name: 'Name of milestone 2', exact: true })).toHaveValue('GA');
+  await expect(dialog.getByRole('link', { name: 'Open Beta on GitHub', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'Open GA link', exact: true })).toBeVisible();
+  await expect(dialog.getByText('1 assignment-week planned on Beta', { exact: true })).toHaveCount(1);
+  await expect(dialog.getByText('0 assignment-weeks planned on GA', { exact: true })).toHaveCount(1);
+
+  await dialog.getByRole('button', { name: '+ Add milestone' }).click();
+  const added = dialog.getByRole('textbox', { name: 'Name of milestone 3', exact: true });
+  await expect(added).toBeFocused();
+  await added.fill('Launch');
+  await expect(added).toBeFocused();
+  await expect(dialog.getByText('0 assignment-weeks planned on Launch', { exact: true })).toHaveCount(1);
+});
+
 test('a modified click on a Home recent plan opens it in a new tab', async ({ page, context, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Recent tab' } })).json();
 
