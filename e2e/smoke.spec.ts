@@ -1150,3 +1150,19 @@ test('project editor changes are their own undo steps', async ({ page, request }
   await undo();
   await expect(cells.first()).not.toContainText('PTO');
 });
+
+test('dropping a chip on its own cell adds no undo step', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo drop' } })).json();
+
+  await page.goto(`/${slug}`);
+  const cell = page.locator('td[data-cell]').first();
+  await expect(cell).toBeVisible();
+  await cell.click();
+  await page.getByTitle('Mark this week as PTO (not a project)').click();
+  await expect(cell).toContainText('PTO');
+
+  await cell.locator('[draggable="true"]').first().dragTo(cell);
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(cell).not.toContainText('PTO');
+});

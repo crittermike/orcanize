@@ -15,3 +15,9 @@ export function changesDiscreteField<T extends object>(
     return (current[key] ?? null) !== (patch[key] ?? null);
   });
 }
+
+// Whether a focused text edit changed the plan. Compares content, not references, so
+// updates that also reached the snapshot (such as GitHub milestone sync) don't count.
+export function textEditChanged(snapshot: unknown, current: unknown): boolean {
+  return snapshot !== current && JSON.stringify(snapshot) !== JSON.stringify(current);
+}

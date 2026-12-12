@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS } from '../src/undoFields.ts';
+import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from '../src/undoFields.ts';
+import { syncGitHubMilestones } from '../src/milestones.ts';
 
 const project = { id: 'p1', name: 'Alpha', color: '#fde68a', estimateEM: 2, driId: null as string | null, notes: 'x' };
 
@@ -29,4 +30,17 @@ test('milestone names are text; ship dates are discrete', () => {
   assert.equal(changesDiscreteField(m, { name: 'M1: Beta' }, MILESTONE_TEXT_FIELDS), false);
   assert.equal(changesDiscreteField(m, { releaseDate: '2026-03-02' }, MILESTONE_TEXT_FIELDS), true);
   assert.equal(changesDiscreteField(undefined, { releaseDate: '2026-03-02' }, MILESTONE_TEXT_FIELDS), false);
+});
+
+test('a milestone sync applied to both the text snapshot and the plan is not a text edit', () => {
+  const found = [{ name: 'M1', url: 'https://github.com/o/r/issues/2' }];
+  let n = 0;
+  const ids = new Map<string, string>();
+  const makeId = (url: string) => ids.get(url) ?? (ids.set(url, `m${++n}`), `m${n}`);
+  const sync = (p: typeof project) => ({ ...p, milestones: syncGitHubMilestones(undefined, found, makeId) });
+  const snapshot = { projects: [sync(project)] };
+  const current = { projects: [sync(project)] };
+  assert.notEqual(snapshot, current);
+  assert.equal(textEditChanged(snapshot, current), false);
+  assert.equal(textEditChanged(snapshot, { projects: [{ ...sync(project), name: 'Beta' }] }), true);
 });

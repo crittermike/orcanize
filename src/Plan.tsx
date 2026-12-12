@@ -26,6 +26,8 @@ import {
   removeMilestone as removeMilestoneFromState,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
+  withAssignmentAdded,
+  withAssignmentMoved,
   type ScheduledRelease,
 } from './milestones';
 import type { Assignment, Milestone, Project } from './types';
@@ -39,7 +41,7 @@ import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
-import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS } from './undoFields';
+import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 
 type ID = string;
@@ -551,7 +553,7 @@ function PlanView({
   }, []);
   const onTextBlur = useCallback(() => {
     const snap = textSnapshotRef.current;
-    if (snap && snap !== stateRef.current) {
+    if (snap && textEditChanged(snap, stateRef.current)) {
       undoStackRef.current.push(snap);
       if (undoStackRef.current.length > UNDO_CAP) undoStackRef.current.splice(0, undoStackRef.current.length - UNDO_CAP);
       redoStackRef.current = [];
@@ -690,14 +692,23 @@ function PlanView({
     }));
   };
   // Runs whenever scope tracking loads the project's epic. No undo entry: it mirrors GitHub.
+  // A pending text-edit snapshot gets the same sync (same new IDs), so undoing that edit keeps it.
   const syncMilestones = useCallback((projectId: ID, found: { name: string; url: string }[]) => {
-    setState(s => {
+    const ids = new Map<string, ID>();
+    const makeId = (url: string) => {
+      let id = ids.get(url);
+      if (!id) ids.set(url, (id = uid()));
+      return id;
+    };
+    const apply = (s: State): State => {
       const project = s.projects.find(p => p.id === projectId);
       if (!project) return s;
-      const milestones = syncGitHubMilestones(project.milestones, found, uid);
+      const milestones = syncGitHubMilestones(project.milestones, found, makeId);
       if (milestones === project.milestones) return s;
       return { ...s, projects: s.projects.map(p => (p.id === projectId ? { ...p, milestones } : p)) };
-    });
+    };
+    if (textSnapshotRef.current) textSnapshotRef.current = apply(textSnapshotRef.current);
+    setState(apply);
   }, [setState]);
   const removeMilestone = (projectId: ID, milestoneId: ID) => {
     const milestone = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
@@ -918,30 +929,16 @@ function PlanView({
     });
   };
   const addAssignment = (personId: ID, weekId: string, projectId: ID, milestoneId?: ID) => {
+    const slot = { personId, weekId, projectId, milestoneId };
+    const id = uid();
+    if (withAssignmentAdded(stateRef.current, slot, id) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const valid = milestoneOf(s.projects.find(p => p.id === projectId), milestoneId) ? milestoneId : undefined;
-      const next: Assignment = valid
-        ? { id: uid(), personId, weekId, projectId, milestoneId: valid }
-        : { id: uid(), personId, weekId, projectId };
-      if (s.assignments.some(a => sameSlot(a, next))) return s;
-      return { ...s, assignments: [...s.assignments, next] };
-    });
+    setState(s => withAssignmentAdded(s, slot, id));
   };
   const moveAssignment = (assignmentId: ID, personId: ID, weekId: string) => {
+    if (withAssignmentMoved(stateRef.current, assignmentId, personId, weekId) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const a = s.assignments.find(x => x.id === assignmentId);
-      if (!a) return s;
-      const dup = s.assignments.some(
-        x => x.id !== assignmentId && sameSlot(x, { ...a, personId, weekId }),
-      );
-      if (dup) return { ...s, assignments: s.assignments.filter(x => x.id !== assignmentId) };
-      return {
-        ...s,
-        assignments: s.assignments.map(x => (x.id === assignmentId ? { ...x, personId, weekId } : x)),
-      };
-    });
+    setState(s => withAssignmentMoved(s, assignmentId, personId, weekId));
   };
   const removeAssignment = (id: ID) => {
     pushUndo();

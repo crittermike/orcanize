@@ -106,7 +106,7 @@ export function setAssignmentMilestone(state: PlanState, assignmentId: ID, miles
 export function syncGitHubMilestones(
   existing: Milestone[] | undefined,
   found: { name: string; url: string }[],
-  makeId: () => ID,
+  makeId: (url: string) => ID,
 ): Milestone[] | undefined {
   const current = existing ?? [];
   const byUrl = new Map<string, Milestone>();
@@ -117,7 +117,7 @@ export function syncGitHubMilestones(
     if (!f.url || seen.has(f.url)) continue;
     seen.add(f.url);
     const prev = byUrl.get(f.url);
-    const { goneFromGitHub: _gone, ...base } = prev ?? { id: makeId(), name: '' };
+    const { goneFromGitHub: _gone, ...base } = prev ?? { id: makeId(f.url), name: '' };
     synced.push({ ...base, name: f.name, url: f.url, github: true });
   }
   const linked = (m: Milestone) => !!m.url && seen.has(m.url) && byUrl.get(m.url) === m;
@@ -194,4 +194,32 @@ export function releasesByWeek(
     const end = addCalendarDays(week.startDate, 7);
     return [week.id, releases.filter(r => r.releaseDate >= week.startDate && r.releaseDate < end)];
   }));
+}
+
+/** The plan with a new assignment, or the same plan when that slot is already
+ * taken. A milestone that isn't one of the project's is dropped. */
+export function withAssignmentAdded(
+  s: PlanState,
+  a: Pick<Assignment, 'personId' | 'weekId' | 'projectId' | 'milestoneId'>,
+  newId: ID,
+): PlanState {
+  const valid = milestoneOf(s.projects.find(p => p.id === a.projectId), a.milestoneId) ? a.milestoneId : undefined;
+  const next: Assignment = valid
+    ? { id: newId, personId: a.personId, weekId: a.weekId, projectId: a.projectId, milestoneId: valid }
+    : { id: newId, personId: a.personId, weekId: a.weekId, projectId: a.projectId };
+  if (s.assignments.some(x => sameSlot(x, next))) return s;
+  return { ...s, assignments: [...s.assignments, next] };
+}
+
+/** The plan with an assignment moved to another person and week (merged into an
+ * existing same-slot assignment there), or the same plan when nothing moves. */
+export function withAssignmentMoved(s: PlanState, assignmentId: ID, personId: ID, weekId: string): PlanState {
+  const a = s.assignments.find(x => x.id === assignmentId);
+  if (!a || (a.personId === personId && a.weekId === weekId)) return s;
+  const dup = s.assignments.some(x => x.id !== assignmentId && sameSlot(x, { ...a, personId, weekId }));
+  if (dup) return { ...s, assignments: s.assignments.filter(x => x.id !== assignmentId) };
+  return {
+    ...s,
+    assignments: s.assignments.map(x => (x.id === assignmentId ? { ...x, personId, weekId } : x)),
+  };
 }
