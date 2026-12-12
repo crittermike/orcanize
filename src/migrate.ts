@@ -4,7 +4,8 @@ import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
 import { DEFAULT_QUARTER } from './capacityShared.ts';
 
 /** Migrate plan state from older schemas so old plans keep working.
- *  Convert legacy estimates to EM, drop estimates that aren't finite numbers and
+ *  Convert legacy `estimatedWeeks` to EM (and remove it, so a dropped estimate
+ *  can't come back on a later read), drop estimates that aren't finite numbers and
  *  release dates that aren't `YYYY-MM-DD` strings (older plans have none), and
  *  drop milestone references that no longer match a milestone of their project,
  *  cap the title at the server's plan-name length so it matches the plans list,
@@ -19,13 +20,14 @@ export function migrateState(raw: any): PlanState {
   const projects = Array.isArray(raw.projects)
     ? raw.projects.map((p: any) => {
         if (!p) return p;
+        const { estimatedWeeks: _legacyWeeks, ...rest } = p;
         const estimateEM = Number.isFinite(p.estimateEM)
           ? p.estimateEM
           : p.estimateEM == null && Number.isFinite(p.estimatedWeeks)
             ? p.estimatedWeeks / 4
             : undefined;
         return {
-          ...p,
+          ...rest,
           estimateEM,
           releaseDate: typeof p.releaseDate === 'string' && ISO_DAY.test(p.releaseDate) ? p.releaseDate : undefined,
           milestones: sanitizeMilestones(p.milestones),

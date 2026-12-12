@@ -37,6 +37,14 @@ test('drops an estimateEM that is not a finite number', () => {
   assert.equal(deriveCapacity(s).demandEM, 3);
 });
 
+test('consumes estimatedWeeks so a dropped estimate stays dropped after a save and reload', () => {
+  const once = migrateState(base({ projects: [{ id: 'p', estimateEM: '5', estimatedWeeks: 8 }] }));
+  assert.equal(once.projects[0].estimateEM, undefined);
+  assert.equal('estimatedWeeks' in once.projects[0], false);
+  const reloaded = migrateState(JSON.parse(JSON.stringify(once)));
+  assert.equal(reloaded.projects[0].estimateEM, undefined);
+});
+
 test('clears an empty releaseDate and keeps a valid one', () => {
   const s = migrateState(base({ projects: [{ id: 'a', releaseDate: '' }, { id: 'b', releaseDate: '2026-03-02' }] }));
   assert.equal(s.projects[0].releaseDate, undefined);
