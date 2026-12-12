@@ -7,7 +7,8 @@ import { DEFAULT_QUARTER } from './capacityShared.ts';
  *  Convert legacy `estimatedWeeks` to EM (and remove it, so a dropped estimate
  *  can't come back on a later read), drop estimates that aren't finite numbers and
  *  release dates that aren't `YYYY-MM-DD` strings (older plans have none),
- *  drop a project `url` or `notes` and an iteration `goal` that isn't a string
+ *  drop a project `url` or `notes` and an iteration `goal` that isn't a string,
+ *  drop iterations whose `startDate` isn't a real `YYYY-MM-DD` day (the planner's date math throws on it)
  *  (the UI would crash on them), and drop milestone references that no longer match a milestone of their project,
  *  cap the title at the server's plan-name length so it matches the plans list,
  *  drop week notes whose iteration was removed or whose text isn't a string,
@@ -45,7 +46,7 @@ export function migrateState(raw: any): PlanState {
     ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
     : raw.title;
   const iterations = Array.isArray(raw.iterations)
-    ? raw.iterations.map((it: any) => {
+    ? raw.iterations.filter((it: any) => !isRecord(it) || isCalendarDay(it.startDate)).map((it: any) => {
         if (!isRecord(it) || it.goal === undefined || typeof it.goal === 'string') return it;
         const { goal: _goal, ...rest } = it;
         return rest;
@@ -60,6 +61,14 @@ export function migrateState(raw: any): PlanState {
 }
 
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** A `YYYY-MM-DD` string naming a real calendar day (not `2026-13-45`). */
+function isCalendarDay(v: any): boolean {
+  if (typeof v !== 'string' || !ISO_DAY.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
 const QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'] as const;
 
 /** Treat a quarter that isn't an object as absent, default missing or non-finite

@@ -478,18 +478,25 @@ const isQuarter = q =>
   ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'].every(key => Number.isFinite(q[key])) &&
   Array.isArray(q.buffers) &&
   q.buffers.every(b => hasStrings(b, ['id', 'label']) && Number.isFinite(b.pct));
+// A real calendar day as `YYYY-MM-DD`; the planner's date math throws on anything else.
+const isISODay = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+};
 const isWeekNotes = notes => isRecord(notes) && Object.values(notes).every(n => typeof n === 'string');
 
 // Light shape check for client updates: a malformed state would replace the whole plan, and
 // the planner crashes on list entries without the string fields it reads on load (ids, names,
-// project colors, iteration start dates), non-string week notes or a quarter without buffers.
+// project colors, iteration start dates, which must be real `YYYY-MM-DD` days), non-string week notes or a quarter without buffers.
 // Other optional fields stay unchecked.
 const isPlanState = state =>
   isRecord(state) &&
   ['people', 'projects', 'iterations', 'assignments'].every(key => Array.isArray(state[key])) &&
   state.people.every(p => hasStrings(p, ['id', 'name'])) &&
   state.projects.every(p => hasStrings(p, ['id', 'name', 'color'])) &&
-  state.iterations.every(i => hasStrings(i, ['id', 'startDate'])) &&
+  state.iterations.every(i => hasStrings(i, ['id']) && isISODay(i.startDate)) &&
   state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])) &&
   (state.weekNotes === undefined || isWeekNotes(state.weekNotes)) &&
   (state.quarter === undefined || isQuarter(state.quarter));

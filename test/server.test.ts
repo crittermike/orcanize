@@ -204,6 +204,8 @@ test('creates a plan from a given starting state and rejects a malformed one', a
     { ...state, projects: [null] },
     { ...state, people: [{ id: 'p1' }] },
     { ...state, iterations: [{ id: 'i1' }] },
+    { ...state, iterations: [{ id: 'i1', startDate: 'soon' }] },
+    { ...state, iterations: [{ id: 'i1', startDate: '2026-13-45' }] },
     { ...state, assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0' }] },
     { ...state, quarter: { ...state.quarter, buffers: [null] } },
     { ...state, projects: [{ id: 'x', name: 'X', color: 'blue', releaseDate: 20270101 }] },
@@ -320,6 +322,9 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ name: 'No id' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: ['it'] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: [{ id: before.iterations[0].id }] } }));
+  for (const startDate of ['soon', '', '2026-13-45']) {
+    b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: [{ id: before.iterations[0].id, startDate }] } }));
+  }
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ id: 'p1', name: 'No color' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ id: 'p1', color: 'sky' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: [{ id: 'u1' }] } }));
