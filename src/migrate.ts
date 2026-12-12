@@ -92,7 +92,7 @@ const QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks', '
 
 /** Treat a quarter that isn't an object as absent, default missing or non-finite
  *  numbers, give it a `buffers` array, drop buffers without a string id and label
- *  and a finite pct, and clear buffer notes that aren't strings.
+ *  and a finite pct, and clear an engineers note or buffer notes that aren't strings.
  *  Returns the same object when nothing changes. */
 function repairQuarter(quarter: any): any {
   if (!isRecord(quarter)) return undefined;
@@ -100,6 +100,10 @@ function repairQuarter(quarter: any): any {
   const fixed: any = { ...quarter };
   for (const key of QUARTER_NUMBERS) {
     if (!Number.isFinite(quarter[key])) { fixed[key] = DEFAULT_QUARTER[key]; changed = true; }
+  }
+  if (quarter.engineersNote !== undefined && typeof quarter.engineersNote !== 'string') {
+    delete fixed.engineersNote;
+    changed = true;
   }
   if (!Array.isArray(quarter.buffers)) {
     fixed.buffers = [];
