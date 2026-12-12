@@ -1,10 +1,11 @@
 import type { PlanState } from './types';
-import { pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
+import { ISO_DAY, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
 import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
 import { DEFAULT_QUARTER } from './capacityShared.ts';
 
 /** Migrate plan state from older schemas so old plans keep working.
- *  Convert legacy estimates to EM, leave release dates unset on older plans, and
+ *  Convert legacy estimates to EM, drop estimates that aren't finite numbers and
+ *  release dates that aren't `YYYY-MM-DD` strings (older plans have none), and
  *  drop milestone references that no longer match a milestone of their project,
  *  cap the title at the server's plan-name length so it matches the plans list,
  *  drop week notes whose iteration was removed or whose text isn't a string,
@@ -18,12 +19,15 @@ export function migrateState(raw: any): PlanState {
   const projects = Array.isArray(raw.projects)
     ? raw.projects.map((p: any) => {
         if (!p) return p;
+        const estimateEM = Number.isFinite(p.estimateEM)
+          ? p.estimateEM
+          : p.estimateEM == null && Number.isFinite(p.estimatedWeeks)
+            ? p.estimatedWeeks / 4
+            : undefined;
         return {
           ...p,
-          ...(p.estimateEM == null && typeof p.estimatedWeeks === 'number'
-            ? { estimateEM: p.estimatedWeeks / 4 }
-            : {}),
-          releaseDate: p.releaseDate || undefined,
+          estimateEM,
+          releaseDate: typeof p.releaseDate === 'string' && ISO_DAY.test(p.releaseDate) ? p.releaseDate : undefined,
           milestones: sanitizeMilestones(p.milestones),
           ...(p.driId && personIds && !personIds.has(p.driId) ? { driId: null } : {}),
         };
