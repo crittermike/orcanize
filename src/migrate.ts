@@ -1,5 +1,5 @@
 import type { PlanState } from './types';
-import { ISO_DAY, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
+import { isCalendarDay, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
 import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
 import { DEFAULT_QUARTER } from './capacityShared.ts';
 
@@ -37,7 +37,7 @@ export function migrateState(raw: any): PlanState {
         return {
           ...rest,
           estimateEM,
-          releaseDate: typeof p.releaseDate === 'string' && ISO_DAY.test(p.releaseDate) ? p.releaseDate : undefined,
+          releaseDate: isCalendarDay(p.releaseDate) ? p.releaseDate : undefined,
           milestones: sanitizeMilestones(p.milestones),
           ...(p.driId && personIds && !personIds.has(p.driId) ? { driId: null } : {}),
         };
@@ -79,15 +79,6 @@ export function migrateState(raw: any): PlanState {
 
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** A `YYYY-MM-DD` string naming a real calendar day (not `2026-13-45`). */
-function isCalendarDay(v: any): boolean {
-  if (typeof v !== 'string' || !ISO_DAY.test(v)) return false;
-  const [y, m, d] = v.split('-').map(Number);
-  // setUTCFullYear, unlike Date.UTC, doesn't map years 0–99 to 1900–1999.
-  const date = new Date(0);
-  date.setUTCFullYear(y, m - 1, d);
-  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
-}
 const QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'] as const;
 
 /** Treat a quarter that isn't an object as absent, default missing or non-finite

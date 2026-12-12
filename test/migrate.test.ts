@@ -45,6 +45,12 @@ test('consumes estimatedWeeks so a dropped estimate stays dropped after a save a
   assert.equal(reloaded.projects[0].estimateEM, undefined);
 });
 
+test('drops a project releaseDate that is not a real calendar day', () => {
+  const dates = ['2026-02-30', '2026-13-45', '2026-00-10', '2028-02-29', '2026-03-02'];
+  const s = migrateState(base({ projects: dates.map((releaseDate, i) => ({ id: `p${i}`, releaseDate })) }));
+  assert.deepEqual(s.projects.map(p => p.releaseDate), [undefined, undefined, undefined, '2028-02-29', '2026-03-02']);
+});
+
 test('clears an empty releaseDate and keeps a valid one', () => {
   const s = migrateState(base({ projects: [{ id: 'a', releaseDate: '' }, { id: 'b', releaseDate: '2026-03-02' }] }));
   assert.equal(s.projects[0].releaseDate, undefined);
