@@ -1961,6 +1961,7 @@ const DuplicateIcon = () => (
 );
 
 function IterationGoal(props: {
+  iterationNumber: number;
   goal?: string;
   onChange: (s: string) => void;
   onTextFocus: () => void;
@@ -1999,7 +2000,7 @@ function IterationGoal(props: {
           }
         }}
         placeholder={props.placeholder ?? 'Goal for this iteration…'}
-        aria-label="Iteration goal"
+        aria-label={`Iteration ${props.iterationNumber} goal`}
         className={
           'min-w-0 rounded border border-current/30 bg-white/40 px-1.5 py-px text-[10.5px] font-medium tracking-normal normal-case outline-none focus:border-current/60 focus:bg-white/70 ' +
           className
@@ -2012,7 +2013,8 @@ function IterationGoal(props: {
     <button
       type="button"
       onClick={e => { e.stopPropagation(); setEditing(true); }}
-      title={props.goal ? 'Edit iteration goal' : 'Add a goal for this iteration'}
+      title={props.goal ? `Edit iteration ${props.iterationNumber} goal` : `Add a goal for iteration ${props.iterationNumber}`}
+      aria-label={props.goal ? `Edit iteration ${props.iterationNumber} goal: ${props.goal}` : `Add a goal for iteration ${props.iterationNumber}`}
       className={
         'min-w-0 truncate rounded px-1.5 py-px text-left text-[10.5px] font-medium tracking-normal normal-case transition hover:bg-white/50 ' +
         (props.goal ? 'opacity-90 ' : 'italic ' + ITER_REVEAL + ' ') +
@@ -2322,6 +2324,7 @@ function Chart(props: {
                   </div>
                   {!isCollapsed && (
                     <IterationGoal
+                      iterationNumber={idx + 1}
                       goal={iter.goal}
                       onChange={g => props.setIterationGoal(iter.id, g)}
                       onTextFocus={props.onTextFocus}
@@ -3426,6 +3429,7 @@ function ChartTransposed(props: {
                 </div>
                 {!isCollapsed && (
                   <IterationGoal
+                    iterationNumber={iterIdx + 1}
                     goal={iter.goal}
                     onChange={g => props.setIterationGoal(iter.id, g)}
                     onTextFocus={props.onTextFocus}

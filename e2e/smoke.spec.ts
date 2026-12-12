@@ -64,8 +64,12 @@ test('the new plan, project filter and iteration goal inputs have accessible nam
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeFocused();
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: '+ goal' }).first().click();
-  await expect(page.getByRole('textbox', { name: 'Iteration goal' })).toBeFocused();
+  await page.getByRole('button', { name: 'Add a goal for iteration 2' }).click();
+  await expect(page.getByRole('textbox', { name: 'Iteration 2 goal' })).toBeFocused();
+  await page.keyboard.type('Ship exports');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toHaveText('Ship exports');
+  await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toHaveText('+ goal');
 });
 
 test('person reorder buttons show on keyboard focus and name their action in both orientations', async ({ page, request }) => {
@@ -833,6 +837,8 @@ test('iteration header controls name their iteration in both orientations', asyn
   }
   await expect(page.getByLabel('Iteration 2 start date', { exact: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Remove iteration', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add a goal for iteration 2', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '+ goal', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
@@ -841,6 +847,9 @@ test('iteration header controls name their iteration in both orientations', asyn
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
   }
   await expect(page.getByLabel('Iteration 1 start date', { exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Add a goal for iteration 3', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Iteration 3 goal', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Remove iteration 2', exact: true }).click();
   await expect.poll(iterationCount).toBe(before - 1);
