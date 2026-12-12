@@ -44,6 +44,18 @@ test('deducts first-responder weeks and buffers using the canonical EM conversio
   assert.equal(capacity.capacityEM, 13.5);
 });
 
+test('first-responder weeks beyond team weeks leave zero capacity, not negative', () => {
+  const capacity = deriveCapacity(state({
+    quarter: { engineers: 2, weeksInQuarter: 13, firstResponderWeeks: 30, weeksPerEM: WEEKS_PER_EM, buffers: [] },
+    projects: [{ id: 'p1', name: 'P1', color: '#000', driId: null, estimateEM: 2 }],
+  }));
+
+  assert.equal(capacity.teamWeeks, 26);
+  assert.equal(capacity.minusFR, 0);
+  assert.equal(capacity.capacityEM, 0);
+  assert.equal(capacity.gap, -2);
+});
+
 test('excludes descoped projects from demand', () => {
   const capacity = deriveCapacity(state({
     projects: [

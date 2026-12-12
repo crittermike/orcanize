@@ -76,7 +76,8 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
 
   // Clamp inputs so negative values saved by older plans can't add capacity.
   const teamWeeks = clampToRange(quarter.engineers || 0, 0) * clampToRange(quarter.weeksInQuarter || 0, 0);
-  const minusFR = teamWeeks - clampToRange(quarter.firstResponderWeeks || 0, 0);
+  // First-responder duty can use up the whole team, not more.
+  const minusFR = Math.max(0, teamWeeks - clampToRange(quarter.firstResponderWeeks || 0, 0));
   const bufferPctSum = (quarter.buffers || []).reduce((s, b) => s + clampToRange(b.pct || 0, 0, 100), 0);
   const remainingPct = Math.max(0, 100 - bufferPctSum);
   const capacityEM = hasConfiguredQuarter
