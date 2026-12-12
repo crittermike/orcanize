@@ -50,9 +50,13 @@ export function migrateState(raw: any): PlanState {
         return rest;
       })
     : raw.iterations;
+  // An id is only dropped when no iteration with it survives (older plans can repeat ids).
+  const keptIterationIds = new Set(Array.isArray(iterations) ? iterations.filter(isRecord).map((it: any) => it.id) : []);
   const droppedIterationIds = new Set(
     Array.isArray(raw.iterations)
-      ? raw.iterations.filter((it: any) => isRecord(it) && !isCalendarDay(it.startDate)).map((it: any) => it.id)
+      ? raw.iterations
+          .filter((it: any) => isRecord(it) && !isCalendarDay(it.startDate) && !keptIterationIds.has(it.id))
+          .map((it: any) => it.id)
       : [],
   );
   const keptAssignments = Array.isArray(raw.assignments) && droppedIterationIds.size
@@ -76,7 +80,9 @@ const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isA
 function isCalendarDay(v: any): boolean {
   if (typeof v !== 'string' || !ISO_DAY.test(v)) return false;
   const [y, m, d] = v.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
+  // setUTCFullYear, unlike Date.UTC, doesn't map years 0–99 to 1900–1999.
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 const QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'] as const;

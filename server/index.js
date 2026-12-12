@@ -482,9 +482,36 @@ const isQuarter = q =>
 const isISODay = value => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
+  // setUTCFullYear, unlike Date.UTC, doesn't map years 0–99 to 1900–1999.
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 };
+const isRecordValue = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const weekIteration = weekId => weekId.slice(0, weekId.lastIndexOf(':'));
+// Tabs loaded before start dates were checked can still hold a string one the planner now drops
+// (`src/migrate.ts`). Drop those iterations, and the assignments and week notes of any id
+// with no surviving iteration, so the tab's other edits are still saved. Returns the same
+// object when nothing is dropped.
+function withoutMalformedIterations(state) {
+  if (!isRecordValue(state) || !Array.isArray(state.iterations)) return state;
+  const malformed = i => isRecordValue(i) && typeof i.startDate === 'string' && !isISODay(i.startDate);
+  const iterations = state.iterations.filter(i => !malformed(i));
+  if (iterations.length === state.iterations.length) return state;
+  const kept = new Set(iterations.filter(isRecordValue).map(i => i.id));
+  const dropped = new Set(state.iterations
+    .filter(i => malformed(i) && !kept.has(i.id))
+    .map(i => i.id));
+  const out = { ...state, iterations };
+  if (Array.isArray(state.assignments)) {
+    out.assignments = state.assignments.filter(a =>
+      !isRecordValue(a) || typeof a.weekId !== 'string' || !dropped.has(weekIteration(a.weekId)));
+  }
+  if (isRecordValue(state.weekNotes)) {
+    out.weekNotes = Object.fromEntries(Object.entries(state.weekNotes).filter(([k]) => !dropped.has(weekIteration(k))));
+  }
+  return out;
+}
 const isWeekNotes = notes => isRecord(notes) && Object.values(notes).every(n => typeof n === 'string');
 
 // Light shape check for client updates: a malformed state would replace the whole plan, and
@@ -570,18 +597,22 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('message', (raw) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
-      if (msg.type === 'update' && isPlanState(msg.state)) {
-        const title = msg.state.title;
+      if (msg.type !== 'update') return;
+      const state = withoutMalformedIterations(msg.state);
+      if (isPlanState(state)) {
+        const title = state.title;
         const name = typeof title === 'string' ? title.trim().slice(0, MAX_NAME_LENGTH) : '';
         const target = ws._slug;
         const { changes } = target
-          ? updatePlan.run(JSON.stringify(msg.state), name, Date.now(), target)
+          ? updatePlan.run(JSON.stringify(state), name, Date.now(), target)
           : { changes: 0 };
         if (changes === 0) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
           return;
         }
-        broadcast(target, ws, { type: 'state', state: msg.state });
+        broadcast(target, ws, { type: 'state', state });
+        // The sender still holds what it sent, so show it what was saved.
+        if (state !== msg.state) ws.send(JSON.stringify({ type: 'state', state }));
       }
     });
 

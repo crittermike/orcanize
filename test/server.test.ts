@@ -322,9 +322,6 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ name: 'No id' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: ['it'] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: [{ id: before.iterations[0].id }] } }));
-  for (const startDate of ['soon', '', '2026-13-45']) {
-    b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: [{ id: before.iterations[0].id, startDate }] } }));
-  }
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ id: 'p1', name: 'No color' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ id: 'p1', color: 'sky' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: [{ id: 'u1' }] } }));
@@ -345,6 +342,39 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   const msg = await a.next();
   assert.deepEqual(msg.state, valid);
   assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, valid);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('saves WebSocket updates without iterations whose start date is malformed', async () => {
+  const slug = await createPlan('Dates');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  assert.equal((await a.next()).peers, 2);
+  const before = (await api('GET', `/api/plans/${slug}`)).body.state;
+  const iterations = [
+    { id: 'ok', startDate: '0096-02-29' },
+    { id: 'word', startDate: 'soon' },
+    { id: 'dup', startDate: '2026-01-05' },
+    { id: 'dup', startDate: '2026-02-30' },
+  ];
+  const assignments = [
+    { id: 'a1', personId: 'u', weekId: 'ok:0', projectId: 'p' },
+    { id: 'a2', personId: 'u', weekId: 'word:1', projectId: 'p' },
+    { id: 'a3', personId: 'u', weekId: 'dup:0', projectId: 'p' },
+  ];
+  const weekNotes = { 'ok:0': 'Keep', 'word:0': 'Drop', 'dup:1': 'Keep too' };
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, title: 'Edited', iterations, assignments, weekNotes } }));
+  const saved = {
+    ...before,
+    title: 'Edited',
+    iterations: [iterations[0], iterations[2]],
+    assignments: [assignments[0], assignments[2]],
+    weekNotes: { 'ok:0': 'Keep', 'dup:1': 'Keep too' },
+  };
+  assert.deepEqual((await a.next()).state, saved);
+  assert.deepEqual((await b.next()).state, saved);
+  assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, saved);
   a.ws.close();
   b.ws.close();
 });
