@@ -319,6 +319,10 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: [null, { id: 1 }], assignments: [{ id: 'a' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ name: 'No id' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: ['it'] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: [{ id: before.iterations[0].id }] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ id: 'p1', name: 'No color' }] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ id: 'p1', color: 'sky' }] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: [{ id: 'u1' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, assignments: [{ id: 'a', personId: 'p', weekId: 'w' }] } }));
   const weekId = `${before.iterations[0].id}:0`;
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, weekNotes: { [weekId]: 5 } } }));
