@@ -1,0 +1,29 @@
+export const CREATE_PLAN_FALLBACK = 'Could not create the plan. Try again.';
+
+/**
+ * A readable message for a failed `POST /api/plans`: the JSON body's
+ * `message`, else its `error` when it's prose rather than a code like
+ * `invalid_state`, else a generic line with the status. Never blank, raw JSON
+ * or HTML.
+ */
+export function createPlanErrorMessage(status: number, body: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    parsed = null;
+  }
+  if (parsed && typeof parsed === 'object') {
+    const { message, error } = parsed as { message?: unknown; error?: unknown };
+    for (const text of [message, error]) {
+      if (typeof text !== 'string') continue;
+      const trimmed = text.trim();
+      if (trimmed && !/^[a-z0-9]+(_[a-z0-9]+)+$/i.test(trimmed)) {
+        return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+      }
+    }
+  }
+  return status ? `${CREATE_PLAN_FALLBACK} (HTTP ${status})` : CREATE_PLAN_FALLBACK;
+}
+
+export class CreatePlanError extends Error {}
