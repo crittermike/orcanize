@@ -72,6 +72,46 @@ test('the new plan, project filter and iteration goal inputs have accessible nam
   await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toHaveText('+ goal');
 });
 
+test('Escape in an iteration goal discards the edit in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Goal escape' } })).json();
+  const goals = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.map((i: { goal?: string }) => i.goal ?? '');
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const input = page.getByRole('textbox', { name: 'Iteration 2 goal' });
+
+  await page.getByRole('button', { name: 'Add a goal for iteration 2' }).click();
+  await page.keyboard.type('Ship exports');
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toBeVisible();
+  await expect.poll(async () => (await goals())[1]).toBe('Ship exports');
+
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' }).click();
+    await expect(input).toBeFocused();
+    await page.keyboard.type(' later');
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toHaveText('Ship exports');
+
+    await page.getByRole('button', { name: 'Add a goal for iteration 1' }).click();
+    await page.keyboard.type('should be discarded');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toHaveText('+ goal');
+  }
+
+  await page.waitForTimeout(500);
+  expect((await goals()).slice(0, 2)).toEqual(['', 'Ship exports']);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toBeVisible();
+});
+
 test('person reorder buttons show on keyboard focus and name their action in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Reorder' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
