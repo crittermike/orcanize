@@ -3,6 +3,7 @@ import { isPlainLeftClick, navigate } from './router';
 import type { PlanSummary } from './types';
 import { forgetVisit, getVisited } from './visited';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
+import { CREATE_PLAN_FALLBACK, CreatePlanError, createPlanErrorMessage } from './createPlanError';
 
 const slugifyClient = (s: string) =>
   s
@@ -92,11 +93,12 @@ export function Home() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: name.trim() }),
       });
-      if (!r.ok) throw new Error(await r.text());
+      if (!r.ok) throw new CreatePlanError(createPlanErrorMessage(r.status, await r.text().catch(() => '')));
       const { slug } = await r.json();
       navigate('/' + slug);
-    } catch (e: any) {
-      setError(e?.message ?? 'Failed to create plan');
+    } catch (e) {
+      // Network failures and unreadable success bodies get the generic line.
+      setError(e instanceof CreatePlanError && e.message ? e.message : CREATE_PLAN_FALLBACK);
       setSubmitting(false);
     }
   };

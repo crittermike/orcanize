@@ -812,16 +812,26 @@ test('password and new-plan errors are announced and point their field at the me
   await expect(password).toHaveAttribute('aria-invalid', 'true');
   await expect(password).toHaveAccessibleDescription('Wrong password.');
 
+  let createResponse = { status: 500, body: 'Server unavailable' };
   await page.route('/api/plans', route => route.request().method() === 'POST'
-    ? route.fulfill({ status: 500, body: 'Server unavailable' })
+    ? route.fulfill(createResponse)
     : route.continue());
   await page.goto('/');
   const name = page.getByRole('textbox', { name: 'Create a new plan' });
+  const createButton = page.getByRole('button', { name: 'Create plan' });
   await name.fill('Will fail');
-  await page.getByRole('button', { name: 'Create plan' }).click();
-  await expect(page.getByRole('alert')).toHaveText('Server unavailable');
+  await createButton.click();
+  const generic = 'Could not create the plan. Try again. (HTTP 500)';
+  await expect(page.getByRole('alert')).toHaveText(generic);
   await expect(name).toHaveAttribute('aria-invalid', 'true');
-  await expect(name).toHaveAccessibleDescription('Server unavailable');
+  await expect(name).toHaveAccessibleDescription(generic);
+  await expect(createButton).toBeEnabled();
+
+  createResponse = { status: 400, body: JSON.stringify({ error: 'name required' }) };
+  await createButton.click();
+  await expect(page.getByRole('alert')).toHaveText('Name required');
+  await expect(name).toHaveAccessibleDescription('Name required');
+  await expect(createButton).toBeEnabled();
 });
 
 test('iteration header controls name their iteration in both orientations', async ({ page, request }) => {
