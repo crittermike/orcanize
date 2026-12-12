@@ -34,6 +34,8 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
+  await expect(frWeeks).toHaveAccessibleDescription('Total person-weeks reserved for on-call rotation');
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('Buffer');
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
@@ -896,7 +898,32 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Milestoned', exact: true }).click();
   await expect(page.getByRole('dialog').locator('a[href="https://example.com/project"]')).toHaveCount(1);
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'URL', exact: true })).toHaveValue('https://example.com/project');
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open project URL', exact: true })).toBeVisible();
   await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
+});
+
+test('a first responder weeks mismatch keeps the field name and a separate sync button', async ({ page, request }) => {
+  const state = {
+    title: 'FR',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__fr__' }],
+    quarter: { engineers: 1, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'FR', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
+  await expect(frWeeks).toHaveValue('0');
+  await expect(frWeeks).toHaveAccessibleDescription('1 marked in plan — click to sync');
+  await dialog.getByRole('button', { name: '1 marked in plan — click to sync' }).click();
+  await expect(frWeeks).toHaveValue('1');
 });
 
 test('the password dialog is a modal that traps focus and returns it on close', async ({ page, request }) => {
