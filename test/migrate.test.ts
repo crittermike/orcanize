@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveCapacity } from '../src/capacityShared.ts';
 import { migrateState } from '../src/migrate.ts';
+import { nextQuarterName } from '../src/nextQuarter.ts';
+import { exportPlanMarkdown } from '../src/exportMarkdown.ts';
 
 const base = (over: Record<string, unknown> = {}) => ({
   title: 'T', people: [], projects: [], iterations: [], assignments: [], ...over,
@@ -94,6 +96,13 @@ test('caps an over-long title at the server plan-name length', () => {
   const long = 'x'.repeat(250);
   assert.equal(migrateState(base({ title: long })).title, long.slice(0, 200));
   assert.equal(migrateState(base({ title: 'Short' })).title, 'Short');
+});
+
+test('replaces a title that is not a string with an empty one', () => {
+  const s = migrateState(base({ title: 5 }));
+  assert.equal(s.title, '');
+  assert.equal(nextQuarterName(s.title), 'Plan (next)');
+  assert.match(exportPlanMarkdown(s, deriveCapacity(s), [], []), /^# Quarter plan/);
 });
 
 test('drops week notes whose iteration no longer exists', () => {
