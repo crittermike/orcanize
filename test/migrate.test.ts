@@ -157,7 +157,7 @@ test('drops a project url or notes and an iteration goal that are not strings', 
   assert.equal(s.iterations[1].goal, 'Ship');
 });
 
-test('drops iterations whose startDate is not a real YYYY-MM-DD day, and their week notes', () => {
+test('drops iterations whose startDate is not a real YYYY-MM-DD day, and their assignments and week notes', () => {
   const s = migrateState(base({
     iterations: [
       { id: 'ok', startDate: '2026-01-05' },
@@ -167,8 +167,15 @@ test('drops iterations whose startDate is not a real YYYY-MM-DD day, and their w
       { id: 'feb', startDate: '2026-02-30' },
       { id: 'missing' },
     ],
+    assignments: [
+      { id: 'a1', personId: 'u', weekId: 'ok:0', projectId: 'p' },
+      { id: 'a2', personId: 'u', weekId: 'word:0', projectId: 'p' },
+      { id: 'a3', personId: 'u', weekId: 'word:1', projectId: '__fr__' },
+      { id: 'a4', personId: 'u', weekId: 'feb:1', projectId: 'p' },
+    ],
     weekNotes: { 'ok:0': 'Keep', 'word:0': 'Drop' },
   }));
   assert.deepEqual(s.iterations.map(i => i.id), ['ok']);
+  assert.deepEqual(s.assignments.map(a => a.id), ['a1']);
   assert.deepEqual(s.weekNotes, { 'ok:0': 'Keep' });
 });
