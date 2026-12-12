@@ -17,3 +17,13 @@ test('error codes and blank strings fall back to the generic message', () => {
   assert.equal(createPlanErrorMessage(413, '{"error":"too_large"}'), `${CREATE_PLAN_FALLBACK} (HTTP 413)`);
   assert.equal(createPlanErrorMessage(400, '{"error":"  ","message":""}'), `${CREATE_PLAN_FALLBACK} (HTTP 400)`);
 });
+
+test('markup and serialized JSON in message or error fall back', () => {
+  const generic = `${CREATE_PLAN_FALLBACK} (HTTP 502)`;
+  assert.equal(createPlanErrorMessage(502, JSON.stringify({ message: '<h1>Bad Gateway</h1>' })), generic);
+  assert.equal(createPlanErrorMessage(502, JSON.stringify({ error: '<html><body>Bad</body></html>' })), generic);
+  assert.equal(createPlanErrorMessage(502, JSON.stringify({ message: '{"error":"x"}' })), generic);
+  assert.equal(createPlanErrorMessage(502, JSON.stringify({ error: '["a"]' })), generic);
+  assert.equal(createPlanErrorMessage(400, JSON.stringify({ message: '<b>x</b>', error: 'name required' })), 'Name required');
+  assert.equal(createPlanErrorMessage(400, JSON.stringify({ error: 'name must be < 80 chars' })), 'Name must be < 80 chars');
+});
