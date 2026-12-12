@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addCalendarDays, milestoneLabel, milestoneOf, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
-  setAssignmentMilestone, syncGitHubMilestones,
+  setAssignmentMilestone, syncGitHubMilestones, withAssignmentAdded, withAssignmentMoved,
 } from '../src/milestones.ts';
 import type { Assignment, PlanState, Project } from '../src/types.ts';
 
@@ -191,4 +191,31 @@ test('setAssignmentMilestone moves an assignment, or merges it into an identical
   assert.deepEqual(setAssignmentMilestone(state, 'a', 'm2').assignments, [asg('a', 'p', 'm2'), asg('b', 'p')]);
   assert.deepEqual(setAssignmentMilestone(state, 'b', 'm1').assignments, [asg('a', 'p', 'm1')]);
   assert.deepEqual(setAssignmentMilestone(state, 'a', undefined).assignments, [asg('b', 'p')]);
+});
+
+test('adding or moving an assignment that changes nothing returns the same plan', () => {
+  const s = {
+    title: 'T', people: [], iterations: [],
+    projects: [{ id: 'p', name: 'P', color: 'blue' }],
+    assignments: [{ id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' }],
+  } as unknown as PlanState;
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:0', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:0', projectId: 'p', milestoneId: 'gone' }, 'n'), s);
+  assert.equal(withAssignmentMoved(s, 'a1', 'u1', 'w:0'), s);
+  assert.equal(withAssignmentMoved(s, 'missing', 'u2', 'w:1'), s);
+  assert.deepEqual(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p' }, 'n').assignments[1],
+    { id: 'n', personId: 'u1', weekId: 'w:1', projectId: 'p' });
+  assert.deepEqual(withAssignmentMoved(s, 'a1', 'u2', 'w:1').assignments,
+    [{ id: 'a1', personId: 'u2', weekId: 'w:1', projectId: 'p' }]);
+});
+
+test('moving an assignment onto the same slot merges it', () => {
+  const s = {
+    title: 'T', people: [], iterations: [], projects: [],
+    assignments: [
+      { id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' },
+      { id: 'a2', personId: 'u2', weekId: 'w:0', projectId: 'p' },
+    ],
+  } as unknown as PlanState;
+  assert.deepEqual(withAssignmentMoved(s, 'a1', 'u2', 'w:0').assignments.map(a => a.id), ['a2']);
 });

@@ -326,6 +326,8 @@ export function QuarterModal({
   installDefaultBuffers,
   onTextFocus,
   onTextBlur,
+  onNumberFocus,
+  onNumberBlur,
 }: {
   open: boolean;
   onClose: () => void;
@@ -340,11 +342,22 @@ export function QuarterModal({
   installDefaultBuffers: () => void;
   onTextFocus: () => void;
   onTextBlur: () => void;
+  /** Number fields: updateQuarter / updateBuffer record one undo step per focused edit. */
+  onNumberFocus: () => void;
+  onNumberBlur: () => void;
 }) {
   // Escape can close the modal mid-edit without a blur; still record the edit.
   const onTextBlurRef = useRef(onTextBlur);
   onTextBlurRef.current = onTextBlur;
-  useEffect(() => () => onTextBlurRef.current(), []);
+  const onNumberBlurRef = useRef(onNumberBlur);
+  onNumberBlurRef.current = onNumberBlur;
+  useEffect(
+    () => () => {
+      onTextBlurRef.current();
+      onNumberBlurRef.current();
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -401,6 +414,8 @@ export function QuarterModal({
               label="Engineers"
               value={quarter.engineers}
               onChange={n => updateQuarter({ engineers: n })}
+              onFocus={onNumberFocus}
+              onBlur={onNumberBlur}
               step={0.25}
               min={0}
             />
@@ -408,6 +423,8 @@ export function QuarterModal({
               label="Weeks in quarter"
               value={quarter.weeksInQuarter}
               onChange={n => updateQuarter({ weeksInQuarter: n })}
+              onFocus={onNumberFocus}
+              onBlur={onNumberBlur}
               step={1}
               min={1}
             />
@@ -415,6 +432,8 @@ export function QuarterModal({
               label="First responder weeks"
               value={quarter.firstResponderWeeks}
               onChange={n => updateQuarter({ firstResponderWeeks: n })}
+              onFocus={onNumberFocus}
+              onBlur={onNumberBlur}
               step={1}
               min={0}
               hint={
@@ -513,6 +532,8 @@ export function QuarterModal({
                             aria-label={`Percent for ${rowName}`}
                             value={b.pct}
                             onChange={e => updateBuffer(b.id, { pct: numberInputValue(e.target.value, 0, 100) ?? 0 })}
+                            onFocus={onNumberFocus}
+                            onBlur={onNumberBlur}
                             className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                           />
                           <span className="ml-0.5 text-[11px] text-ink-400">%</span>
@@ -1098,6 +1119,8 @@ function NumberField({
   label,
   value,
   onChange,
+  onFocus,
+  onBlur,
   step = 1,
   min,
   max,
@@ -1108,6 +1131,8 @@ function NumberField({
   label: string;
   value: number;
   onChange: (n: number) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   step?: number;
   min?: number;
   max?: number;
@@ -1147,7 +1172,9 @@ function NumberField({
           const n = numberInputValue(text, min, max) ?? clampToRange(0, min, max);
           setText(String(n));
           if (n !== shown) onChange(n);
+          onBlur?.();
         }}
+        onFocus={onFocus}
         className="block w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-[14px] tabular-nums text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
       />
       {hint && (

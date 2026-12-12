@@ -6,6 +6,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WebSocket as WsClient } from 'ws';
+import { JSON_BODY_LIMIT_BYTES } from '../server/limits.js';
 
 const SERVER = path.resolve(import.meta.dirname, '..', 'server', 'index.js');
 const dataDir = mkdtempSync(path.join(tmpdir(), 'planner-test-'));
@@ -166,6 +167,20 @@ test('creates plans with unique slugs and serves them', async () => {
   assert.equal((await api('GET', '/api/plans/missing')).status, 404);
 });
 
+test('never gives a plan the reserved slugs api or ws', async () => {
+  const apiSlug = await createPlan('API');
+  const wsSlug = await createPlan('WS');
+  assert.equal(apiSlug, 'api-2');
+  assert.equal(wsSlug, 'ws-2');
+
+  for (const slug of ['api', 'ws']) {
+    const renamed = await api('POST', `/api/plans/${wsSlug}/rename`, { slug });
+    assert.equal(renamed.status, 409);
+    assert.equal(renamed.body.error, 'slug_exists');
+  }
+  assert.equal((await api('GET', `/api/plans/${wsSlug}`)).status, 200);
+});
+
 test('creates a plan from a given starting state and rejects a malformed one', async () => {
   const state = {
     title: 'ignored',
@@ -197,6 +212,34 @@ test('creates a plan from a given starting state and rejects a malformed one', a
   ]) {
     assert.equal((await api('POST', '/api/plans', { name: 'Bad', state: bad })).status, 400);
   }
+});
+
+test('rejects non-string plan names and answers malformed JSON with a JSON error', async () => {
+  const before = (await api('GET', '/api/plans')).body;
+  for (const name of [{ a: 1 }, 42, ['x'], true]) {
+    const { status, body } = await api('POST', '/api/plans', { name });
+    assert.equal(status, 400);
+    assert.equal(body.error, 'name required');
+  }
+  // The list is capped at 100, newest first, so a created plan would change its entries, not always its length.
+  assert.deepEqual((await api('GET', '/api/plans')).body, before);
+
+  const res = await fetch(`${base()}/api/plans`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{bad',
+  });
+  assert.equal(res.status, 400);
+  assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+  assert.equal((await res.json()).error, 'invalid_json');
+
+  const big = await fetch(`${base()}/api/plans`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Big', pad: 'x'.repeat(JSON_BODY_LIMIT_BYTES) }),
+  });
+  assert.equal(big.status, 413);
+  assert.equal((await big.json()).error, 'too_large');
 });
 
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
@@ -276,9 +319,23 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: [null, { id: 1 }], assignments: [{ id: 'a' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ name: 'No id' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: ['it'] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, iterations: [{ id: before.iterations[0].id }] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ id: 'p1', name: 'No color' }] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, projects: [{ id: 'p1', color: 'sky' }] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, people: [{ id: 'u1' }] } }));
   b.ws.send(JSON.stringify({ type: 'update', state: { ...before, assignments: [{ id: 'a', personId: 'p', weekId: 'w' }] } }));
+  const weekId = `${before.iterations[0].id}:0`;
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, weekNotes: { [weekId]: 5 } } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, weekNotes: [] } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, quarter: { engineers: 5 } } }));
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, quarter: null } }));
   // Updates are handled in order, so the next broadcast must be this valid one.
-  const valid = { ...before, title: 'Valid' };
+  const valid = {
+    ...before,
+    title: 'Valid',
+    weekNotes: { [weekId]: 'Offsite' },
+    quarter: { engineers: 5, weeksInQuarter: 13, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [{ id: 'b', label: 'Buffer', pct: 5 }] },
+  };
   b.ws.send(JSON.stringify({ type: 'update', state: valid }));
   const msg = await a.next();
   assert.deepEqual(msg.state, valid);

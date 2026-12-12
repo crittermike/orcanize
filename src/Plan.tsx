@@ -26,6 +26,8 @@ import {
   removeMilestone as removeMilestoneFromState,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
+  withAssignmentAdded,
+  withAssignmentMoved,
   type ScheduledRelease,
 } from './milestones';
 import type { Assignment, Milestone, Project } from './types';
@@ -33,12 +35,13 @@ import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
-import { currentWeekId as findCurrentWeekId } from './weeks';
+import { completeDateInput, currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
+import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { markTeamOff, peopleMissingTimeOff } from './teamWeekOff';
 
@@ -551,7 +554,7 @@ function PlanView({
   }, []);
   const onTextBlur = useCallback(() => {
     const snap = textSnapshotRef.current;
-    if (snap && snap !== stateRef.current) {
+    if (snap && textEditChanged(snap, stateRef.current)) {
       undoStackRef.current.push(snap);
       if (undoStackRef.current.length > UNDO_CAP) undoStackRef.current.splice(0, undoStackRef.current.length - UNDO_CAP);
       redoStackRef.current = [];
@@ -560,6 +563,21 @@ function PlanView({
     }
     textSnapshotRef.current = null;
   }, []);
+
+  // For number fields: one undo step per focused edit, taken before its first change
+  const numberEditRef = useRef<{ active: boolean; pushed: boolean }>({ active: false, pushed: false });
+  const onNumberFocus = useCallback(() => {
+    numberEditRef.current = { active: true, pushed: false };
+  }, []);
+  const onNumberBlur = useCallback(() => {
+    numberEditRef.current = { active: false, pushed: false };
+  }, []);
+  const numberEditCheckpoint = () => {
+    const edit = numberEditRef.current;
+    if (edit.active && edit.pushed) return;
+    pushUndo();
+    if (edit.active) edit.pushed = true;
+  };
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -587,7 +605,7 @@ function PlanView({
   const renamePerson = (id: ID, name: string) =>
     setState(s => ({ ...s, people: s.people.map(p => (p.id === id ? { ...p, name } : p)) }));
   const updateProject = (id: ID, patch: Partial<Project>) => {
-    if ('releaseDate' in patch && stateRef.current.projects.find(p => p.id === id)?.releaseDate !== patch.releaseDate) {
+    if (changesDiscreteField(stateRef.current.projects.find(p => p.id === id), patch, PROJECT_TEXT_FIELDS)) {
       pushUndo();
     }
     setState(s => ({
@@ -598,7 +616,7 @@ function PlanView({
   const updateMilestone = (projectId: ID, milestoneId: ID, patch: Partial<Omit<Milestone, 'id'>>) => {
     const current = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
     if (!current) return;
-    if ('releaseDate' in patch && current.releaseDate !== patch.releaseDate) pushUndo();
+    if (changesDiscreteField(current, patch, MILESTONE_TEXT_FIELDS)) pushUndo();
     setState(s => ({
       ...s,
       projects: s.projects.map(p => (p.id === projectId
@@ -675,14 +693,23 @@ function PlanView({
     }));
   };
   // Runs whenever scope tracking loads the project's epic. No undo entry: it mirrors GitHub.
+  // A pending text-edit snapshot gets the same sync (same new IDs), so undoing that edit keeps it.
   const syncMilestones = useCallback((projectId: ID, found: { name: string; url: string }[]) => {
-    setState(s => {
+    const ids = new Map<string, ID>();
+    const makeId = (url: string) => {
+      let id = ids.get(url);
+      if (!id) ids.set(url, (id = uid()));
+      return id;
+    };
+    const apply = (s: State): State => {
       const project = s.projects.find(p => p.id === projectId);
       if (!project) return s;
-      const milestones = syncGitHubMilestones(project.milestones, found, uid);
+      const milestones = syncGitHubMilestones(project.milestones, found, makeId);
       if (milestones === project.milestones) return s;
       return { ...s, projects: s.projects.map(p => (p.id === projectId ? { ...p, milestones } : p)) };
-    });
+    };
+    if (textSnapshotRef.current) textSnapshotRef.current = apply(textSnapshotRef.current);
+    setState(apply);
   }, [setState]);
   const removeMilestone = (projectId: ID, milestoneId: ID) => {
     const milestone = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
@@ -745,7 +772,7 @@ function PlanView({
       };
     });
   const updateQuarter = (patch: Partial<NonNullable<State['quarter']>>) => {
-    pushUndo();
+    numberEditCheckpoint();
     setState(s => {
       const current = ensureQuarter(s);
       return { ...s, quarter: { ...current, ...patch } };
@@ -765,7 +792,7 @@ function PlanView({
     });
   };
   const updateBuffer = (bufferId: ID, patch: Partial<{ label: string; pct: number; note?: string }>) => {
-    pushUndo();
+    numberEditCheckpoint();
     setState(s => {
       const current = ensureQuarter(s);
       return {
@@ -903,30 +930,16 @@ function PlanView({
     });
   };
   const addAssignment = (personId: ID, weekId: string, projectId: ID, milestoneId?: ID) => {
+    const slot = { personId, weekId, projectId, milestoneId };
+    const id = uid();
+    if (withAssignmentAdded(stateRef.current, slot, id) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const valid = milestoneOf(s.projects.find(p => p.id === projectId), milestoneId) ? milestoneId : undefined;
-      const next: Assignment = valid
-        ? { id: uid(), personId, weekId, projectId, milestoneId: valid }
-        : { id: uid(), personId, weekId, projectId };
-      if (s.assignments.some(a => sameSlot(a, next))) return s;
-      return { ...s, assignments: [...s.assignments, next] };
-    });
+    setState(s => withAssignmentAdded(s, slot, id));
   };
   const moveAssignment = (assignmentId: ID, personId: ID, weekId: string) => {
+    if (withAssignmentMoved(stateRef.current, assignmentId, personId, weekId) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const a = s.assignments.find(x => x.id === assignmentId);
-      if (!a) return s;
-      const dup = s.assignments.some(
-        x => x.id !== assignmentId && sameSlot(x, { ...a, personId, weekId }),
-      );
-      if (dup) return { ...s, assignments: s.assignments.filter(x => x.id !== assignmentId) };
-      return {
-        ...s,
-        assignments: s.assignments.map(x => (x.id === assignmentId ? { ...x, personId, weekId } : x)),
-      };
-    });
+    setState(s => withAssignmentMoved(s, assignmentId, personId, weekId));
   };
   const removeAssignment = (id: ID) => {
     pushUndo();
@@ -1509,6 +1522,8 @@ function PlanView({
         editBufferText={editBufferText}
         onTextFocus={onTextFocus}
         onTextBlur={onTextBlur}
+        onNumberFocus={onNumberFocus}
+        onNumberBlur={onNumberBlur}
         removeBuffer={removeBuffer}
         installDefaultBuffers={installDefaultBuffers}
       />
@@ -1519,13 +1534,20 @@ function PlanView({
         people={state.people}
         plannedEM={cap.plannedEMByProject[editingProject.id] ?? 0}
         onUpdate={patch => updateProject(editingProject.id, patch)}
+        onTextFocus={onTextFocus}
+        onTextBlur={onTextBlur}
         onAddMilestones={items => addMilestones(editingProject.id, items)}
         onSyncMilestones={found => syncMilestones(editingProject.id, found)}
         onUpdateMilestone={(milestoneId, patch) => updateMilestone(editingProject.id, milestoneId, patch)}
         onRemoveMilestone={milestoneId => removeMilestone(editingProject.id, milestoneId)}
         assignedByMilestone={assignedByMilestone}
         onRemove={() => removeProject(editingProject.id)}
-        onClose={() => { setEditingProjectId(null); setIsAddingProject(false); }}
+        onClose={() => {
+          // Unmounting the focused field fires no blur, so record its pending text edit now.
+          onTextBlur();
+          setEditingProjectId(null);
+          setIsAddingProject(false);
+        }}
         isNew={isAddingProject}
         slug={slug}
         projects={state.projects}
@@ -1971,6 +1993,7 @@ const DuplicateIcon = () => (
 );
 
 function IterationGoal(props: {
+  iterationNumber: number;
   goal?: string;
   onChange: (s: string) => void;
   onTextFocus: () => void;
@@ -1984,9 +2007,18 @@ function IterationGoal(props: {
     if (!editing) setValue(props.goal ?? '');
   }, [props.goal, editing]);
 
+  // Escape blurs the input, and blur commits synchronously before React
+  // re-renders, so the cancel has to be visible to `commit` through a ref.
+  const cancelledRef = useRef(false);
   const commit = () => {
+    const cancelled = cancelledRef.current;
+    cancelledRef.current = false;
     setEditing(false);
     props.onTextBlur();
+    if (cancelled) {
+      setValue(props.goal ?? '');
+      return;
+    }
     if (value.trim() !== (props.goal ?? '')) props.onChange(value);
   };
 
@@ -2002,14 +2034,12 @@ function IterationGoal(props: {
         onKeyDown={e => {
           if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
           if (e.key === 'Escape') {
-            setValue(props.goal ?? '');
-            setEditing(false);
-            props.onTextBlur();
+            cancelledRef.current = true;
             (e.currentTarget as HTMLInputElement).blur();
           }
         }}
         placeholder={props.placeholder ?? 'Goal for this iteration…'}
-        aria-label="Iteration goal"
+        aria-label={`Iteration ${props.iterationNumber} goal`}
         className={
           'min-w-0 rounded border border-current/30 bg-white/40 px-1.5 py-px text-[10.5px] font-medium tracking-normal normal-case outline-none focus:border-current/60 focus:bg-white/70 ' +
           className
@@ -2022,7 +2052,8 @@ function IterationGoal(props: {
     <button
       type="button"
       onClick={e => { e.stopPropagation(); setEditing(true); }}
-      title={props.goal ? 'Edit iteration goal' : 'Add a goal for this iteration'}
+      title={props.goal ? `Edit iteration ${props.iterationNumber} goal` : `Add a goal for iteration ${props.iterationNumber}`}
+      aria-label={props.goal ? `Edit iteration ${props.iterationNumber} goal: ${props.goal}` : `Add a goal for iteration ${props.iterationNumber}`}
       className={
         'min-w-0 truncate rounded px-1.5 py-px text-left text-[10.5px] font-medium tracking-normal normal-case transition hover:bg-white/50 ' +
         (props.goal ? 'opacity-90 ' : 'italic ' + ITER_REVEAL + ' ') +
@@ -2096,6 +2127,50 @@ function useRunLayout(
 
 const ITER_REVEAL =
   'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
+
+/** An iteration's start-date field. Typed dates apply once, on blur or Enter,
+ *  so partial values (Chrome reports one per segment and year digit) never
+ *  move the plan or add undo steps; a date picked with the picker applies
+ *  right away, even after typing (opening the picker ends typing). */
+function IterationStartInput(props: { startDate: string; onCommit: (isoDate: string) => void; label: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const typing = useRef(false);
+  const commit = (value: string | null) => {
+    typing.current = false;
+    setDraft(null);
+    const date = value === null ? null : completeDateInput(value);
+    if (date && date !== props.startDate) props.onCommit(date);
+  };
+  return (
+    <input
+      type="date"
+      value={draft ?? props.startDate}
+      onKeyDown={e => {
+        if (e.key === 'Enter') commit(draft);
+        else if (e.key === 'Escape') {
+          typing.current = false;
+          setDraft(null);
+        } else if (e.key === 'F4' || e.key === ' ' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) {
+          // Opens the picker, whose choice applies right away even after typing.
+          typing.current = false;
+        } else if (!e.altKey && ((e.key.length === 1 && e.key !== ' ') || ['ArrowUp', 'ArrowDown', 'Backspace', 'Delete'].includes(e.key))) {
+          typing.current = true;
+        }
+      }}
+      onChange={e => {
+        const value = e.currentTarget.value;
+        if (typing.current) setDraft(value);
+        else commit(value);
+      }}
+      onPointerDown={() => {
+        typing.current = false;
+      }}
+      onBlur={() => commit(draft)}
+      className="absolute inset-0 cursor-pointer opacity-0"
+      aria-label={props.label}
+    />
+  );
+}
 
 function Chart(props: {
   state: State;
@@ -2301,14 +2376,10 @@ function Chart(props: {
                         <path d="M2 6h10" stroke="currentColor" strokeWidth="1.3" />
                         <path d="M5 2v2M9 2v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                       </svg>
-                      <input
-                        type="date"
-                        value={iter.startDate}
-                        onChange={e => {
-                          if (e.target.value) props.setIterationStart(iter.id, e.target.value);
-                        }}
-                        className="absolute inset-0 cursor-pointer opacity-0"
-                        aria-label={`Iteration ${idx + 1} start date`}
+                      <IterationStartInput
+                        startDate={iter.startDate}
+                        onCommit={date => props.setIterationStart(iter.id, date)}
+                        label={`Iteration ${idx + 1} start date`}
                       />
                     </label>
                     <button
@@ -2333,6 +2404,7 @@ function Chart(props: {
                   </div>
                   {!isCollapsed && (
                     <IterationGoal
+                      iterationNumber={idx + 1}
                       goal={iter.goal}
                       onChange={g => props.setIterationGoal(iter.id, g)}
                       onTextFocus={props.onTextFocus}
@@ -3430,14 +3502,10 @@ function ChartTransposed(props: {
                       <path d="M2 6h10" stroke="currentColor" strokeWidth="1.3" />
                       <path d="M5 2v2M9 2v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                     </svg>
-                    <input
-                      type="date"
-                      value={iter.startDate}
-                      onChange={e => {
-                        if (e.target.value) props.setIterationStart(iter.id, e.target.value);
-                      }}
-                      className="absolute inset-0 cursor-pointer opacity-0"
-                      aria-label={`Iteration ${iterIdx + 1} start date`}
+                    <IterationStartInput
+                      startDate={iter.startDate}
+                      onCommit={date => props.setIterationStart(iter.id, date)}
+                      label={`Iteration ${iterIdx + 1} start date`}
                     />
                   </label>
                   <button
@@ -3462,6 +3530,7 @@ function ChartTransposed(props: {
                 </div>
                 {!isCollapsed && (
                   <IterationGoal
+                    iterationNumber={iterIdx + 1}
                     goal={iter.goal}
                     onChange={g => props.setIterationGoal(iter.id, g)}
                     onTextFocus={props.onTextFocus}
@@ -3500,14 +3569,10 @@ function ChartTransposed(props: {
                     <path d="M2 6h10" stroke="currentColor" strokeWidth="1.3" />
                     <path d="M5 2v2M9 2v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                   </svg>
-                  <input
-                    type="date"
-                    value={iter.startDate}
-                    onChange={e => {
-                      if (e.target.value) props.setIterationStart(iter.id, e.target.value);
-                    }}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                    aria-label={`Iteration ${iterIdx + 1} start date`}
+                  <IterationStartInput
+                    startDate={iter.startDate}
+                    onCommit={date => props.setIterationStart(iter.id, date)}
+                    label={`Iteration ${iterIdx + 1} start date`}
                   />
                 </label>
                 <button
@@ -3744,6 +3809,7 @@ function Cell(props: {
   const [hover, setHover] = useState(false);
   const [milestoneMenu, setMilestoneMenu] = useState<{ assignmentId: ID; rect: DOMRect } | null>(null);
   const cellRef = useRef<HTMLTableCellElement>(null);
+  const cellWhere = `${props.personName || 'unnamed person'}, week of ${props.weekLabel}`;
 
   const onDragOver = (e: React.DragEvent) => {
     if (
@@ -3804,7 +3870,7 @@ function Cell(props: {
         if (cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
       }}
       tabIndex={0}
-      aria-label={`Add a project for ${props.personName || 'unnamed person'}, week of ${props.weekLabel}`}
+      aria-label={`Add a project for ${cellWhere}`}
       title="Click to add a project, or drag one in"
     >
       <div
@@ -3820,7 +3886,7 @@ function Cell(props: {
               type="button"
               className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-400 transition hover:bg-white/60 hover:text-ink-600"
               title="Click to remove N/A status"
-              aria-label="Remove N/A status"
+              aria-label={`Remove N/A status for ${cellWhere}`}
               onClick={e => {
                 e.stopPropagation();
                 const ua = props.assignments.find(a => isUnavailable(a.projectId));
@@ -3879,6 +3945,7 @@ function Cell(props: {
                 key={a.id}
                 project={proj}
                 milestone={milestone}
+                where={cellWhere}
                 onOpenMilestones={proj.milestones?.length
                   ? rect => setMilestoneMenu({ assignmentId: a.id, rect })
                   : undefined}
@@ -3967,6 +4034,8 @@ function Cell(props: {
 function AssignChip(props: {
   project: Project;
   milestone?: Milestone;
+  /** Person and week of the cell, e.g. "Ana, week of Mar 2", for the buttons' accessible names. */
+  where: string;
   /** Present when the project has milestones the assignment can be pointed at. */
   onOpenMilestones?: (rect: DOMRect) => void;
   milestoneMenuOpen?: boolean;
@@ -4098,7 +4167,7 @@ function AssignChip(props: {
       {props.onOpenMilestones && !isSentinelChip && (
         <button
           type="button"
-          aria-label={props.milestone ? `Change milestone of ${chipLabel}` : `Pick a milestone for ${chipLabel}`}
+          aria-label={`${props.milestone ? 'Change milestone of' : 'Pick a milestone for'} ${chipLabel} for ${props.where}`}
           aria-haspopup="menu"
           aria-expanded={!!props.milestoneMenuOpen}
           data-milestone-for={props.assignmentId}
@@ -4115,7 +4184,7 @@ function AssignChip(props: {
       )}
       <button
         type="button"
-        aria-label={`Remove ${chipLabel}`}
+        aria-label={`Remove ${chipLabel} for ${props.where}`}
         title={`Remove ${chipLabel}`}
         onMouseDown={e => e.stopPropagation()}
         onClick={e => {

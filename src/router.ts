@@ -22,6 +22,14 @@ export function navigate(path: string) {
   }
 }
 
+/** True for a plain primary-button click that an in-app link should handle itself.
+ *  Modified clicks (new tab/window, download) and other buttons are left to the browser. */
+export function isPlainLeftClick(e: {
+  button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean;
+}): boolean {
+  return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.defaultPrevented;
+}
+
 /** Swaps the plan slug (first path segment) in place, keeping the rest of the URL, without adding a history entry. */
 export function replaceSlug(newSlug: string) {
   const { pathname, search, hash } = window.location;

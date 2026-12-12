@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { deriveCapacity } from '../src/capacityShared.ts';
 import { migrateState } from '../src/migrate.ts';
 
 const base = (over: Record<string, unknown> = {}) => ({
@@ -14,6 +15,34 @@ test('converts legacy estimatedWeeks to estimateEM', () => {
 test('keeps an existing estimateEM over estimatedWeeks', () => {
   const s = migrateState(base({ projects: [{ id: 'p', estimateEM: 5, estimatedWeeks: 8 }] }));
   assert.equal(s.projects[0].estimateEM, 5);
+});
+
+test('drops a project releaseDate that is not a YYYY-MM-DD string', () => {
+  const s = migrateState(base({ projects: [
+    { id: 'a', releaseDate: 20260110 },
+    { id: 'b', releaseDate: 'next week' },
+    { id: 'c', releaseDate: { y: 2026 } },
+  ] }));
+  assert.deepEqual(s.projects.map(p => p.releaseDate), [undefined, undefined, undefined]);
+});
+
+test('drops an estimateEM that is not a finite number', () => {
+  const s = migrateState(base({ projects: [
+    { id: 'a', estimateEM: '5' },
+    { id: 'b', estimateEM: 2 },
+    { id: 'c', estimateEM: Infinity },
+    { id: 'd', estimateEM: null, estimatedWeeks: 4 },
+  ] }));
+  assert.deepEqual(s.projects.map(p => p.estimateEM), [undefined, 2, undefined, 1]);
+  assert.equal(deriveCapacity(s).demandEM, 3);
+});
+
+test('consumes estimatedWeeks so a dropped estimate stays dropped after a save and reload', () => {
+  const once = migrateState(base({ projects: [{ id: 'p', estimateEM: '5', estimatedWeeks: 8 }] }));
+  assert.equal(once.projects[0].estimateEM, undefined);
+  assert.equal('estimatedWeeks' in once.projects[0], false);
+  const reloaded = migrateState(JSON.parse(JSON.stringify(once)));
+  assert.equal(reloaded.projects[0].estimateEM, undefined);
 });
 
 test('clears an empty releaseDate and keeps a valid one', () => {
@@ -82,4 +111,32 @@ test('clears a driId that names no person and keeps one that does', () => {
   }));
   assert.equal(s.projects[0].driId, null);
   assert.equal(s.projects[1].driId, 'x');
+});
+
+test('drops week notes that are not strings and resets a non-object notes value', () => {
+  const s = migrateState(base({
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    weekNotes: { 'i1:0': 5, 'i1:1': 'keep' },
+  }));
+  assert.deepEqual(s.weekNotes, { 'i1:1': 'keep' });
+  for (const weekNotes of [null, 5, []]) assert.deepEqual(migrateState(base({ weekNotes })).weekNotes, {});
+  assert.equal(migrateState(base()).weekNotes, undefined);
+  const notes = { 'i1:0': 'a' };
+  assert.equal(migrateState(base({ iterations: [{ id: 'i1', startDate: '2026-01-05' }], weekNotes: notes })).weekNotes, notes);
+});
+
+test('repairs a quarter so it has every number and only valid buffers', () => {
+  assert.deepEqual(migrateState(base({ quarter: { engineers: 5 } })).quarter,
+    { engineers: 5, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] });
+  const buffer = { id: 'b', label: 'L', pct: 10 };
+  const quarter = { engineers: 3, weeksInQuarter: 12, firstResponderWeeks: 1, weeksPerEM: 4 };
+  const s = migrateState(base({ quarter: { ...quarter, engineers: 'x', buffers: [
+    null, 'x', buffer, { id: 'c', label: 5, pct: 10 }, { id: 'd', label: 'D' }, { id: 'e', label: 'E', pct: 5, note: 7 },
+  ] } }));
+  assert.deepEqual(s.quarter, { ...quarter, engineers: 5, buffers: [buffer, { id: 'e', label: 'E', pct: 5 }] });
+  assert.equal(s.quarter!.buffers[0], buffer);
+  const valid = { ...quarter, buffers: [{ ...buffer, note: 'n' }] };
+  assert.equal(migrateState(base({ quarter: valid })).quarter, valid);
+  for (const bad of [null, 5, []]) assert.ok(!('quarter' in migrateState(base({ quarter: bad }))));
+  assert.equal(migrateState(base()).quarter, undefined);
 });
