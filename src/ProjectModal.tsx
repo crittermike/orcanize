@@ -243,6 +243,7 @@ function EmPicker({
             type="button"
             onClick={() => onChange(undefined)}
             title="Clear estimate"
+            aria-label="Clear estimate"
             className="ml-1 inline-flex h-7 items-center rounded border border-transparent px-1.5 text-[11px] text-ink-400 hover:border-ink-200 hover:text-ink-700"
           >
             clear

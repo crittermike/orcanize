@@ -1049,7 +1049,7 @@ test('the estimated EM picker names its chips and marks the selected one', async
   await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(group.getByRole('button', { name: '3 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
 
-  await group.getByRole('button', { name: 'clear' }).click();
+  await group.getByRole('button', { name: 'Clear estimate' }).click();
   await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 

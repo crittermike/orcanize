@@ -343,6 +343,7 @@ function GitHubScope({
 }: PanelProps) {
   const [response, setResponse] = useState<ScopeResponse | null>(() => lastScope(slug, issue.url) ?? null);
   const [refreshing, setRefreshing] = useState(false);
+  const refreshStatusId = useId();
 
   useEffect(() => {
     let alive = true;
@@ -403,13 +404,15 @@ function GitHubScope({
             onClick={refresh}
             disabled={busy}
             title="Refresh from GitHub"
+            aria-label="Refresh scope from GitHub"
+            aria-describedby={refreshStatusId}
             className="inline-flex items-center gap-1 rounded text-[11.5px] text-ink-500 transition hover:text-ink-800 disabled:cursor-progress"
           >
             <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={busy ? 'animate-spin' : ''}>
               <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
               <path d="M13.5 2.5v3h-3" />
             </svg>
-            {busy ? 'Refreshing…' : `Updated ${ago(Date.parse(response.checkedAt))}`}
+            <span id={refreshStatusId}>{busy ? 'Refreshing…' : `Updated ${ago(Date.parse(response.checkedAt))}`}</span>
           </button>
         ) : response?.status === 'unreadable' ? (
           <Unreadable issue={issue} at={response.at} />
@@ -1147,12 +1150,18 @@ function CreepSlider({ value, onChange, creepRate, breakEven }: {
         )}
       </div>
       <div className="relative mt-1 h-3.5 text-[10.5px] text-ink-500">
-        {[{ m: 0, label: 'None' }, { m: 1, label: 'Current' }, { m: 2, label: '2×' }].map(t => (
+        {[
+          { m: 0, label: 'None', name: 'Set scope creep to none' },
+          { m: 1, label: 'Current', name: 'Set scope creep to the current rate' },
+          { m: 2, label: '2×', name: 'Set scope creep to 2× the current rate' },
+        ].map(t => (
           <button
             key={t.m}
             type="button"
             disabled={none}
             onClick={() => onChange(t.m)}
+            aria-label={t.name}
+            aria-pressed={value === t.m}
             className={'absolute -translate-x-1/2 hover:text-ink-900 disabled:pointer-events-none ' + (value === t.m ? 'font-semibold text-ink-800' : '')}
             style={{ left: at(t.m) }}
           >
