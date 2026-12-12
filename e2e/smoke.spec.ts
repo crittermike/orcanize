@@ -784,6 +784,60 @@ test('quarter setup number fields add one undo step per edit, not per keystroke'
   expect((await quarterOf()).buffers).toHaveLength(1);
 });
 
+test('typing an iteration start date applies it once, on Enter or blur, in both orientations', async ({ page, request }) => {
+  const original = ['2026-12-07', '2026-12-21', '2027-01-04'];
+  const state = {
+    title: 'Typed dates',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: original.map((startDate, i) => ({ id: `i${i}`, startDate })),
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Typed dates', state } })).json();
+  const starts = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.map((i: { startDate: string }) => i.startDate);
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  const undo = page.getByRole('button', { name: 'Undo' });
+
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const field = page.getByLabel('Iteration 2 start date', { exact: true });
+    await field.focus();
+    await page.keyboard.type('03022027');
+    await page.waitForTimeout(300);
+    expect(await starts()).toEqual(original);
+    if (transposed) await field.blur();
+    else await page.keyboard.press('Enter');
+    await expect.poll(starts).toEqual(['2027-02-15', '2027-03-01', '2027-03-15']);
+
+    await undo.click();
+    await expect.poll(starts).toEqual(original);
+    await expect(undo).toBeDisabled();
+
+    await field.fill('2027-01-20');
+    await expect.poll(starts).toEqual(['2027-01-04', '2027-01-18', '2027-02-01']);
+    await undo.click();
+    await expect.poll(starts).toEqual(original);
+
+    // Type, then open the picker (pointer in one orientation, Alt+ArrowDown in the other) and pick.
+    await field.focus();
+    await page.keyboard.press('ArrowUp');
+    if (transposed) await page.keyboard.press('Alt+ArrowDown');
+    else await field.dispatchEvent('pointerdown');
+    await field.fill('2027-01-20');
+    await expect(field).toBeFocused();
+    await expect.poll(starts).toEqual(['2027-01-04', '2027-01-18', '2027-02-01']);
+    await undo.click();
+    await expect.poll(starts).toEqual(original);
+    await expect(undo).toBeDisabled();
+  }
+});
+
 test('unsafe project and milestone links never become hrefs or opened URLs', async ({ page, request }) => {
   const state = {
     title: 'Links',
