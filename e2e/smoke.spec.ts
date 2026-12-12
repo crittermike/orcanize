@@ -251,7 +251,9 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
     (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments[0].milestoneId;
 
   await page.goto(`/${slug}`);
-  const pick = page.getByRole('button', { name: /^Pick a milestone for Exports for Ada, week of / });
+  // Full names, so a missing person/week suffix fails (role-name strings match substrings).
+  const forAda = String.raw` for Ada, week of \w+ \d+–(?:\w+ )?\d+$`;
+  const pick = page.getByRole('button', { name: new RegExp(`^Pick a milestone for Exports${forAda}`) });
   await expect(pick).toHaveAttribute('aria-haspopup', 'menu');
   await expect(pick).toHaveAttribute('aria-expanded', 'false');
   await pick.focus();
@@ -265,7 +267,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
   await page.keyboard.press('Enter');
-  const change = page.getByRole('button', { name: 'Change milestone of Exports – Beta' });
+  const change = page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – Beta${forAda}`) });
   await expect(change).toBeFocused();
   await expect(change).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(savedMilestone).toBe('m1');
@@ -280,7 +282,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('menu')).toBeHidden();
-  const imports = page.getByRole('button', { name: /^Change milestone of Imports/ });
+  const imports = page.getByRole('button', { name: new RegExp(`^Change milestone of Imports – Step 13${forAda}`) });
   await imports.focus();
   await page.keyboard.press('Enter');
   const lastStep = page.getByRole('menuitemradio', { name: 'Step 13' });
@@ -298,7 +300,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitemradio', { name: 'GA' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Change milestone of Exports – GA' })).toBeFocused();
+  await expect(page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – GA${forAda}`) })).toBeFocused();
   await expect.poll(savedMilestone).toBe('m2');
 });
 
