@@ -1090,6 +1090,67 @@ test('a modified click on a Home recent plan opens it in a new tab', async ({ pa
   await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Recent tab');
 });
 
+test('project editor changes are their own undo steps', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Undo',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: '#bfdbfe', estimateEM: 1, milestones: [{ id: 'm1', name: 'Beta' }] }],
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo', state } })).json();
+  const cells = page.locator('td[data-cell]');
+  const editAlpha = page.getByRole('button', { name: /Alpha|Gamma/ }).and(page.getByTitle('Edit project'));
+  const dialog = page.getByRole('dialog');
+  const undo = async () => {
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    await page.keyboard.press('ControlOrMeta+z');
+  };
+
+  await page.goto(`/${slug}`);
+  await cells.first().click();
+  await page.getByTitle('Mark this week as PTO (not a project)').click();
+  await expect(cells.first()).toContainText('PTO');
+
+  await editAlpha.click();
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Gamma');
+  await dialog.getByRole('textbox', { name: 'Notes' }).fill('Some notes');
+  await dialog.getByRole('textbox', { name: 'Name of milestone 1' }).fill('Launch');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await undo();
+  await editAlpha.click();
+  await expect(dialog.getByRole('textbox', { name: 'Name of milestone 1' })).toHaveValue('Beta');
+  await expect(dialog.getByRole('textbox', { name: 'Notes' })).toHaveValue('Some notes');
+  await page.keyboard.press('Escape');
+  await undo();
+  await undo();
+  await expect(cells.first()).toContainText('PTO');
+  await editAlpha.click();
+  await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Alpha');
+  await expect(dialog.getByRole('textbox', { name: 'Notes' })).toHaveValue('');
+
+  const group = dialog.getByRole('group', { name: 'Estimated EM' });
+  await group.getByRole('button', { name: '2 EM', exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'DRI' }).selectOption('p1');
+  await page.keyboard.press('Escape');
+  await undo();
+  await editAlpha.click();
+  await expect(dialog.getByRole('combobox', { name: 'DRI' })).toHaveValue('');
+  await expect(group.getByRole('button', { name: '2 EM', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await undo();
+  await editAlpha.click();
+  await expect(group.getByRole('button', { name: '1 EM', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await undo();
+  await expect(cells.first()).not.toContainText('PTO');
+});
+
 test('dropping a chip on its own cell adds no undo step', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo drop' } })).json();
 

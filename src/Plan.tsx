@@ -41,6 +41,7 @@ import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
+import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 
 type ID = string;
@@ -552,7 +553,7 @@ function PlanView({
   }, []);
   const onTextBlur = useCallback(() => {
     const snap = textSnapshotRef.current;
-    if (snap && snap !== stateRef.current) {
+    if (snap && textEditChanged(snap, stateRef.current)) {
       undoStackRef.current.push(snap);
       if (undoStackRef.current.length > UNDO_CAP) undoStackRef.current.splice(0, undoStackRef.current.length - UNDO_CAP);
       redoStackRef.current = [];
@@ -603,7 +604,7 @@ function PlanView({
   const renamePerson = (id: ID, name: string) =>
     setState(s => ({ ...s, people: s.people.map(p => (p.id === id ? { ...p, name } : p)) }));
   const updateProject = (id: ID, patch: Partial<Project>) => {
-    if ('releaseDate' in patch && stateRef.current.projects.find(p => p.id === id)?.releaseDate !== patch.releaseDate) {
+    if (changesDiscreteField(stateRef.current.projects.find(p => p.id === id), patch, PROJECT_TEXT_FIELDS)) {
       pushUndo();
     }
     setState(s => ({
@@ -614,7 +615,7 @@ function PlanView({
   const updateMilestone = (projectId: ID, milestoneId: ID, patch: Partial<Omit<Milestone, 'id'>>) => {
     const current = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
     if (!current) return;
-    if ('releaseDate' in patch && current.releaseDate !== patch.releaseDate) pushUndo();
+    if (changesDiscreteField(current, patch, MILESTONE_TEXT_FIELDS)) pushUndo();
     setState(s => ({
       ...s,
       projects: s.projects.map(p => (p.id === projectId
@@ -691,14 +692,23 @@ function PlanView({
     }));
   };
   // Runs whenever scope tracking loads the project's epic. No undo entry: it mirrors GitHub.
+  // A pending text-edit snapshot gets the same sync (same new IDs), so undoing that edit keeps it.
   const syncMilestones = useCallback((projectId: ID, found: { name: string; url: string }[]) => {
-    setState(s => {
+    const ids = new Map<string, ID>();
+    const makeId = (url: string) => {
+      let id = ids.get(url);
+      if (!id) ids.set(url, (id = uid()));
+      return id;
+    };
+    const apply = (s: State): State => {
       const project = s.projects.find(p => p.id === projectId);
       if (!project) return s;
-      const milestones = syncGitHubMilestones(project.milestones, found, uid);
+      const milestones = syncGitHubMilestones(project.milestones, found, makeId);
       if (milestones === project.milestones) return s;
       return { ...s, projects: s.projects.map(p => (p.id === projectId ? { ...p, milestones } : p)) };
-    });
+    };
+    if (textSnapshotRef.current) textSnapshotRef.current = apply(textSnapshotRef.current);
+    setState(apply);
   }, [setState]);
   const removeMilestone = (projectId: ID, milestoneId: ID) => {
     const milestone = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
@@ -1514,13 +1524,20 @@ function PlanView({
         people={state.people}
         plannedEM={cap.plannedEMByProject[editingProject.id] ?? 0}
         onUpdate={patch => updateProject(editingProject.id, patch)}
+        onTextFocus={onTextFocus}
+        onTextBlur={onTextBlur}
         onAddMilestones={items => addMilestones(editingProject.id, items)}
         onSyncMilestones={found => syncMilestones(editingProject.id, found)}
         onUpdateMilestone={(milestoneId, patch) => updateMilestone(editingProject.id, milestoneId, patch)}
         onRemoveMilestone={milestoneId => removeMilestone(editingProject.id, milestoneId)}
         assignedByMilestone={assignedByMilestone}
         onRemove={() => removeProject(editingProject.id)}
-        onClose={() => { setEditingProjectId(null); setIsAddingProject(false); }}
+        onClose={() => {
+          // Unmounting the focused field fires no blur, so record its pending text edit now.
+          onTextBlur();
+          setEditingProjectId(null);
+          setIsAddingProject(false);
+        }}
         isNew={isAddingProject}
         slug={slug}
         projects={state.projects}

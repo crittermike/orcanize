@@ -106,7 +106,7 @@ export function setAssignmentMilestone(state: PlanState, assignmentId: ID, miles
 export function syncGitHubMilestones(
   existing: Milestone[] | undefined,
   found: { name: string; url: string }[],
-  makeId: () => ID,
+  makeId: (url: string) => ID,
 ): Milestone[] | undefined {
   const current = existing ?? [];
   const byUrl = new Map<string, Milestone>();
@@ -117,7 +117,7 @@ export function syncGitHubMilestones(
     if (!f.url || seen.has(f.url)) continue;
     seen.add(f.url);
     const prev = byUrl.get(f.url);
-    const { goneFromGitHub: _gone, ...base } = prev ?? { id: makeId(), name: '' };
+    const { goneFromGitHub: _gone, ...base } = prev ?? { id: makeId(f.url), name: '' };
     synced.push({ ...base, name: f.name, url: f.url, github: true });
   }
   const linked = (m: Milestone) => !!m.url && seen.has(m.url) && byUrl.get(m.url) === m;
