@@ -22,7 +22,7 @@ Run `npm run build` before claiming code changes are complete — it both typech
 ## Important files
 
 ### Frontend
-- `src/main.tsx`, `src/App.tsx`, `src/router.ts`: bootstrap, slug-based routing (`/` → Home, `/<slug>` → Plan, `/<slug>/p/<projectId>` → Plan with that project's editor open). Router is a tiny `pushState`/`popstate` hook plus a custom `app-navigate` event, with `searchParam`/`replaceSearchParam` helpers. While a project editor is open, `PlanView` keeps the address bar at its link with `history.replaceState` (no new history entries).
+- `src/main.tsx`, `src/App.tsx`, `src/router.ts`: bootstrap, slug-based routing (`/` → Home, `/<slug>` → Plan, `/<slug>/p/<projectId>` → Plan with that project's editor open). Router is a tiny `pushState`/`popstate` hook plus a custom `app-navigate` event, with `searchParam`/`replaceSearchParam` helpers. In-app `<a>` click handlers should call `isPlainLeftClick` first so Ctrl/Cmd/Shift/middle clicks still open a new tab or window. While a project editor is open, `PlanView` keeps the address bar at its link with `history.replaceState` (no new history entries).
 - `src/Home.tsx`: landing page — this browser's visited plans (slugs from `localStorage`, looked up with `/api/plans?slugs=…` so plans outside the 100 most recent still show; a slug is forgotten only when the server no longer has it) and the "new plan" form.
 - `src/nextQuarter.ts`: `nextQuarterName` (the new plan's name, always ending in " (next)" within `MAX_PLAN_NAME_LENGTH`) and `nextQuarterState`, the starting state for "Start next quarter" in the overflow menu: copies people, projects and quarter; drops assignments and week notes; same number of iterations with new IDs, starting the Monday after the last one ends. `POST /api/plans` takes it as an optional `state` (checked with `isPlanState`; the password is never copied).
 - `src/visited.ts`: `localStorage`-backed record of slugs this browser has opened (for the Home page recents list).
@@ -50,9 +50,10 @@ Run `npm run build` before claiming code changes are complete — it both typech
 - `src/styles.css`: small custom CSS layered on top of Tailwind v4.
 
 ### Backend / infra
-- `server/index.js`: SQLite schema + migrations (password columns are idempotent `ALTER TABLE`s), REST API, static frontend serving, WebSocket room management (one room per slug), and the initial plan state used when a new plan is created. Loads `.env` from the repo root when present.
+- `server/index.js`: SQLite schema + migrations (password columns are idempotent `ALTER TABLE`s), REST API, static frontend serving, WebSocket room management (one room per slug), and the initial plan state used when a new plan is created. `RESERVED_SLUGS` (`api`, `ws`) are never given to a plan, on create or rename, since they'd shadow the plan's project links. Loads `.env` from the repo root when present.
 - `server/dates.js`: calendar-day date helpers for new plans' first iterations (`initialIterationDates`; tested in `test/dates.test.ts`).
 - `server/rateLimit.js`: `createRateLimiter`, the fixed-window limiter behind `/unlock` (8 wrong passwords per 60 s per slug+IP); it sweeps expired keys at most once per window (tested in `test/rateLimit.test.ts`).
+- `server/limits.js`: `JSON_BODY_LIMIT_BYTES`, the API's JSON body limit (larger bodies get `413 too_large`), shared with `test/server.test.ts`.
 - `server/scope.js`: GitHub connector for scope tracking. Reads an issue's sub-issue tree and each issue's history over GraphQL with `GITHUB_TOKEN` (a milestone's small parent epic is fetched too, for moves and finished milestones' pace), caches the last complete result per issue in the `scope_cache` table, and refreshes in the background after 15 minutes. Partial or failed fetches never replace cached data.
 - `Dockerfile`, `fly.toml`: Fly.io deployment and production container setup. `min_machines_running = 1` keeps WS reconnects snappy.
 - `.github/workflows/ci.yml`: typecheck, build, unit/server tests, and Playwright smoke test (`e2e/`, Chromium only) on push to `main` and on PRs; deploys `main` to Fly after they pass.

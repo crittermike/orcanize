@@ -257,6 +257,14 @@ function EmPicker({
 /* Milestones                                                    */
 /* ============================================================ */
 
+function isGitHubUrl(href: string): boolean {
+  try {
+    return new URL(href).hostname === 'github.com';
+  } catch {
+    return false;
+  }
+}
+
 function MilestonesSection(props: {
   project: Project;
   assignedByMilestone: Record<string, number>;
@@ -284,10 +292,12 @@ function MilestonesSection(props: {
       </div>
       {milestones.length > 0 && (
         <ul ref={listRef} className="flex flex-col gap-1.5">
-          {milestones.map(m => {
+          {milestones.map((m, i) => {
             const label = milestoneLabel(m);
             const weeks = props.assignedByMilestone[m.id] ?? 0;
             const late = props.workAfterShip?.find(w => w.milestoneId === m.id);
+            const weeksText = `${weeks} assignment-week${weeks === 1 ? '' : 's'} planned on`;
+            const href = safeHref(m.url);
             return (
               <li key={m.id} className="flex flex-col gap-0.5">
                 <div className="flex items-center gap-2">
@@ -305,7 +315,7 @@ function MilestonesSection(props: {
                     ? 'Not on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.'
                     : m.github ? `${m.name} (synced from GitHub)` : m.name || undefined}
                   placeholder="Milestone name"
-                  aria-label="Milestone name"
+                  aria-label={`Name of milestone ${i + 1}`}
                   className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
                 />
                 <div className="w-[124px] shrink-0">
@@ -319,20 +329,22 @@ function MilestonesSection(props: {
                 </div>
                 <span
                   className={'w-9 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums ' + (weeks ? 'text-ink-500' : 'text-ink-300')}
-                  title={`${weeks} assignment-week${weeks === 1 ? '' : 's'} planned on this milestone`}
+                  title={`${weeksText} this milestone`}
                 >
-                  {weeks} wk
+                  <span aria-hidden>{weeks} wk</span>
+                  <span className="sr-only">{`${weeksText} ${label}`}</span>
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5">
-                {safeHref(m.url) ? (
+                {href ? (
                   <a
-                    href={safeHref(m.url)}
+                    href={href}
                     target="_blank"
                     rel="noopener noreferrer"
                     title={`Open ${m.url}`}
+                    aria-label={isGitHubUrl(href) ? `Open ${label} on GitHub` : `Open ${label} link`}
                     className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-brand-50 hover:text-brand-600"
                   >
-                    ↗
+                    <span aria-hidden>↗</span>
                   </a>
                 ) : (
                   <span className="w-7 shrink-0" aria-hidden />

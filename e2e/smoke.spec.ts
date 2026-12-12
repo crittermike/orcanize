@@ -64,8 +64,12 @@ test('the new plan, project filter and iteration goal inputs have accessible nam
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeFocused();
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: '+ goal' }).first().click();
-  await expect(page.getByRole('textbox', { name: 'Iteration goal' })).toBeFocused();
+  await page.getByRole('button', { name: 'Add a goal for iteration 2' }).click();
+  await expect(page.getByRole('textbox', { name: 'Iteration 2 goal' })).toBeFocused();
+  await page.keyboard.type('Ship exports');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toHaveText('Ship exports');
+  await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toHaveText('+ goal');
 });
 
 test('person reorder buttons show on keyboard focus and name their action in both orientations', async ({ page, request }) => {
@@ -833,6 +837,8 @@ test('iteration header controls name their iteration in both orientations', asyn
   }
   await expect(page.getByLabel('Iteration 2 start date', { exact: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Remove iteration', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add a goal for iteration 2', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '+ goal', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
@@ -841,6 +847,9 @@ test('iteration header controls name their iteration in both orientations', asyn
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
   }
   await expect(page.getByLabel('Iteration 1 start date', { exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Add a goal for iteration 3', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Iteration 3 goal', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Remove iteration 2', exact: true }).click();
   await expect.poll(iterationCount).toBe(before - 1);
@@ -930,4 +939,60 @@ test('the project color picker names its swatches and works from the keyboard', 
   await expect(swatches.getByRole('button', { name: 'cyan' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('button', { name: 'Project color: cyan' })).toBeFocused();
+});
+
+test('project modal milestone rows name their milestone', async ({ page, request }) => {
+  const state = {
+    title: 'Milestone rows',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue',
+      milestones: [
+        { id: 'm1', name: 'Beta', url: 'https://github.com/acme/app/issues/2' },
+        { id: 'm2', name: 'GA', url: 'https://example.com/ga' },
+      ],
+    }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Milestone rows', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const dialog = page.getByRole('dialog', { name: 'Exports' });
+  await expect(dialog.getByRole('textbox', { name: 'Name of milestone 1', exact: true })).toHaveValue('Beta');
+  await expect(dialog.getByRole('textbox', { name: 'Name of milestone 2', exact: true })).toHaveValue('GA');
+  await expect(dialog.getByRole('link', { name: 'Open Beta on GitHub', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'Open GA link', exact: true })).toBeVisible();
+  await expect(dialog.getByText('1 assignment-week planned on Beta', { exact: true })).toHaveCount(1);
+  await expect(dialog.getByText('0 assignment-weeks planned on GA', { exact: true })).toHaveCount(1);
+
+  await dialog.getByRole('button', { name: '+ Add milestone' }).click();
+  const added = dialog.getByRole('textbox', { name: 'Name of milestone 3', exact: true });
+  await expect(added).toBeFocused();
+  await added.fill('Launch');
+  await expect(added).toBeFocused();
+  await expect(dialog.getByText('0 assignment-weeks planned on Launch', { exact: true })).toHaveCount(1);
+});
+
+test('a modified click on a Home recent plan opens it in a new tab', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Recent tab' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Recent tab');
+  await page.goto('/');
+  const link = page.getByRole('link', { name: /Recent tab/ });
+  await expect(link).toBeVisible();
+
+  const [newTab] = await Promise.all([
+    context.waitForEvent('page'),
+    link.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await newTab.waitForLoadState();
+  expect(new URL(newTab.url()).pathname).toBe(`/${slug}`);
+  await newTab.close();
+  expect(new URL(page.url()).pathname).toBe('/');
+
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Recent tab');
 });

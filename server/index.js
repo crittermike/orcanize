@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
 import { initialIterationDates } from './dates.js';
 import { createRateLimiter } from './rateLimit.js';
+import { JSON_BODY_LIMIT_BYTES } from './limits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Local secrets such as GITHUB_TOKEN. Real environment variables take precedence.
@@ -60,6 +61,8 @@ if (process.env.PLAN_TOKEN_SECRET) {
 }
 
 const MAX_SLUG_LENGTH = 80;
+// Top-level server routes; a plan at one of these slugs would shadow its project links.
+const RESERVED_SLUGS = new Set(['api', 'ws']);
 
 const slugify = (s) =>
   s
@@ -71,12 +74,13 @@ const slugify = (s) =>
     .replace(/^-+|-+$/g, '') || 'plan';
 
 const uniqueSlug = (base) => {
-  const exists = db.prepare('SELECT 1 FROM plans WHERE slug = ?');
-  if (!exists.get(base)) return base;
+  const stmt = db.prepare('SELECT 1 FROM plans WHERE slug = ?');
+  const taken = (slug) => RESERVED_SLUGS.has(slug) || stmt.get(slug);
+  if (!taken(base)) return base;
   for (let i = 2; i < 10000; i++) {
     const suffix = `-${i}`;
     const cand = `${base.slice(0, MAX_SLUG_LENGTH - suffix.length).replace(/-+$/, '')}${suffix}`;
-    if (!exists.get(cand)) return cand;
+    if (!taken(cand)) return cand;
   }
   throw new Error('Could not allocate slug');
 };
@@ -199,7 +203,7 @@ const freshState = (title) => ({
 /* ------------ HTTP ------------ */
 
 const app = express();
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: JSON_BODY_LIMIT_BYTES }));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -217,7 +221,8 @@ app.get('/api/plans', (req, res) => {
 });
 
 app.post('/api/plans', (req, res) => {
-  const name = String(req.body?.name ?? '').trim().slice(0, MAX_NAME_LENGTH);
+  const raw = req.body?.name;
+  const name = typeof raw === 'string' ? raw.trim().slice(0, MAX_NAME_LENGTH) : '';
   if (!name) return res.status(400).json({ error: 'name required' });
   const base = slugify(name);
   const slug = uniqueSlug(base);
@@ -322,7 +327,7 @@ app.post('/api/plans/:slug/rename', (req, res) => {
   if (typeof newSlug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug) || newSlug.length > MAX_SLUG_LENGTH) {
     return res.status(400).json({ error: 'invalid_slug' });
   }
-  if (newSlug !== row.slug && getPlan(newSlug)) {
+  if (newSlug !== row.slug && (RESERVED_SLUGS.has(newSlug) || getPlan(newSlug))) {
     return res.status(409).json({ error: 'slug_exists' });
   }
 
@@ -427,6 +432,14 @@ if (fs.existsSync(DIST_DIR)) {
   });
 }
 
+// Body-parse failures answer JSON like every other API error, not Express's HTML page.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_json' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
+  next(err);
+});
+
 /* ------------ WebSocket ------------ */
 
 const server = createServer(app);
@@ -459,19 +472,24 @@ const broadcast = (slug, fromWs, payload) => {
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const hasStrings = (value, keys) => isRecord(value) && keys.every(key => typeof value[key] === 'string');
 
-// Light shape check for client updates: a malformed state would replace the whole plan, and
-// the planner crashes on list entries that aren't objects with an id. Optional fields stay unchecked.
-const isPlanState = state =>
-  isRecord(state) &&
-  ['people', 'projects', 'iterations', 'assignments'].every(key =>
-    Array.isArray(state[key]) && state[key].every(entry => hasStrings(entry, ['id']))) &&
-  state.assignments.every(a => hasStrings(a, ['personId', 'weekId', 'projectId']));
 const optionalStrings = (value, keys) => keys.every(key => value[key] === undefined || typeof value[key] === 'string');
 const isQuarter = q =>
   isRecord(q) &&
   ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'].every(key => Number.isFinite(q[key])) &&
   Array.isArray(q.buffers) &&
   q.buffers.every(b => hasStrings(b, ['id', 'label']) && Number.isFinite(b.pct));
+const isWeekNotes = notes => isRecord(notes) && Object.values(notes).every(n => typeof n === 'string');
+
+// Light shape check for client updates: a malformed state would replace the whole plan, and
+// the planner crashes on list entries that aren't objects with an id, non-string week notes
+// or a quarter without buffers. Other optional fields stay unchecked.
+const isPlanState = state =>
+  isRecord(state) &&
+  ['people', 'projects', 'iterations', 'assignments'].every(key =>
+    Array.isArray(state[key]) && state[key].every(entry => hasStrings(entry, ['id']))) &&
+  state.assignments.every(a => hasStrings(a, ['personId', 'weekId', 'projectId'])) &&
+  (state.weekNotes === undefined || isWeekNotes(state.weekNotes)) &&
+  (state.quarter === undefined || isQuarter(state.quarter));
 
 // A supplied starting state is stored as-is, so check every entry the planner reads.
 const isStartingState = state =>
@@ -483,9 +501,7 @@ const isStartingState = state =>
     (p.driId === null || p.driId === undefined || typeof p.driId === 'string') &&
     (p.milestones === undefined || (Array.isArray(p.milestones) && p.milestones.every(m => hasStrings(m, ['id', 'name']) && optionalStrings(m, ['releaseDate', 'url']))))) &&
   state.iterations.every(i => hasStrings(i, ['id', 'startDate'])) &&
-  state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])) &&
-  (state.weekNotes === undefined || (isRecord(state.weekNotes) && Object.values(state.weekNotes).every(n => typeof n === 'string'))) &&
-  (state.quarter === undefined || isQuarter(state.quarter));
+  state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId']));
 
 // Custom close code for a deleted or renamed plan. Renames send `plan_renamed:<newSlug>` so open tabs follow.
 const PLAN_MISSING_CLOSE = 4404;
