@@ -256,6 +256,16 @@ test('answers JSON, never HTML or a stack, for bad URL encoding and unknown API 
   assert.equal(missing.status, 404);
   assert.match(missing.headers.get('content-type') ?? '', /^application\/json/);
   assert.deepEqual(await missing.json(), { error: 'not found' });
+
+  const upper = await fetch(`${base()}/API/plans/%E0%A4%A`);
+  assert.equal(upper.status, 400);
+  assert.deepEqual(await upper.json(), { error: 'bad_request' });
+
+  for (const p of ['/api', '/API', '/Api/nope']) {
+    const res = await fetch(`${base()}${p}`);
+    assert.equal(res.status, 404, p);
+    assert.deepEqual(await res.json(), { error: 'not found' }, p);
+  }
 });
 
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {

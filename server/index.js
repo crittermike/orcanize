@@ -423,16 +423,16 @@ app.post('/api/plans/:slug/scope/refresh', async (req, res) => {
 
 /* ------------ Static frontend (production) ------------ */
 
+const isApiPath = (p) => /^\/api(\/|$)/i.test(p);
+
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR, { index: false, maxAge: '1h' }));
   // SPA fallback: any non-API GET serves index.html
-  app.get(/^(?!\/api\/|\/ws\/).*/, (_req, res) => {
+  app.get(/^(?!\/(api|ws)(\/|$)).*/i, (_req, res) => {
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }
-
-const isApiPath = (p) => p === '/api' || p.startsWith('/api/');
 
 app.use((req, res, next) => {
   if (isApiPath(req.path)) return res.status(404).json({ error: 'not found' });
