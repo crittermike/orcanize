@@ -43,6 +43,7 @@ import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
+import { markTeamOff, peopleMissingTimeOff } from './teamWeekOff';
 
 type ID = string;
 
@@ -944,6 +945,13 @@ function PlanView({
     pushUndo();
     setState(s => ({ ...s, assignments: s.assignments.filter(a => a.id !== id) }));
   };
+  const markTeamWeekOff = (weekId: string, weekLabel: string) => {
+    const count = peopleMissingTimeOff(stateRef.current, weekId).length;
+    if (count === 0) return;
+    pushUndo();
+    showUndoToast(`Marked ${count} ${count === 1 ? 'person' : 'people'} off for ${weekLabel}`);
+    setState(s => markTeamOff(s, weekId, uid));
+  };
   const clearAssignments = () => {
     pushUndo();
     showUndoToast('Cleared chart');
@@ -1341,6 +1349,7 @@ function PlanView({
               moveAssignment={moveAssignment}
               setAssignmentMilestone={setAssignmentMilestone}
               removeAssignment={removeAssignment}
+              markTeamWeekOff={markTeamWeekOff}
               setWeekNote={setWeekNote}
               onTextFocus={onTextFocus}
               onTextBlur={onTextBlur}
@@ -1371,6 +1380,7 @@ function PlanView({
               moveAssignment={moveAssignment}
               setAssignmentMilestone={setAssignmentMilestone}
               removeAssignment={removeAssignment}
+              markTeamWeekOff={markTeamWeekOff}
               setWeekNote={setWeekNote}
               onTextFocus={onTextFocus}
               onTextBlur={onTextBlur}
@@ -2187,6 +2197,7 @@ function Chart(props: {
   moveAssignment: (assignmentId: ID, personId: ID, weekId: string) => void;
   setAssignmentMilestone: (assignmentId: ID, milestoneId: ID | undefined) => void;
   removeAssignment: (id: ID) => void;
+  markTeamWeekOff: (weekId: string, weekLabel: string) => void;
   setWeekNote: (weekId: string, text: string) => void;
   onTextFocus: () => void;
   onTextBlur: () => void;
@@ -2464,7 +2475,7 @@ function Chart(props: {
                     key={w.id}
                     aria-current={isToday ? 'date' : undefined}
                     className={
-                      'sticky top-[var(--iter-row-h)] z-20 h-8 min-w-[160px] border-b px-2 pt-2 text-center align-top text-[11px] font-medium tabular-nums ' +
+                      'group/weekhead sticky top-[var(--iter-row-h)] z-20 h-8 min-w-[160px] border-b px-2 pt-2 text-center align-top text-[11px] font-medium tabular-nums ' +
                       weekToneClass +
                       ' border-r ' +
                       (isIterEnd
@@ -2474,6 +2485,7 @@ function Chart(props: {
                   >
                     {isToday && <TodayDot />}
                     {w.label}
+                    <TeamOffButton state={state} week={w} onClick={props.markTeamWeekOff} />
                     <WeekReleases releases={releases} center onEdit={props.onEditProject} />
                   </th>
                 );
@@ -2784,6 +2796,29 @@ function RocketIcon() {
       <path d="M7 1.5C4.5 3.5 4 6 4 10.5h6C10 6 9.5 3.5 7 1.5Z" />
       <path d="m4 7-2.5 3v3L4 11m6-4 2.5 3v3L10 11M5.5 13 7 15l1.5-2" />
     </svg>
+  );
+}
+
+/** Week-header action that gives everyone Time off that week (holidays, shutdowns). */
+function TeamOffButton({ state, week, onClick }: {
+  state: State;
+  week: WeekInfo;
+  onClick: (weekId: string, weekLabel: string) => void;
+}) {
+  if (state.people.length === 0) return null;
+  const missing = peopleMissingTimeOff(state, week.id).length;
+  const title = missing === 0 ? 'Everyone already has time off this week' : 'Mark team off this week';
+  return (
+    <button
+      type="button"
+      onClick={() => onClick(week.id, week.label)}
+      disabled={missing === 0}
+      aria-label={`Mark team off the week of ${week.label}`}
+      title={title}
+      className="ml-1 rounded px-1 align-middle text-[10px] leading-none text-ink-400 opacity-0 transition hover:bg-white hover:text-ink-700 focus:opacity-100 group-hover/weekhead:opacity-100 [@media(hover:none)]:opacity-100 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-ink-400"
+    >
+      ⛱
+    </button>
   );
 }
 
@@ -3249,6 +3284,7 @@ function ChartTransposed(props: {
   moveAssignment: (assignmentId: ID, personId: ID, weekId: string) => void;
   setAssignmentMilestone: (assignmentId: ID, milestoneId: ID | undefined) => void;
   removeAssignment: (id: ID) => void;
+  markTeamWeekOff: (weekId: string, weekLabel: string) => void;
   setWeekNote: (weekId: string, text: string) => void;
   onTextFocus: () => void;
   onTextBlur: () => void;
@@ -3631,12 +3667,13 @@ function ChartTransposed(props: {
                     style={{ left: ITER_W, width: WEEK_W, minWidth: WEEK_W }}
                     aria-current={w.id === props.currentWeekId ? 'date' : undefined}
                     className={
-                      'sticky z-10 border-b border-r border-ink-200 px-2 py-2 align-top text-[11px] font-medium tabular-nums ' +
+                      'group/weekhead sticky z-10 border-b border-r border-ink-200 px-2 py-2 align-top text-[11px] font-medium tabular-nums ' +
                       weekBg
                     }
                   >
                     {w.id === props.currentWeekId && <TodayDot />}
                     {w.label}
+                    <TeamOffButton state={state} week={w} onClick={props.markTeamWeekOff} />
                     <WeekReleases releases={props.releasesByWeek[w.id]} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {
