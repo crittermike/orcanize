@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { deriveCapacity } from '../src/capacityShared.ts';
 import { migrateState } from '../src/migrate.ts';
 
 const base = (over: Record<string, unknown> = {}) => ({
@@ -14,6 +15,34 @@ test('converts legacy estimatedWeeks to estimateEM', () => {
 test('keeps an existing estimateEM over estimatedWeeks', () => {
   const s = migrateState(base({ projects: [{ id: 'p', estimateEM: 5, estimatedWeeks: 8 }] }));
   assert.equal(s.projects[0].estimateEM, 5);
+});
+
+test('drops a project releaseDate that is not a YYYY-MM-DD string', () => {
+  const s = migrateState(base({ projects: [
+    { id: 'a', releaseDate: 20260110 },
+    { id: 'b', releaseDate: 'next week' },
+    { id: 'c', releaseDate: { y: 2026 } },
+  ] }));
+  assert.deepEqual(s.projects.map(p => p.releaseDate), [undefined, undefined, undefined]);
+});
+
+test('drops an estimateEM that is not a finite number', () => {
+  const s = migrateState(base({ projects: [
+    { id: 'a', estimateEM: '5' },
+    { id: 'b', estimateEM: 2 },
+    { id: 'c', estimateEM: Infinity },
+    { id: 'd', estimateEM: null, estimatedWeeks: 4 },
+  ] }));
+  assert.deepEqual(s.projects.map(p => p.estimateEM), [undefined, 2, undefined, 1]);
+  assert.equal(deriveCapacity(s).demandEM, 3);
+});
+
+test('consumes estimatedWeeks so a dropped estimate stays dropped after a save and reload', () => {
+  const once = migrateState(base({ projects: [{ id: 'p', estimateEM: '5', estimatedWeeks: 8 }] }));
+  assert.equal(once.projects[0].estimateEM, undefined);
+  assert.equal('estimatedWeeks' in once.projects[0], false);
+  const reloaded = migrateState(JSON.parse(JSON.stringify(once)));
+  assert.equal(reloaded.projects[0].estimateEM, undefined);
 });
 
 test('clears an empty releaseDate and keeps a valid one', () => {

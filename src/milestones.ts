@@ -24,7 +24,7 @@ export function sameSlot(
     && (a.milestoneId ?? null) === (b.milestoneId ?? null);
 }
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Well-formed milestones from saved data; anything unusable is dropped. */
 export function sanitizeMilestones(raw: unknown): Milestone[] | undefined {
