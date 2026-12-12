@@ -749,6 +749,41 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
 });
 
+test('quarter setup number fields add one undo step per edit, not per keystroke', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo numbers' } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
+  const before = await quarterOf();
+
+  const engineers = dialog.getByRole('spinbutton', { name: 'Engineers', exact: true });
+  await engineers.selectText();
+  await engineers.pressSequentially('12');
+  await expect.poll(async () => (await quarterOf()).engineers).toBe(12);
+  const pct = dialog.getByRole('spinbutton', { name: 'Percent for Buffer', exact: true });
+  await pct.selectText();
+  await pct.pressSequentially('15');
+  await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(15);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await undo.click();
+  await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(before.buffers[0].pct);
+  expect((await quarterOf()).engineers).toBe(12);
+
+  await undo.click();
+  await expect.poll(async () => (await quarterOf()).engineers).toBe(before.engineers);
+  expect((await quarterOf()).buffers).toHaveLength(1);
+});
+
 test('unsafe project and milestone links never become hrefs or opened URLs', async ({ page, request }) => {
   const state = {
     title: 'Links',
