@@ -98,3 +98,37 @@ test("collaborators' conflicting edits win while recording and on undo", () => {
   const theirName: PlanState = { ...plan, projects: [{ ...teammateProject, name: 'Theirs' }] };
   assert.equal(revertEntry(rename, theirName).projects[0].name, 'Theirs');
 });
+
+const order = (s: PlanState) => s.people.map(p => p.id).join('');
+
+test("undoing a reorder keeps a teammate's later reorder", () => {
+  const abc: PlanState = { ...plan, people: ['A', 'B', 'C'].map(id => ({ id, name: id })) };
+  const pick = (ids: string) => ({ ...abc, people: [...ids].map(id => ({ id, name: id })) });
+  const entry = recordLocalEdit(startEntry(abc), abc, pick('BAC'));
+  const undone = revertEntry(entry, pick('BCA'));
+  assert.equal(order(undone), 'BCA');
+  assert.equal(order(reapplyEntry(entry, undone)), 'BCA');
+});
+
+test('undoing the first buffer on a plan without quarter settings keeps a teammate\'s buffer', () => {
+  const quarter = { engineers: 5, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4 };
+  const withA: PlanState = { ...plan, quarter: { ...quarter, buffers: [{ id: 'a', label: 'A', pct: 5 }] } };
+  const entry = recordLocalEdit(startEntry(plan), plan, withA);
+  const remote: PlanState = { ...withA, quarter: { ...quarter, buffers: [...withA.quarter!.buffers, { id: 'b', label: 'B', pct: 5 }] } };
+  assert.deepEqual(revertEntry(entry, remote).quarter?.buffers.map(b => b.id), ['b']);
+  assert.equal(revertEntry(entry, withA).quarter, undefined);
+});
+
+test("undoing a project reorder keeps a teammate's later reorder, with unique ranks", () => {
+  const ranked = (ranks: Record<string, number>): PlanState => ({
+    ...plan,
+    projects: ['A', 'C', 'B'].map(id => ({ id, name: id, color: 'blue', priority: ranks[id] })),
+  });
+  const rank = (s: PlanState) =>
+    [...s.projects].sort((x, y) => x.priority! - y.priority!).map(p => `${p.id}${p.priority}`).join(' ');
+  const start = ranked({ A: 1, B: 2, C: 3 });
+  const entry = recordLocalEdit(startEntry(start), start, ranked({ B: 1, A: 2, C: 3 }));
+  const undone = revertEntry(entry, ranked({ B: 1, C: 2, A: 3 }));
+  assert.equal(rank(undone), 'B1 C2 A3');
+  assert.equal(rank(reapplyEntry(entry, undone)), 'B1 C2 A3');
+});

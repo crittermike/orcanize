@@ -1,5 +1,5 @@
-import type { Assignment, PlanState } from './types';
-import { isSentinel } from './capacityShared.ts';
+import type { Assignment, PlanState, Project } from './types';
+import { isSentinel, sortByPriority } from './capacityShared.ts';
 import { migrateState } from './migrate.ts';
 import { sameSlot } from './milestones.ts';
 
@@ -28,6 +28,32 @@ const sameOrder = (a: string[], b: string[]) => a.length === b.length && a.every
 /** Which side wins where both changed a value. */
 export type Prefer = 'mine' | 'theirs';
 
+/**
+ * Merges two edits of an ordered list of IDs. Keeps my order when I reordered the IDs we
+ * both had (theirs instead when they reordered too and `prefer` is theirs), else theirs.
+ * IDs only the other side has go right after their nearest earlier neighbor there, so an
+ * insert keeps its place instead of moving to the end. Removed IDs stay in; filter them.
+ */
+function mergeOrder(base: string[], mine: string[], theirs: string[], prefer: Prefer): string[] {
+  const b = new Set(base);
+  const reordered = (side: string[]) => {
+    const has = new Set(side);
+    return !sameOrder(side.filter(id => b.has(id)), base.filter(id => has.has(id)));
+  };
+  const mineFirst = reordered(mine) && !(prefer === 'theirs' && reordered(theirs));
+  const order = [...(mineFirst ? mine : theirs)];
+  const placed = new Set(order);
+  let after: string | null = null;
+  for (const id of mineFirst ? theirs : mine) {
+    if (!placed.has(id)) {
+      order.splice(after === null ? 0 : order.indexOf(after) + 1, 0, id);
+      placed.add(id);
+    }
+    after = id;
+  }
+  return order;
+}
+
 function rebaseById(base: { id: string }[], mine: { id: string }[], theirs: { id: string }[], prefer: Prefer) {
   const byId = (list: { id: string }[]) => new Map(list.map(x => [x.id, x]));
   const b = byId(base), m = byId(mine), t = byId(theirs);
@@ -38,24 +64,8 @@ function rebaseById(base: { id: string }[], mine: { id: string }[], theirs: { id
     const v = rebaseEdit(b.get(id), m.get(id), t.get(id), prefer);
     if (v !== undefined) merged.set(id, v);
   }
-  // Keep my order when I reordered the items we both had, else theirs. Items only the
-  // other side has go right after their nearest earlier neighbor there, so an insert keeps
-  // its place instead of moving to the end.
-  const myOrder = mine.map(x => x.id).filter(id => b.has(id));
-  const baseOrder = base.map(x => x.id).filter(id => m.has(id));
-  const first = sameOrder(myOrder, baseOrder) ? theirs : mine;
-  const second = first === mine ? theirs : mine;
-  const order = first.map(x => x.id).filter(id => merged.has(id));
-  const placed = new Set(order);
-  let after: string | null = null;
-  for (const { id } of second) {
-    if (!merged.has(id)) continue;
-    if (!placed.has(id)) {
-      order.splice(after === null ? 0 : order.indexOf(after) + 1, 0, id);
-      placed.add(id);
-    }
-    after = id;
-  }
+  const order = mergeOrder(base.map(x => x.id), mine.map(x => x.id), theirs.map(x => x.id), prefer)
+    .filter(id => merged.has(id));
   return order.map(id => merged.get(id));
 }
 
@@ -85,7 +95,7 @@ export function rebaseEdit<T>(base: unknown, mine: T, theirs: unknown, prefer: P
 const withContainers = (s: PlanState): PlanState => ({
   ...s,
   weekNotes: s.weekNotes ?? {},
-  quarter: s.quarter ?? ({} as PlanState['quarter']),
+  quarter: { ...s.quarter, buffers: s.quarter?.buffers ?? [] } as PlanState['quarter'],
   projects: s.projects.map(p => (p.milestones ? p : { ...p, milestones: [] })),
 });
 
@@ -96,7 +106,8 @@ const isEmpty = (v: object | undefined) =>
 function withoutAddedContainers(merged: PlanState, mine: PlanState, theirs: PlanState): PlanState {
   const out = { ...merged };
   if (isEmpty(out.weekNotes) && (!mine.weekNotes || !theirs.weekNotes)) delete out.weekNotes;
-  if (isEmpty(out.quarter)) delete out.quarter;
+  const q = out.quarter;
+  if (q && q.buffers?.length === 0 && isEmpty({ ...q, buffers: undefined })) delete out.quarter;
   const lacksMilestones = (list: PlanState['projects'], id: string) =>
     list.some(p => p.id === id && !p.milestones);
   out.projects = out.projects.map(p => {
@@ -106,6 +117,32 @@ function withoutAddedContainers(merged: PlanState, mine: PlanState, theirs: Plan
     return rest;
   });
   return out;
+}
+
+const priorityRank = (s: PlanState) =>
+  sortByPriority(s.projects.filter(p => !p.descoped), s.projects).map(p => p.id);
+
+/**
+ * Project order is stored as separate `priority` numbers, so merging them per project can
+ * mix two reorders and duplicate ranks. When both sides changed priorities, merge the
+ * ranking as one list and renumber the active projects.
+ */
+function mergePriorities(base: PlanState, mine: PlanState, theirs: PlanState, merged: Project[], prefer: Prefer): Project[] {
+  const priorities = (s: PlanState) => new Map(s.projects.map(p => [p.id, p.priority]));
+  const basePriorities = priorities(base);
+  const changed = (s: PlanState) =>
+    [...priorities(s)].some(([id, v]) => basePriorities.has(id) && basePriorities.get(id) !== v);
+  if (!changed(mine) || !changed(theirs)) return merged;
+  const active = new Set(merged.filter(p => !p.descoped).map(p => p.id));
+  const ranks = new Map(
+    mergeOrder(priorityRank(base), priorityRank(mine), priorityRank(theirs), prefer)
+      .filter(id => active.has(id))
+      .map((id, i) => [id, i + 1]),
+  );
+  return merged.map(p => {
+    const priority = ranks.get(p.id);
+    return priority === undefined || p.priority === priority ? p : { ...p, priority };
+  });
 }
 
 /**
@@ -120,6 +157,7 @@ export function rebasePlan(base: PlanState, mine: PlanState, theirs: PlanState, 
   if (filled === filledMine) return mine;
   if (filled === filledTheirs) return theirs;
   const merged = withoutAddedContainers(filled, mine, theirs);
+  merged.projects = mergePriorities(base, mine, theirs, merged.projects, prefer);
   const people = new Set(merged.people.map(p => p.id));
   const projects = new Set(merged.projects.map(p => p.id));
   const iterations = new Set(merged.iterations.map(i => i.id));
