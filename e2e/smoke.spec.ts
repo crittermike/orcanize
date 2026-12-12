@@ -1262,3 +1262,33 @@ test("undo and redo keep a collaborator's edit made after the checkpoint", async
   await expect(names).toHaveCount(startPeople + 1);
   await expect.poll(kept).toEqual([startPeople + 1, 'Ship exports']);
 });
+
+test('undo toast stays while hovered or focused', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo toast' } })).json();
+  await page.clock.install();
+  await page.goto(`/${slug}`);
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  await expect(names.first()).toHaveValue('Person 1');
+  const toastFor = (name: string) => page.getByRole('status').filter({ hasText: `Removed ${name}` });
+
+  await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  await toastFor('Person 1').hover();
+  await page.clock.runFor(7000);
+  await expect(toastFor('Person 1')).toBeVisible();
+  await page.mouse.move(1, 1);
+  await page.clock.runFor(7000);
+  await expect(toastFor('Person 1')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Remove Person 2' }).click();
+  const undo = toastFor('Person 2').getByRole('button', { name: 'Undo' });
+  await undo.focus();
+  await page.clock.runFor(7000);
+  await expect(undo).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove Person 2' })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Remove Person 3' }).click();
+  await expect(toastFor('Person 3')).toBeVisible();
+  await page.clock.runFor(7000);
+  await expect(toastFor('Person 3')).toHaveCount(0);
+});
