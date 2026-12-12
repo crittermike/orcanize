@@ -33,7 +33,7 @@ import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
-import { currentWeekId as findCurrentWeekId } from './weeks';
+import { completeDateInput, currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
@@ -2113,6 +2113,44 @@ function useRunLayout(
 const ITER_REVEAL =
   'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
 
+/** An iteration's start-date field. Typed dates apply once, on blur or Enter,
+ *  so partial values (Chrome reports one per segment and year digit) never
+ *  move the plan or add undo steps; a date picked with the picker applies
+ *  right away. */
+function IterationStartInput(props: { startDate: string; onCommit: (isoDate: string) => void; label: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const typing = useRef(false);
+  const commit = (value: string | null) => {
+    typing.current = false;
+    setDraft(null);
+    const date = value === null ? null : completeDateInput(value);
+    if (date && date !== props.startDate) props.onCommit(date);
+  };
+  return (
+    <input
+      type="date"
+      value={draft ?? props.startDate}
+      onKeyDown={e => {
+        if (e.key === 'Enter') commit(draft);
+        else if (e.key === 'Escape') {
+          typing.current = false;
+          setDraft(null);
+        } else if (!e.altKey && ((e.key.length === 1 && e.key !== ' ') || ['ArrowUp', 'ArrowDown', 'Backspace', 'Delete'].includes(e.key))) {
+          typing.current = true;
+        }
+      }}
+      onChange={e => {
+        const value = e.currentTarget.value;
+        if (typing.current) setDraft(value);
+        else commit(value);
+      }}
+      onBlur={() => commit(draft)}
+      className="absolute inset-0 cursor-pointer opacity-0"
+      aria-label={props.label}
+    />
+  );
+}
+
 function Chart(props: {
   state: State;
   allWeeks: WeekInfo[];
@@ -2316,14 +2354,10 @@ function Chart(props: {
                         <path d="M2 6h10" stroke="currentColor" strokeWidth="1.3" />
                         <path d="M5 2v2M9 2v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                       </svg>
-                      <input
-                        type="date"
-                        value={iter.startDate}
-                        onChange={e => {
-                          if (e.target.value) props.setIterationStart(iter.id, e.target.value);
-                        }}
-                        className="absolute inset-0 cursor-pointer opacity-0"
-                        aria-label={`Iteration ${idx + 1} start date`}
+                      <IterationStartInput
+                        startDate={iter.startDate}
+                        onCommit={date => props.setIterationStart(iter.id, date)}
+                        label={`Iteration ${idx + 1} start date`}
                       />
                     </label>
                     <button
@@ -3421,14 +3455,10 @@ function ChartTransposed(props: {
                       <path d="M2 6h10" stroke="currentColor" strokeWidth="1.3" />
                       <path d="M5 2v2M9 2v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                     </svg>
-                    <input
-                      type="date"
-                      value={iter.startDate}
-                      onChange={e => {
-                        if (e.target.value) props.setIterationStart(iter.id, e.target.value);
-                      }}
-                      className="absolute inset-0 cursor-pointer opacity-0"
-                      aria-label={`Iteration ${iterIdx + 1} start date`}
+                    <IterationStartInput
+                      startDate={iter.startDate}
+                      onCommit={date => props.setIterationStart(iter.id, date)}
+                      label={`Iteration ${iterIdx + 1} start date`}
                     />
                   </label>
                   <button
@@ -3492,14 +3522,10 @@ function ChartTransposed(props: {
                     <path d="M2 6h10" stroke="currentColor" strokeWidth="1.3" />
                     <path d="M5 2v2M9 2v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                   </svg>
-                  <input
-                    type="date"
-                    value={iter.startDate}
-                    onChange={e => {
-                      if (e.target.value) props.setIterationStart(iter.id, e.target.value);
-                    }}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                    aria-label={`Iteration ${iterIdx + 1} start date`}
+                  <IterationStartInput
+                    startDate={iter.startDate}
+                    onCommit={date => props.setIterationStart(iter.id, date)}
+                    label={`Iteration ${iterIdx + 1} start date`}
                   />
                 </label>
                 <button
