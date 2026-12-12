@@ -2116,7 +2116,7 @@ const ITER_REVEAL =
 /** An iteration's start-date field. Typed dates apply once, on blur or Enter,
  *  so partial values (Chrome reports one per segment and year digit) never
  *  move the plan or add undo steps; a date picked with the picker applies
- *  right away. */
+ *  right away, even after typing (opening the picker ends typing). */
 function IterationStartInput(props: { startDate: string; onCommit: (isoDate: string) => void; label: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const typing = useRef(false);
@@ -2135,6 +2135,9 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
         else if (e.key === 'Escape') {
           typing.current = false;
           setDraft(null);
+        } else if (e.key === 'F4' || e.key === ' ' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) {
+          // Opens the picker, whose choice applies right away even after typing.
+          typing.current = false;
         } else if (!e.altKey && ((e.key.length === 1 && e.key !== ' ') || ['ArrowUp', 'ArrowDown', 'Backspace', 'Delete'].includes(e.key))) {
           typing.current = true;
         }
@@ -2143,6 +2146,9 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
         const value = e.currentTarget.value;
         if (typing.current) setDraft(value);
         else commit(value);
+      }}
+      onPointerDown={() => {
+        typing.current = false;
       }}
       onBlur={() => commit(draft)}
       className="absolute inset-0 cursor-pointer opacity-0"

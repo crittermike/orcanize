@@ -823,6 +823,18 @@ test('typing an iteration start date applies it once, on Enter or blur, in both 
     await expect.poll(starts).toEqual(['2027-01-04', '2027-01-18', '2027-02-01']);
     await undo.click();
     await expect.poll(starts).toEqual(original);
+
+    // Type, then open the picker (pointer in one orientation, Alt+ArrowDown in the other) and pick.
+    await field.focus();
+    await page.keyboard.press('ArrowUp');
+    if (transposed) await page.keyboard.press('Alt+ArrowDown');
+    else await field.dispatchEvent('pointerdown');
+    await field.fill('2027-01-20');
+    await expect(field).toBeFocused();
+    await expect.poll(starts).toEqual(['2027-01-04', '2027-01-18', '2027-02-01']);
+    await undo.click();
+    await expect.poll(starts).toEqual(original);
+    await expect(undo).toBeDisabled();
   }
 });
 
