@@ -1975,9 +1975,18 @@ function IterationGoal(props: {
     if (!editing) setValue(props.goal ?? '');
   }, [props.goal, editing]);
 
+  // Escape blurs the input, and blur commits synchronously before React
+  // re-renders, so the cancel has to be visible to `commit` through a ref.
+  const cancelledRef = useRef(false);
   const commit = () => {
+    const cancelled = cancelledRef.current;
+    cancelledRef.current = false;
     setEditing(false);
     props.onTextBlur();
+    if (cancelled) {
+      setValue(props.goal ?? '');
+      return;
+    }
     if (value.trim() !== (props.goal ?? '')) props.onChange(value);
   };
 
@@ -1993,9 +2002,7 @@ function IterationGoal(props: {
         onKeyDown={e => {
           if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
           if (e.key === 'Escape') {
-            setValue(props.goal ?? '');
-            setEditing(false);
-            props.onTextBlur();
+            cancelledRef.current = true;
             (e.currentTarget as HTMLInputElement).blur();
           }
         }}
