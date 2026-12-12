@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { WebSocket as WsClient } from 'ws';
 import { JSON_BODY_LIMIT_BYTES } from '../server/limits.js';
 
@@ -266,6 +267,22 @@ test('answers JSON, never HTML or a stack, for bad URL encoding and unknown API 
     assert.equal(res.status, 404, p);
     assert.deepEqual(await res.json(), { error: 'not found' }, p);
   }
+});
+
+test('answers a bare JSON 500, never HTML or a stack, when an API route throws', async () => {
+  const slug = await createPlan('Corrupt plan');
+  const db = new Database(path.join(dataDir, 'gantt.db'));
+  try {
+    db.prepare('UPDATE plans SET state = ? WHERE slug = ?').run('{not json', slug);
+  } finally {
+    db.close();
+  }
+  const res = await fetch(`${base()}/api/plans/${slug}`);
+  assert.equal(res.status, 500);
+  assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+  const text = await res.text();
+  assert.deepEqual(JSON.parse(text), { error: 'server_error' });
+  assert.doesNotMatch(text, /SyntaxError|server[\\/]/);
 });
 
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
