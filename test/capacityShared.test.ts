@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -139,14 +139,39 @@ test('computeSegments skips zero-EM projects and stacks the rest', () => {
   assert.equal(segments[2].em, 5);
 });
 
-test('computeSegments marks segments starting at or past capacity as over capacity', () => {
+test('computeSegments marks a project over capacity unless its whole estimate fits', () => {
   const projects = [segProj('a', 2), segProj('b', 3), segProj('c', 1), segProj('d', 1)];
 
-  const segments = computeSegments(projects, estimate, 10, 5, true);
-  assert.deepEqual(segments.map(s => s.overCapacity), [false, false, true, true]);
+  const exact = computeSegments(projects, estimate, 10, 5, true);
+  assert.deepEqual(exact.map(s => s.overCapacity), [false, false, true, true]);
 
   const straddling = computeSegments(projects, estimate, 10, 4, true);
-  assert.deepEqual(straddling.map(s => s.overCapacity), [false, false, true, true]);
+  assert.deepEqual(straddling.map(s => s.overCapacity), [false, true, true, true]);
+});
+
+test('fitCutoffIndex and computeSegments agree on a straddling project', () => {
+  const projects = [segProj('a', 6), segProj('b', 6)];
+
+  assert.equal(fitCutoffIndex(projects, estimate, 10, true), 1);
+  assert.deepEqual(computeSegments(projects, estimate, 12, 10, true).map(s => s.overCapacity), [false, true]);
+});
+
+test('fitCutoffIndex fits estimates that add up exactly to capacity', () => {
+  const projects = [segProj('a', 0.1), segProj('b', 0.2), segProj('c', 0.7)];
+
+  assert.equal(fitCutoffIndex(projects, estimate, 1, true), -1);
+  assert.deepEqual(computeSegments(projects, estimate, 1, 1, true).map(s => s.overCapacity), [false, false, false]);
+});
+
+test('fitCutoffIndex counts zero-estimate projects in priority order', () => {
+  const projects = [segProj('a', 4), segProj('b', 0), segProj('c', 2), segProj('d', 0)];
+
+  assert.equal(fitCutoffIndex(projects, estimate, 5, true), 2);
+  assert.deepEqual(computeSegments(projects, estimate, 6, 5, true).map(s => [s.id, s.overCapacity]), [['a', false], ['c', true]]);
+});
+
+test('fitCutoffIndex is -1 without a configured quarter', () => {
+  assert.equal(fitCutoffIndex([segProj('a', 6), segProj('b', 6)], estimate, 0, false), -1);
 });
 
 test('computeSegments never marks over capacity without a configured quarter', () => {
