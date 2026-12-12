@@ -432,12 +432,25 @@ if (fs.existsSync(DIST_DIR)) {
   });
 }
 
-// Body-parse failures answer JSON like every other API error, not Express's HTML page.
-app.use((err, _req, res, next) => {
+const isApiPath = (p) => p === '/api' || p.startsWith('/api/');
+
+app.use((req, res, next) => {
+  if (isApiPath(req.path)) return res.status(404).json({ error: 'not found' });
+  next();
+});
+
+// API errors answer JSON like every other API response, never Express's HTML page or a stack trace.
+app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_json' });
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
-  next(err);
+  if (!isApiPath(req.path)) return next(err);
+  const status = err?.status ?? err?.statusCode;
+  if (Number.isInteger(status) && status >= 400 && status < 500) {
+    return res.status(status).json({ error: status === 404 ? 'not found' : 'bad_request' });
+  }
+  console.error('[gantt] API error', req.method, req.path, err);
+  res.status(500).json({ error: 'server_error' });
 });
 
 /* ------------ WebSocket ------------ */

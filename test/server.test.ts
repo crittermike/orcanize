@@ -244,6 +244,20 @@ test('rejects non-string plan names and answers malformed JSON with a JSON error
   assert.equal((await big.json()).error, 'too_large');
 });
 
+test('answers JSON, never HTML or a stack, for bad URL encoding and unknown API routes', async () => {
+  const bad = await fetch(`${base()}/api/plans/%E0%A4%A`);
+  assert.equal(bad.status, 400);
+  assert.match(bad.headers.get('content-type') ?? '', /^application\/json/);
+  const badText = await bad.text();
+  assert.deepEqual(JSON.parse(badText), { error: 'bad_request' });
+  assert.doesNotMatch(badText, /URIError|server[\\/]/);
+
+  const missing = await fetch(`${base()}/api/nope`);
+  assert.equal(missing.status, 404);
+  assert.match(missing.headers.get('content-type') ?? '', /^application\/json/);
+  assert.deepEqual(await missing.json(), { error: 'not found' });
+});
+
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
   const { body } = await api('POST', '/api/plans', { name: 'a'.repeat(79) + ' b' });
   assert.equal(body.slug, 'a'.repeat(79));
