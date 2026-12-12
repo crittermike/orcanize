@@ -423,21 +423,34 @@ app.post('/api/plans/:slug/scope/refresh', async (req, res) => {
 
 /* ------------ Static frontend (production) ------------ */
 
+const isApiPath = (p) => /^\/api(\/|$)/i.test(p);
+
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR, { index: false, maxAge: '1h' }));
   // SPA fallback: any non-API GET serves index.html
-  app.get(/^(?!\/api\/|\/ws\/).*/, (_req, res) => {
+  app.get(/^(?!\/(api|ws)(\/|$)).*/i, (_req, res) => {
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }
 
-// Body-parse failures answer JSON like every other API error, not Express's HTML page.
-app.use((err, _req, res, next) => {
+app.use((req, res, next) => {
+  if (isApiPath(req.path)) return res.status(404).json({ error: 'not found' });
+  next();
+});
+
+// API errors answer JSON like every other API response, never Express's HTML page or a stack trace.
+app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_json' });
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
-  next(err);
+  if (!isApiPath(req.path)) return next(err);
+  const status = err?.status ?? err?.statusCode;
+  if (Number.isInteger(status) && status >= 400 && status < 500) {
+    return res.status(status).json({ error: status === 404 ? 'not found' : 'bad_request' });
+  }
+  console.error('[gantt] API error', req.method, req.path, err);
+  res.status(500).json({ error: 'server_error' });
 });
 
 /* ------------ WebSocket ------------ */
