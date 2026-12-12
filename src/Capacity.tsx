@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
@@ -1151,12 +1151,16 @@ function NumberField({
       return Number(t) === shown ? t : String(shown);
     });
   }, [shown]);
+  const inputId = useId();
+  const hintId = useId();
   return (
-    <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">
+    <div className="block">
+      <label htmlFor={inputId} className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">
         {label}
-      </span>
+      </label>
       <input
+        id={inputId}
+        aria-describedby={hint ? hintId : undefined}
         type="number"
         step={step}
         min={min}
@@ -1180,6 +1184,7 @@ function NumberField({
       {hint && (
         onHintClick ? (
           <button
+            id={hintId}
             type="button"
             onClick={onHintClick}
             className={`mt-1 inline-flex cursor-pointer rounded text-left text-[11px] underline-offset-2 transition hover:underline ${hintColor}`}
@@ -1187,10 +1192,10 @@ function NumberField({
             {hint}
           </button>
         ) : (
-          <span className={`mt-1 block text-[11px] ${hintColor}`}>{hint}</span>
+          <span id={hintId} className={`mt-1 block text-[11px] ${hintColor}`}>{hint}</span>
         )
       )}
-    </label>
+    </div>
   );
 }
 /* ---------------------------------------------------------------- */
