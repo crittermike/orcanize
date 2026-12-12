@@ -481,27 +481,26 @@ const isQuarter = q =>
 const isWeekNotes = notes => isRecord(notes) && Object.values(notes).every(n => typeof n === 'string');
 
 // Light shape check for client updates: a malformed state would replace the whole plan, and
-// the planner crashes on list entries that aren't objects with an id, non-string week notes
-// or a quarter without buffers. Other optional fields stay unchecked.
+// the planner crashes on list entries without the string fields it reads on load (ids, names,
+// project colors, iteration start dates), non-string week notes or a quarter without buffers.
+// Other optional fields stay unchecked.
 const isPlanState = state =>
   isRecord(state) &&
-  ['people', 'projects', 'iterations', 'assignments'].every(key =>
-    Array.isArray(state[key]) && state[key].every(entry => hasStrings(entry, ['id']))) &&
-  state.assignments.every(a => hasStrings(a, ['personId', 'weekId', 'projectId'])) &&
+  ['people', 'projects', 'iterations', 'assignments'].every(key => Array.isArray(state[key])) &&
+  state.people.every(p => hasStrings(p, ['id', 'name'])) &&
+  state.projects.every(p => hasStrings(p, ['id', 'name', 'color'])) &&
+  state.iterations.every(i => hasStrings(i, ['id', 'startDate'])) &&
+  state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])) &&
   (state.weekNotes === undefined || isWeekNotes(state.weekNotes)) &&
   (state.quarter === undefined || isQuarter(state.quarter));
 
 // A supplied starting state is stored as-is, so check every entry the planner reads.
 const isStartingState = state =>
   isPlanState(state) &&
-  state.people.every(p => hasStrings(p, ['id', 'name'])) &&
   state.projects.every(p =>
-    hasStrings(p, ['id', 'name', 'color']) &&
     optionalStrings(p, ['releaseDate', 'url', 'notes']) &&
     (p.driId === null || p.driId === undefined || typeof p.driId === 'string') &&
-    (p.milestones === undefined || (Array.isArray(p.milestones) && p.milestones.every(m => hasStrings(m, ['id', 'name']) && optionalStrings(m, ['releaseDate', 'url']))))) &&
-  state.iterations.every(i => hasStrings(i, ['id', 'startDate'])) &&
-  state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId']));
+    (p.milestones === undefined || (Array.isArray(p.milestones) && p.milestones.every(m => hasStrings(m, ['id', 'name']) && optionalStrings(m, ['releaseDate', 'url'])))));
 
 // Custom close code for a deleted or renamed plan. Renames send `plan_renamed:<newSlug>` so open tabs follow.
 const PLAN_MISSING_CLOSE = 4404;
