@@ -560,6 +560,21 @@ function PlanView({
     textSnapshotRef.current = null;
   }, []);
 
+  // For number fields: one undo step per focused edit, taken before its first change
+  const numberEditRef = useRef<{ active: boolean; pushed: boolean }>({ active: false, pushed: false });
+  const onNumberFocus = useCallback(() => {
+    numberEditRef.current = { active: true, pushed: false };
+  }, []);
+  const onNumberBlur = useCallback(() => {
+    numberEditRef.current = { active: false, pushed: false };
+  }, []);
+  const numberEditCheckpoint = () => {
+    const edit = numberEditRef.current;
+    if (edit.active && edit.pushed) return;
+    pushUndo();
+    if (edit.active) edit.pushed = true;
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -744,7 +759,7 @@ function PlanView({
       };
     });
   const updateQuarter = (patch: Partial<NonNullable<State['quarter']>>) => {
-    pushUndo();
+    numberEditCheckpoint();
     setState(s => {
       const current = ensureQuarter(s);
       return { ...s, quarter: { ...current, ...patch } };
@@ -764,7 +779,7 @@ function PlanView({
     });
   };
   const updateBuffer = (bufferId: ID, patch: Partial<{ label: string; pct: number; note?: string }>) => {
-    pushUndo();
+    numberEditCheckpoint();
     setState(s => {
       const current = ensureQuarter(s);
       return {
@@ -1499,6 +1514,8 @@ function PlanView({
         editBufferText={editBufferText}
         onTextFocus={onTextFocus}
         onTextBlur={onTextBlur}
+        onNumberFocus={onNumberFocus}
+        onNumberBlur={onNumberBlur}
         removeBuffer={removeBuffer}
         installDefaultBuffers={installDefaultBuffers}
       />
