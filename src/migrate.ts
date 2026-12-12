@@ -6,8 +6,9 @@ import { DEFAULT_QUARTER } from './capacityShared.ts';
 /** Migrate plan state from older schemas so old plans keep working.
  *  Convert legacy `estimatedWeeks` to EM (and remove it, so a dropped estimate
  *  can't come back on a later read), drop estimates that aren't finite numbers and
- *  release dates that aren't `YYYY-MM-DD` strings (older plans have none), and
- *  drop milestone references that no longer match a milestone of their project,
+ *  release dates that aren't `YYYY-MM-DD` strings (older plans have none),
+ *  drop a project `url` or `notes` and an iteration `goal` that isn't a string
+ *  (the UI would crash on them), and drop milestone references that no longer match a milestone of their project,
  *  cap the title at the server's plan-name length so it matches the plans list,
  *  drop week notes whose iteration was removed or whose text isn't a string,
  *  repair the quarter so the server accepts later edits (see `repairQuarter`),
@@ -21,6 +22,8 @@ export function migrateState(raw: any): PlanState {
     ? raw.projects.map((p: any) => {
         if (!p) return p;
         const { estimatedWeeks: _legacyWeeks, ...rest } = p;
+        if (rest.url !== undefined && typeof rest.url !== 'string') delete rest.url;
+        if (rest.notes !== undefined && typeof rest.notes !== 'string') delete rest.notes;
         const estimateEM = Number.isFinite(p.estimateEM)
           ? p.estimateEM
           : p.estimateEM == null && Number.isFinite(p.estimatedWeeks)
@@ -41,9 +44,16 @@ export function migrateState(raw: any): PlanState {
   const title = typeof raw.title === 'string' && raw.title.length > MAX_PLAN_NAME_LENGTH
     ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
     : raw.title;
-  const weekNotes = pruneWeekNotes(raw.weekNotes, raw.iterations);
+  const iterations = Array.isArray(raw.iterations)
+    ? raw.iterations.map((it: any) => {
+        if (!isRecord(it) || it.goal === undefined || typeof it.goal === 'string') return it;
+        const { goal: _goal, ...rest } = it;
+        return rest;
+      })
+    : raw.iterations;
+  const weekNotes = pruneWeekNotes(raw.weekNotes, iterations);
   const quarter = repairQuarter(raw.quarter);
-  const out = { ...raw, title, projects, assignments, weekNotes };
+  const out = { ...raw, title, projects, iterations, assignments, weekNotes };
   if (quarter === undefined) delete out.quarter;
   else out.quarter = quarter;
   return out as PlanState;
