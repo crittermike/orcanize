@@ -191,12 +191,14 @@ test('assignment chips can be removed from the keyboard in both orientations', a
   const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
   const state = {
     title: 'Remove',
-    people: [{ id: 'p1', name: 'Ada' }],
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
     projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }] }],
     iterations: [{ id: 'i1', startDate }],
     assignments: [
       { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' },
       { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
+      { id: 'a3', personId: 'p2', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' },
+      { id: 'a4', personId: 'p2', weekId: 'i1:1', projectId: '__unavailable__' },
     ],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Remove', state } })).json();
@@ -204,23 +206,27 @@ test('assignment chips can be removed from the keyboard in both orientations', a
     (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments.length;
 
   await page.goto(`/${slug}`);
-  const removeChip = page.getByRole('button', { name: 'Remove Exports – Beta' });
+  // Each chip's buttons name the person and week they change.
+  await expect(page.getByRole('button', { name: /^Remove Exports – Beta for / })).toHaveCount(2);
+  const removeChip = page.getByRole('button', { name: /^Remove Exports – Beta for Ada, week of \w+ \d+–/ });
+  await expect(removeChip).toHaveCount(1);
   await expect(removeChip).toHaveCSS('opacity', '0');
   await removeChip.focus();
   await expect(removeChip).toHaveCSS('opacity', '1');
   await page.keyboard.press('Enter');
   await expect(removeChip).toBeHidden();
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeHidden();
-  await expect.poll(assignmentCount).toBe(1);
+  await expect.poll(assignmentCount).toBe(3);
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
-  const removePto = page.getByRole('button', { name: 'Remove PTO' });
+  await expect(page.getByRole('button', { name: /^Remove N\/A status for Bo, week of \w+ \d+–/ })).toHaveCount(1);
+  const removePto = page.getByRole('button', { name: /^Remove PTO for Ada, week of \w+ \d+–/ });
   await removePto.focus();
   await page.keyboard.press('Enter');
   await expect(removePto).toBeHidden();
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeHidden();
-  await expect.poll(assignmentCount).toBe(0);
+  await expect.poll(assignmentCount).toBe(2);
 });
 
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
@@ -245,7 +251,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
     (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments[0].milestoneId;
 
   await page.goto(`/${slug}`);
-  const pick = page.getByRole('button', { name: 'Pick a milestone for Exports' });
+  const pick = page.getByRole('button', { name: /^Pick a milestone for Exports for Ada, week of / });
   await expect(pick).toHaveAttribute('aria-haspopup', 'menu');
   await expect(pick).toHaveAttribute('aria-expanded', 'false');
   await pick.focus();
