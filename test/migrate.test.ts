@@ -140,3 +140,19 @@ test('repairs a quarter so it has every number and only valid buffers', () => {
   for (const bad of [null, 5, []]) assert.ok(!('quarter' in migrateState(base({ quarter: bad }))));
   assert.equal(migrateState(base()).quarter, undefined);
 });
+
+test('drops a project url or notes and an iteration goal that are not strings', () => {
+  const s = migrateState(base({
+    projects: [
+      { id: 'a', url: 123, notes: {} },
+      { id: 'b', url: 'https://example.com', notes: 'keep' },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05', goal: {} }, { id: 'i2', startDate: '2026-01-19', goal: 'Ship' }],
+  }));
+  assert.equal('url' in s.projects[0], false);
+  assert.equal('notes' in s.projects[0], false);
+  assert.equal(s.projects[1].url, 'https://example.com');
+  assert.equal(s.projects[1].notes, 'keep');
+  assert.equal('goal' in s.iterations[0], false);
+  assert.equal(s.iterations[1].goal, 'Ship');
+});
