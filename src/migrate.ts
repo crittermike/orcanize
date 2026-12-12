@@ -8,7 +8,8 @@ import { DEFAULT_QUARTER } from './capacityShared.ts';
  *  can't come back on a later read), drop estimates that aren't finite numbers and
  *  release dates that aren't `YYYY-MM-DD` strings (older plans have none),
  *  drop a project `url` or `notes` and an iteration `goal` that isn't a string
- *  (the UI would crash on them), drop iterations whose `startDate` isn't a real
+ *  (the UI would crash on them), drop a project `priority` that isn't a finite
+ *  number (the project becomes unranked) and a `descoped` that isn't a boolean, drop iterations whose `startDate` isn't a real
  *  `YYYY-MM-DD` day (the planner's date math throws on it) along with their assignments and week notes,
  *  and drop milestone references that no longer match a milestone of their project,
  *  cap the title at the server's plan-name length so it matches the plans list,
@@ -26,6 +27,8 @@ export function migrateState(raw: any): PlanState {
         const { estimatedWeeks: _legacyWeeks, ...rest } = p;
         if (rest.url !== undefined && typeof rest.url !== 'string') delete rest.url;
         if (rest.notes !== undefined && typeof rest.notes !== 'string') delete rest.notes;
+        if ('priority' in rest && !Number.isFinite(rest.priority)) delete rest.priority;
+        if ('descoped' in rest && typeof rest.descoped !== 'boolean') delete rest.descoped;
         const estimateEM = Number.isFinite(p.estimateEM)
           ? p.estimateEM
           : p.estimateEM == null && Number.isFinite(p.estimatedWeeks)

@@ -157,6 +157,26 @@ test('drops a project url or notes and an iteration goal that are not strings', 
   assert.equal(s.iterations[1].goal, 'Ship');
 });
 
+test('drops a project priority that is not a finite number and a descoped that is not a boolean', () => {
+  const s = migrateState(base({
+    projects: [
+      { id: 'a', priority: 'high', descoped: 'false' },
+      { id: 'b', priority: null, descoped: 1 },
+      { id: 'c', priority: Infinity },
+      { id: 'd', priority: 2, descoped: true },
+      { id: 'e', priority: 0, descoped: false },
+    ],
+  }));
+  for (const p of s.projects.slice(0, 3)) {
+    assert.equal('priority' in p, false);
+    assert.equal('descoped' in p, false);
+  }
+  assert.equal(s.projects[3].priority, 2);
+  assert.equal(s.projects[3].descoped, true);
+  assert.equal(s.projects[4].priority, 0);
+  assert.equal(s.projects[4].descoped, false);
+});
+
 test('drops iterations whose startDate is not a real YYYY-MM-DD day, and their assignments and week notes', () => {
   const s = migrateState(base({
     iterations: [
