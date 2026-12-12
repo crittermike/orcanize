@@ -8,7 +8,9 @@ import { DEFAULT_QUARTER } from './capacityShared.ts';
  *  can't come back on a later read), drop estimates that aren't finite numbers and
  *  release dates that aren't `YYYY-MM-DD` strings (older plans have none),
  *  drop a project `url` or `notes` and an iteration `goal` that isn't a string
- *  (the UI would crash on them), and drop milestone references that no longer match a milestone of their project,
+ *  (the UI would crash on them), drop iterations whose `startDate` isn't a real
+ *  `YYYY-MM-DD` day (the planner's date math throws on it) along with their assignments and week notes,
+ *  and drop milestone references that no longer match a milestone of their project,
  *  cap the title at the server's plan-name length so it matches the plans list,
  *  drop week notes whose iteration was removed or whose text isn't a string,
  *  repair the quarter so the server accepts later edits (see `repairQuarter`),
@@ -38,19 +40,32 @@ export function migrateState(raw: any): PlanState {
         };
       })
     : raw.projects;
-  const assignments = Array.isArray(raw.assignments) && Array.isArray(projects)
-    ? pruneMilestoneRefs(raw.assignments, projects.filter(Boolean))
-    : raw.assignments;
   const title = typeof raw.title === 'string' && raw.title.length > MAX_PLAN_NAME_LENGTH
     ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
     : raw.title;
   const iterations = Array.isArray(raw.iterations)
-    ? raw.iterations.map((it: any) => {
+    ? raw.iterations.filter((it: any) => !isRecord(it) || isCalendarDay(it.startDate)).map((it: any) => {
         if (!isRecord(it) || it.goal === undefined || typeof it.goal === 'string') return it;
         const { goal: _goal, ...rest } = it;
         return rest;
       })
     : raw.iterations;
+  // An id is only dropped when no iteration with it survives (older plans can repeat ids).
+  const keptIterationIds = new Set(Array.isArray(iterations) ? iterations.filter(isRecord).map((it: any) => it.id) : []);
+  const droppedIterationIds = new Set(
+    Array.isArray(raw.iterations)
+      ? raw.iterations
+          .filter((it: any) => isRecord(it) && !isCalendarDay(it.startDate) && !keptIterationIds.has(it.id))
+          .map((it: any) => it.id)
+      : [],
+  );
+  const keptAssignments = Array.isArray(raw.assignments) && droppedIterationIds.size
+    ? raw.assignments.filter((a: any) => !isRecord(a) || typeof a.weekId !== 'string'
+        || !droppedIterationIds.has(a.weekId.slice(0, a.weekId.lastIndexOf(':'))))
+    : raw.assignments;
+  const assignments = Array.isArray(keptAssignments) && Array.isArray(projects)
+    ? pruneMilestoneRefs(keptAssignments, projects.filter(Boolean))
+    : keptAssignments;
   const weekNotes = pruneWeekNotes(raw.weekNotes, iterations);
   const quarter = repairQuarter(raw.quarter);
   const out = { ...raw, title, projects, iterations, assignments, weekNotes };
@@ -60,6 +75,16 @@ export function migrateState(raw: any): PlanState {
 }
 
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** A `YYYY-MM-DD` string naming a real calendar day (not `2026-13-45`). */
+function isCalendarDay(v: any): boolean {
+  if (typeof v !== 'string' || !ISO_DAY.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  // setUTCFullYear, unlike Date.UTC, doesn't map years 0–99 to 1900–1999.
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
 const QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'] as const;
 
 /** Treat a quarter that isn't an object as absent, default missing or non-finite

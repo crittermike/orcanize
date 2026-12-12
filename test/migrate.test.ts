@@ -156,3 +156,44 @@ test('drops a project url or notes and an iteration goal that are not strings', 
   assert.equal('goal' in s.iterations[0], false);
   assert.equal(s.iterations[1].goal, 'Ship');
 });
+
+test('drops iterations whose startDate is not a real YYYY-MM-DD day, and their assignments and week notes', () => {
+  const s = migrateState(base({
+    iterations: [
+      { id: 'ok', startDate: '2026-01-05' },
+      { id: 'word', startDate: 'soon' },
+      { id: 'empty', startDate: '' },
+      { id: 'month', startDate: '2026-13-45' },
+      { id: 'feb', startDate: '2026-02-30' },
+      { id: 'missing' },
+    ],
+    assignments: [
+      { id: 'a1', personId: 'u', weekId: 'ok:0', projectId: 'p' },
+      { id: 'a2', personId: 'u', weekId: 'word:0', projectId: 'p' },
+      { id: 'a3', personId: 'u', weekId: 'word:1', projectId: '__fr__' },
+      { id: 'a4', personId: 'u', weekId: 'feb:1', projectId: 'p' },
+    ],
+    weekNotes: { 'ok:0': 'Keep', 'word:0': 'Drop' },
+  }));
+  assert.deepEqual(s.iterations.map(i => i.id), ['ok']);
+  assert.deepEqual(s.assignments.map(a => a.id), ['a1']);
+  assert.deepEqual(s.weekNotes, { 'ok:0': 'Keep' });
+});
+
+test('keeps real days in years 0–99 and the work of an iteration id that survives', () => {
+  const s = migrateState(base({
+    iterations: [
+      { id: 'old', startDate: '0096-02-29' },
+      { id: 'dup', startDate: '2026-01-05' },
+      { id: 'dup', startDate: 'soon' },
+    ],
+    assignments: [
+      { id: 'a1', personId: 'u', weekId: 'old:0', projectId: 'p' },
+      { id: 'a2', personId: 'u', weekId: 'dup:1', projectId: 'p' },
+    ],
+    weekNotes: { 'dup:0': 'Keep' },
+  }));
+  assert.deepEqual(s.iterations, [{ id: 'old', startDate: '0096-02-29' }, { id: 'dup', startDate: '2026-01-05' }]);
+  assert.deepEqual(s.assignments.map(a => a.id), ['a1', 'a2']);
+  assert.deepEqual(s.weekNotes, { 'dup:0': 'Keep' });
+});

@@ -204,6 +204,8 @@ test('creates a plan from a given starting state and rejects a malformed one', a
     { ...state, projects: [null] },
     { ...state, people: [{ id: 'p1' }] },
     { ...state, iterations: [{ id: 'i1' }] },
+    { ...state, iterations: [{ id: 'i1', startDate: 'soon' }] },
+    { ...state, iterations: [{ id: 'i1', startDate: '2026-13-45' }] },
     { ...state, assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0' }] },
     { ...state, quarter: { ...state.quarter, buffers: [null] } },
     { ...state, projects: [{ id: 'x', name: 'X', color: 'blue', releaseDate: 20270101 }] },
@@ -340,6 +342,39 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   const msg = await a.next();
   assert.deepEqual(msg.state, valid);
   assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, valid);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('saves WebSocket updates without iterations whose start date is malformed', async () => {
+  const slug = await createPlan('Dates');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  assert.equal((await a.next()).peers, 2);
+  const before = (await api('GET', `/api/plans/${slug}`)).body.state;
+  const iterations = [
+    { id: 'ok', startDate: '0096-02-29' },
+    { id: 'word', startDate: 'soon' },
+    { id: 'dup', startDate: '2026-01-05' },
+    { id: 'dup', startDate: '2026-02-30' },
+  ];
+  const assignments = [
+    { id: 'a1', personId: 'u', weekId: 'ok:0', projectId: 'p' },
+    { id: 'a2', personId: 'u', weekId: 'word:1', projectId: 'p' },
+    { id: 'a3', personId: 'u', weekId: 'dup:0', projectId: 'p' },
+  ];
+  const weekNotes = { 'ok:0': 'Keep', 'word:0': 'Drop', 'dup:1': 'Keep too' };
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, title: 'Edited', iterations, assignments, weekNotes } }));
+  const saved = {
+    ...before,
+    title: 'Edited',
+    iterations: [iterations[0], iterations[2]],
+    assignments: [assignments[0], assignments[2]],
+    weekNotes: { 'ok:0': 'Keep', 'dup:1': 'Keep too' },
+  };
+  assert.deepEqual((await a.next()).state, saved);
+  assert.deepEqual((await b.next()).state, saved);
+  assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, saved);
   a.ws.close();
   b.ws.close();
 });
