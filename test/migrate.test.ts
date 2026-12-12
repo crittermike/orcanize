@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveCapacity } from '../src/capacityShared.ts';
+import { exportPlanMarkdown } from '../src/exportMarkdown.ts';
 import { migrateState } from '../src/migrate.ts';
 import { nextQuarterName } from '../src/nextQuarter.ts';
 import { exportPlanMarkdown } from '../src/exportMarkdown.ts';
@@ -148,6 +149,17 @@ test('repairs a quarter so it has every number and only valid buffers', () => {
   assert.equal(migrateState(base({ quarter: valid })).quarter, valid);
   for (const bad of [null, 5, []]) assert.ok(!('quarter' in migrateState(base({ quarter: bad }))));
   assert.equal(migrateState(base()).quarter, undefined);
+});
+
+test('drops a quarter engineersNote that is not a string', () => {
+  const quarter = { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] };
+  for (const bad of [5, null, { a: 1 }]) {
+    assert.deepEqual(migrateState(base({ quarter: { ...quarter, engineersNote: bad } })).quarter, quarter);
+  }
+  const s = migrateState(base({ quarter: { ...quarter, engineersNote: 5 } }));
+  assert.doesNotThrow(() => exportPlanMarkdown(s, deriveCapacity(s), [], []));
+  const valid = { ...quarter, engineersNote: 'Sofia ramps up' };
+  assert.equal(migrateState(base({ quarter: valid })).quarter, valid);
 });
 
 test('drops a project url or notes and an iteration goal that are not strings', () => {
