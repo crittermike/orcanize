@@ -3718,6 +3718,7 @@ function Cell(props: {
   const [hover, setHover] = useState(false);
   const [milestoneMenu, setMilestoneMenu] = useState<{ assignmentId: ID; rect: DOMRect } | null>(null);
   const cellRef = useRef<HTMLTableCellElement>(null);
+  const cellWhere = `${props.personName || 'unnamed person'}, week of ${props.weekLabel}`;
 
   const onDragOver = (e: React.DragEvent) => {
     if (
@@ -3778,7 +3779,7 @@ function Cell(props: {
         if (cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
       }}
       tabIndex={0}
-      aria-label={`Add a project for ${props.personName || 'unnamed person'}, week of ${props.weekLabel}`}
+      aria-label={`Add a project for ${cellWhere}`}
       title="Click to add a project, or drag one in"
     >
       <div
@@ -3794,7 +3795,7 @@ function Cell(props: {
               type="button"
               className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-400 transition hover:bg-white/60 hover:text-ink-600"
               title="Click to remove N/A status"
-              aria-label="Remove N/A status"
+              aria-label={`Remove N/A status for ${cellWhere}`}
               onClick={e => {
                 e.stopPropagation();
                 const ua = props.assignments.find(a => isUnavailable(a.projectId));
@@ -3853,6 +3854,7 @@ function Cell(props: {
                 key={a.id}
                 project={proj}
                 milestone={milestone}
+                where={cellWhere}
                 onOpenMilestones={proj.milestones?.length
                   ? rect => setMilestoneMenu({ assignmentId: a.id, rect })
                   : undefined}
@@ -3941,6 +3943,8 @@ function Cell(props: {
 function AssignChip(props: {
   project: Project;
   milestone?: Milestone;
+  /** Person and week of the cell, e.g. "Ana, week of Mar 2", for the buttons' accessible names. */
+  where: string;
   /** Present when the project has milestones the assignment can be pointed at. */
   onOpenMilestones?: (rect: DOMRect) => void;
   milestoneMenuOpen?: boolean;
@@ -4072,7 +4076,7 @@ function AssignChip(props: {
       {props.onOpenMilestones && !isSentinelChip && (
         <button
           type="button"
-          aria-label={props.milestone ? `Change milestone of ${chipLabel}` : `Pick a milestone for ${chipLabel}`}
+          aria-label={`${props.milestone ? 'Change milestone of' : 'Pick a milestone for'} ${chipLabel} for ${props.where}`}
           aria-haspopup="menu"
           aria-expanded={!!props.milestoneMenuOpen}
           data-milestone-for={props.assignmentId}
@@ -4089,7 +4093,7 @@ function AssignChip(props: {
       )}
       <button
         type="button"
-        aria-label={`Remove ${chipLabel}`}
+        aria-label={`Remove ${chipLabel} for ${props.where}`}
         title={`Remove ${chipLabel}`}
         onMouseDown={e => e.stopPropagation()}
         onClick={e => {
