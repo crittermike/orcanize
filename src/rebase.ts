@@ -149,8 +149,8 @@ function mergePriorities(base: PlanState, mine: PlanState, theirs: PlanState, me
 /**
  * `rebaseEdit` for a whole plan, then drops what the merge left dangling: assignments for
  * removed people, projects or iterations, DRIs who were removed, duplicate assignments in
- * one person/week/project/milestone slot (keeping the `prefer` side's), and (via `migrateState`) milestone references
- * and week notes whose target is gone.
+ * one person/week/project/milestone slot (keeping the `prefer` side's), milestone references
+ * whose milestone is gone, and (via `migrateState`) week notes whose target is gone.
  */
 export function rebasePlan(base: PlanState, mine: PlanState, theirs: PlanState, prefer: Prefer = 'mine'): PlanState {
   const filledMine = withContainers(mine), filledTheirs = withContainers(theirs);
@@ -162,23 +162,36 @@ export function rebasePlan(base: PlanState, mine: PlanState, theirs: PlanState, 
   const people = new Set(merged.people.map(p => p.id));
   const projects = new Set(merged.projects.map(p => p.id));
   const iterations = new Set(merged.iterations.map(i => i.id));
-  const kept: Assignment[] = [];
-  for (const a of merged.assignments) {
-    if (!people.has(a.personId)) continue;
-    if (!projects.has(a.projectId) && !isSentinel(a.projectId)) continue;
-    if (!iterations.has(a.weekId.slice(0, a.weekId.lastIndexOf(':')))) continue;
-    kept.push(a);
-  }
+  const milestones = new Map(merged.projects.map(p => [p.id, new Set((p.milestones ?? []).map(m => m.id))]));
+  // Drop a milestone reference the merge left dangling here, not in `migrateState`, which
+  // would also keep the first of any assignments that then share a slot.
+  const normalize = (a: Assignment): Assignment => {
+    if (a.milestoneId === undefined || milestones.get(a.projectId)?.has(a.milestoneId)) return a;
+    const { milestoneId: _drop, ...rest } = a;
+    return rest;
+  };
+  const valid = (a: Assignment) =>
+    people.has(a.personId)
+    && (projects.has(a.projectId) || isSentinel(a.projectId))
+    && iterations.has(a.weekId.slice(0, a.weekId.lastIndexOf(':')));
+  // Where both sides filled one slot, keep the assignment the `prefer` side has in that slot.
+  // If the other one is somewhere else on the `prefer` side, it stays there instead.
+  const preferred = new Map((prefer === 'theirs' ? theirs : mine).assignments.map(a => [a.id, normalize(a)]));
+  const inPreferredSlot = (a: Assignment) => {
+    const p = preferred.get(a.id);
+    return p !== undefined && sameSlot(p, a);
+  };
+  const assignments: Assignment[] = [];
+  const place = (a: Assignment, canMove: boolean) => {
+    const i = assignments.findIndex(x => sameSlot(x, a));
+    if (i < 0) { assignments.push(a); return; }
+    let loser = a;
+    if (inPreferredSlot(a) && !inPreferredSlot(assignments[i])) [loser, assignments[i]] = [assignments[i], a];
+    const elsewhere = preferred.get(loser.id);
+    if (canMove && elsewhere && !sameSlot(elsewhere, loser) && valid(elsewhere)) place(elsewhere, false);
+  };
+  for (const a of merged.assignments) if (valid(a)) place(normalize(a), true);
   const fixedProjects = merged.projects.map(p =>
     p.driId && !people.has(p.driId) ? { ...p, driId: null } : p);
-  const migrated = migrateState({ ...merged, projects: fixedProjects, assignments: kept });
-  // Where both sides filled one slot, `prefer` picks whose assignment stays.
-  const preferred = new Set((prefer === 'theirs' ? theirs : mine).assignments.map(a => a.id));
-  const assignments: Assignment[] = [];
-  for (const a of migrated.assignments) {
-    const i = assignments.findIndex(x => x.weekId === a.weekId && sameSlot(x, a));
-    if (i < 0) assignments.push(a);
-    else if (preferred.has(a.id) && !preferred.has(assignments[i].id)) assignments[i] = a;
-  }
-  return { ...migrated, assignments };
+  return migrateState({ ...merged, projects: fixedProjects, assignments });
 }

@@ -160,3 +160,33 @@ test("undoing a project add keeps a teammate's appended project last", () => {
   const rank = [...undone.projects].sort((x, y) => (x.priority ?? 99) - (y.priority ?? 99)).map(p => `${p.id}${p.priority}`);
   assert.deepEqual(rank, ['A1', 'B2', 'D3']);
 });
+
+test("undoing a move keeps a teammate's assignment in the vacated slot, whichever comes first", () => {
+  const withProject: PlanState = { ...plan, projects: [teammateProject] };
+  const at = (id: string, weekId: string) => ({ id, personId: 'a', weekId, projectId: 'p' });
+  const before: PlanState = { ...withProject, assignments: [at('A', 'i1:0')] };
+  const moved: PlanState = { ...withProject, assignments: [at('A', 'i1:1')] };
+  const entry = recordLocalEdit(startEntry(before), before, moved);
+  const slots = (s: PlanState) => s.assignments.map(a => `${a.id}@${a.weekId}`).sort();
+  for (const assignments of [[at('A', 'i1:1'), at('B', 'i1:0')], [at('B', 'i1:0'), at('A', 'i1:1')]]) {
+    const undone = revertEntry(entry, { ...withProject, assignments });
+    assert.deepEqual(slots(undone), ['A@i1:1', 'B@i1:0']);
+  }
+});
+
+test("undoing a removal keeps a teammate's assignment where their milestone removal merges the slots", () => {
+  const withMilestone: PlanState = {
+    ...plan,
+    projects: [{ ...teammateProject, milestones: [{ id: 'm', name: 'M1' }] }],
+  };
+  const slot = { personId: 'a', weekId: 'i1:0', projectId: 'p' };
+  const withA: PlanState = { ...withMilestone, assignments: [{ id: 'A', ...slot, milestoneId: 'm' }] };
+  const entry = recordLocalEdit(startEntry(withA), withA, withMilestone);
+  const remote: PlanState = {
+    ...withMilestone,
+    projects: [{ ...teammateProject, milestones: [] }],
+    assignments: [{ id: 'B', ...slot }],
+  };
+  const undone = revertEntry(entry, remote);
+  assert.deepEqual(undone.assignments, [{ id: 'B', ...slot }]);
+});
