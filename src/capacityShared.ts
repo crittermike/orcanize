@@ -146,6 +146,29 @@ export type BarSegment = {
   overCapacity: boolean;
 };
 
+/** Slack for floating-point sums, so estimates adding up exactly to capacity still fit. */
+const FIT_TOLERANCE_EM = 0.0001;
+
+/**
+ * Index of the first project, in priority order, whose whole estimate no longer fits:
+ * the running total including it exceeds `capacityEM`. Every project from there on is
+ * past the fit line. -1 when everything fits or the quarter isn't configured.
+ */
+export function fitCutoffIndex(
+  initiatives: Project[],
+  emFor: (p: Project) => number,
+  capacityEM: number,
+  hasConfiguredQuarter: boolean,
+): number {
+  if (!hasConfiguredQuarter) return -1;
+  let cumulative = 0;
+  for (let i = 0; i < initiatives.length; i++) {
+    cumulative += emFor(initiatives[i]);
+    if (cumulative > capacityEM + FIT_TOLERANCE_EM) return i;
+  }
+  return -1;
+}
+
 export function computeSegments(
   initiatives: Project[],
   emFor: (p: Project) => number,
@@ -153,10 +176,12 @@ export function computeSegments(
   capacityEM: number,
   hasConfiguredQuarter: boolean,
 ): BarSegment[] {
+  const cutoff = fitCutoffIndex(initiatives, emFor, capacityEM, hasConfiguredQuarter);
   let cumulative = 0;
   return initiatives
-    .filter(p => emFor(p) > 0)
-    .map(p => {
+    .map((p, index) => ({ p, index }))
+    .filter(({ p }) => emFor(p) > 0)
+    .map(({ p, index }) => {
       const em = emFor(p);
       const start = cumulative;
       cumulative += em;
@@ -167,7 +192,7 @@ export function computeSegments(
         color: p.color,
         pct: (em / max) * 100,
         startPct: (start / max) * 100,
-        overCapacity: hasConfiguredQuarter && start >= capacityEM,
+        overCapacity: cutoff !== -1 && index >= cutoff,
       };
     });
 }

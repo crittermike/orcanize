@@ -14,7 +14,7 @@ import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv } from './exportCsv';
 import { isFlagOn } from './featureFlags';
-import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -1103,15 +1103,10 @@ function PlanView({
     [state.projects],
   );
   const unrankedCount = activeInitiatives.filter(p => p.priority == null).length;
-  const fitMarkerIndex = useMemo(() => {
-    if (!cap.hasConfiguredQuarter) return -1;
-    let cum = 0;
-    for (let i = 0; i < activeInitiatives.length; i++) {
-      cum += activeInitiatives[i].estimateEM ?? 0;
-      if (cum > cap.capacityEM + 0.0001) return i;
-    }
-    return -1;
-  }, [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter]);
+  const fitMarkerIndex = useMemo(
+    () => fitCutoffIndex(activeInitiatives, p => p.estimateEM ?? 0, cap.capacityEM, cap.hasConfiguredQuarter),
+    [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter],
+  );
 
   const copyMarkdown = useCallback(async () => {
     const md = exportPlanMarkdown(state, cap, activeInitiatives, descopedInitiatives);
