@@ -271,6 +271,8 @@ function MilestonesSection(props: {
   onAdd: (items: Omit<Milestone, 'id'>[]) => void;
   onUpdate: (milestoneId: string, patch: Partial<Omit<Milestone, 'id'>>) => void;
   onRemove: (milestoneId: string) => void;
+  onTextFocus?: () => void;
+  onTextBlur?: () => void;
 }) {
   const { project } = props;
   const milestones = project.milestones ?? [];
@@ -307,6 +309,8 @@ function MilestonesSection(props: {
                   data-milestone-name
                   value={m.name}
                   onChange={e => props.onUpdate(m.id, { name: e.target.value })}
+                  onFocus={props.onTextFocus}
+                  onBlur={props.onTextBlur}
                   readOnly={m.github && !m.goneFromGitHub}
                   title={m.goneFromGitHub
                     ? 'Not on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.'
@@ -385,6 +389,9 @@ export function ProjectEditModal(props: {
   /** Planned engineering-months, from `deriveCapacity`'s `plannedEMByProject`. */
   plannedEM: number;
   onUpdate: (patch: Partial<Project>) => void;
+  /** Undo snapshots for text fields: taken on focus, recorded on blur if the plan changed. */
+  onTextFocus?: () => void;
+  onTextBlur?: () => void;
   onRemove: () => void;
   onClose: () => void;
   isNew?: boolean;
@@ -527,6 +534,8 @@ export function ProjectEditModal(props: {
                 className="h-9 w-full rounded-md border border-ink-200 bg-white px-3 text-[14px] font-semibold text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                 value={project.name}
                 onChange={e => props.onUpdate({ name: e.target.value })}
+                onFocus={props.onTextFocus}
+                onBlur={props.onTextBlur}
                 placeholder="Untitled project"
                 onKeyDown={e => { if (e.key === 'Enter') props.onClose(); }}
               />
@@ -583,6 +592,8 @@ export function ProjectEditModal(props: {
             onAdd={props.onAddMilestones}
             onUpdate={props.onUpdateMilestone}
             onRemove={props.onRemoveMilestone}
+            onTextFocus={props.onTextFocus}
+            onTextBlur={props.onTextBlur}
           />
 
           <label className="flex flex-col gap-1">
@@ -593,6 +604,8 @@ export function ProjectEditModal(props: {
                 placeholder="https://github.com/.../issues/123"
                 value={project.url ?? ''}
                 onChange={e => props.onUpdate({ url: e.target.value || undefined })}
+                onFocus={props.onTextFocus}
+                onBlur={props.onTextBlur}
                 className="h-9 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-3 text-[13px] outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                 onKeyDown={e => { if (e.key === 'Enter') props.onClose(); }}
               />
@@ -616,6 +629,8 @@ export function ProjectEditModal(props: {
             <textarea
               value={project.notes ?? ''}
               onChange={e => props.onUpdate({ notes: e.target.value || undefined })}
+              onFocus={props.onTextFocus}
+              onBlur={props.onTextBlur}
               rows={3}
               placeholder="Scope, dependencies, risks, links to docs…"
               className="resize-y rounded-md border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-800 outline-none transition placeholder:text-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"

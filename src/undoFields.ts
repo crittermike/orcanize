@@ -1,0 +1,17 @@
+// Text fields record their undo step on focus/blur, so typing a word is one step.
+export const PROJECT_TEXT_FIELDS: ReadonlySet<string> = new Set(['name', 'url', 'notes']);
+export const MILESTONE_TEXT_FIELDS: ReadonlySet<string> = new Set(['name']);
+
+// Whether a patch changes a field outside `textFields`, which needs its own undo step
+// before it is applied. Unset and null count as the same value.
+export function changesDiscreteField<T extends object>(
+  current: T | undefined,
+  patch: Partial<T>,
+  textFields: ReadonlySet<string>,
+): boolean {
+  if (!current) return false;
+  return (Object.keys(patch) as (keyof T & string)[]).some(key => {
+    if (textFields.has(key)) return false;
+    return (current[key] ?? null) !== (patch[key] ?? null);
+  });
+}
