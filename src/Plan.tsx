@@ -34,6 +34,7 @@ import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
+import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { completeDateInput, currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
@@ -430,7 +431,7 @@ function PlanView({
   slug,
   initialProjectId,
   state,
-  setState,
+  setState: setPlanState,
   conn,
   peers,
   hasPassword,
@@ -498,43 +499,84 @@ function PlanView({
   const UNDO_CAP = 50;
   const stateRef = useRef(state);
   stateRef.current = state;
-  const undoStackRef = useRef<State[]>([]);
-  const redoStackRef = useRef<State[]>([]);
+  const undoStackRef = useRef<UndoEntry[]>([]);
+  const redoStackRef = useRef<UndoEntry[]>([]);
   const [undoLen, setUndoLen] = useState(0);
   const [redoLen, setRedoLen] = useState(0);
+  // Undo reverts only this tab's edits: local updates are recorded into the open entry
+  // (the one started this tick, else the focused text field's), and undo/redo merge the
+  // entry's change onto the current plan, so collaborators' edits made since are kept.
+  const tickEntryRef = useRef<UndoEntry | null>(null);
+  const textEntryRef = useRef<UndoEntry | null>(null);
+  const recordThisTick = useCallback((entry: UndoEntry) => {
+    tickEntryRef.current = entry;
+    queueMicrotask(() => {
+      if (tickEntryRef.current === entry) tickEntryRef.current = null;
+    });
+  }, []);
+  const setState = useCallback((updater: (s: State) => State) => {
+    const entry = tickEntryRef.current ?? textEntryRef.current;
+    if (!entry) {
+      setPlanState(updater);
+      return;
+    }
+    setPlanState(s => {
+      const next = updater(s);
+      if (next !== s) Object.assign(entry, recordLocalEdit(entry, s, next));
+      return next;
+    });
+  }, [setPlanState]);
 
-  // Save current state as an undo checkpoint
-  const pushUndo = useCallback(() => {
+  const pushEntry = useCallback((entry: UndoEntry) => {
     const stack = undoStackRef.current;
-    stack.push(stateRef.current);
+    stack.push(entry);
     if (stack.length > UNDO_CAP) stack.splice(0, stack.length - UNDO_CAP);
     redoStackRef.current = [];
     setUndoLen(stack.length);
     setRedoLen(0);
   }, []);
 
+  // Start an undo step for the edit made right after this call
+  const pushUndo = useCallback(() => {
+    const entry = startEntry(stateRef.current);
+    pushEntry(entry);
+    recordThisTick(entry);
+    return entry;
+  }, [pushEntry, recordThisTick]);
+
   const undo = useCallback(() => {
     const stack = undoStackRef.current;
-    if (stack.length === 0) return;
-    const prev = stack.pop()!;
-    redoStackRef.current.push(stateRef.current);
-    setState(() => prev);
+    const entry = stack.pop();
+    if (!entry) return;
+    // Redo replays what this undo actually did, so edits others made in between stay.
+    const redoEntry = startEntry(stateRef.current);
+    redoStackRef.current.push(redoEntry);
+    setPlanState(s => {
+      const next = revertEntry(entry, s);
+      Object.assign(redoEntry, { before: next, after: s });
+      return next;
+    });
     setUndoLen(stack.length);
     setRedoLen(redoStackRef.current.length);
-  }, [setState]);
+  }, [setPlanState]);
 
   const redo = useCallback(() => {
     const stack = redoStackRef.current;
-    if (stack.length === 0) return;
-    const next = stack.pop()!;
-    undoStackRef.current.push(stateRef.current);
-    setState(() => next);
+    const entry = stack.pop();
+    if (!entry) return;
+    const undoEntry = startEntry(stateRef.current);
+    undoStackRef.current.push(undoEntry);
+    setPlanState(s => {
+      const next = reapplyEntry(entry, s);
+      Object.assign(undoEntry, { before: s, after: next });
+      return next;
+    });
     setUndoLen(undoStackRef.current.length);
     setRedoLen(stack.length);
-  }, [setState]);
+  }, [setPlanState]);
 
   // Destructive actions apply immediately; this toast offers to undo the latest one.
-  const [undoToast, setUndoToast] = useState<UndoToastState<State> | null>(null);
+  const [undoToast, setUndoToast] = useState<UndoToastState<UndoEntry> | null>(null);
   const undoToastIdRef = useRef(0);
   const showUndoToast = (message: string) => {
     const checkpoint = undoStackRef.current[undoStackRef.current.length - 1];
@@ -546,36 +588,33 @@ function PlanView({
     setUndoToast(null);
   };
 
-  // For text fields: capture snapshot on focus, push to undo on blur if changed
-  const textSnapshotRef = useRef<State | null>(null);
+  // For text fields: one undo step per focused edit, recorded on blur if it changed the plan
   const onTextFocus = useCallback(() => {
-    textSnapshotRef.current = stateRef.current;
+    textEntryRef.current = startEntry(stateRef.current);
   }, []);
   const onTextBlur = useCallback(() => {
-    const snap = textSnapshotRef.current;
-    if (snap && textEditChanged(snap, stateRef.current)) {
-      undoStackRef.current.push(snap);
-      if (undoStackRef.current.length > UNDO_CAP) undoStackRef.current.splice(0, undoStackRef.current.length - UNDO_CAP);
-      redoStackRef.current = [];
-      setUndoLen(undoStackRef.current.length);
-      setRedoLen(0);
-    }
-    textSnapshotRef.current = null;
-  }, []);
+    const entry = textEntryRef.current;
+    textEntryRef.current = null;
+    if (entry && textEditChanged(entry.before, entry.after)) pushEntry(entry);
+  }, [pushEntry]);
 
-  // For number fields: one undo step per focused edit, taken before its first change
-  const numberEditRef = useRef<{ active: boolean; pushed: boolean }>({ active: false, pushed: false });
+  // For number fields: one undo step per focused edit, started before its first change
+  const numberEditRef = useRef<{ active: boolean; entry: UndoEntry | null }>({ active: false, entry: null });
   const onNumberFocus = useCallback(() => {
-    numberEditRef.current = { active: true, pushed: false };
+    numberEditRef.current = { active: true, entry: null };
   }, []);
   const onNumberBlur = useCallback(() => {
-    numberEditRef.current = { active: false, pushed: false };
+    numberEditRef.current = { active: false, entry: null };
   }, []);
   const numberEditCheckpoint = () => {
     const edit = numberEditRef.current;
-    if (edit.active && edit.pushed) return;
-    pushUndo();
-    if (edit.active) edit.pushed = true;
+    const stack = undoStackRef.current;
+    if (edit.active && edit.entry && stack[stack.length - 1] === edit.entry) {
+      recordThisTick(edit.entry);
+      return;
+    }
+    const entry = pushUndo();
+    if (edit.active) edit.entry = entry;
   };
 
   // Keyboard shortcuts
@@ -691,8 +730,8 @@ function PlanView({
         : p)),
     }));
   };
-  // Runs whenever scope tracking loads the project's epic. No undo entry: it mirrors GitHub.
-  // A pending text-edit snapshot gets the same sync (same new IDs), so undoing that edit keeps it.
+  // Runs whenever scope tracking loads the project's epic. No undo entry: it mirrors GitHub,
+  // so it bypasses undo recording and undo keeps it like a collaborator's edit.
   const syncMilestones = useCallback((projectId: ID, found: { name: string; url: string }[]) => {
     const ids = new Map<string, ID>();
     const makeId = (url: string) => {
@@ -707,9 +746,8 @@ function PlanView({
       if (milestones === project.milestones) return s;
       return { ...s, projects: s.projects.map(p => (p.id === projectId ? { ...p, milestones } : p)) };
     };
-    if (textSnapshotRef.current) textSnapshotRef.current = apply(textSnapshotRef.current);
-    setState(apply);
-  }, [setState]);
+    setPlanState(apply);
+  }, [setPlanState]);
   const removeMilestone = (projectId: ID, milestoneId: ID) => {
     const milestone = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
     pushUndo();

@@ -1220,3 +1220,45 @@ test('dropping a chip on its own cell adds no undo step', async ({ page, request
   await page.keyboard.press('ControlOrMeta+z');
   await expect(cell).not.toContainText('PTO');
 });
+
+test("undo and redo keep a collaborator's edit made after the checkpoint", async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo' } })).json();
+  const saved = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state;
+
+  await page.goto(`/${slug}`);
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  await expect(names.first()).toHaveValue('Person 1');
+  const startPeople = await names.count();
+  await page.getByRole('button', { name: 'Add person' }).first().click();
+  await expect(names).toHaveCount(startPeople + 1);
+  await expect.poll(async () => (await saved()).people.length).toBe(startPeople + 1);
+
+  // A second client sets an iteration goal over the WebSocket.
+  await page.evaluate(async slug => {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${slug}`);
+    await new Promise<void>(resolve => {
+      ws.onmessage = e => {
+        const msg = JSON.parse(e.data);
+        if (msg.type !== 'hello') return;
+        const iterations = msg.state.iterations.map((it: object, i: number) => (i === 1 ? { ...it, goal: 'Ship exports' } : it));
+        ws.send(JSON.stringify({ type: 'update', state: { ...msg.state, iterations } }));
+        setTimeout(() => { ws.close(); resolve(); }, 200);
+      };
+    });
+  }, slug);
+  // Wait until this page has the update, so undo runs on top of it.
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toBeVisible();
+  const kept = async () => {
+    const s = await saved();
+    return [s.people.length, s.iterations[1].goal];
+  };
+
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('Control+z');
+  await expect(names).toHaveCount(startPeople);
+  await expect.poll(kept).toEqual([startPeople, 'Ship exports']);
+
+  await page.keyboard.press('Control+Shift+z');
+  await expect(names).toHaveCount(startPeople + 1);
+  await expect.poll(kept).toEqual([startPeople + 1, 'Ship exports']);
+});
