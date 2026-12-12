@@ -12,7 +12,7 @@ import { DEFAULT_QUARTER } from './capacityShared.ts';
  *  number (the project becomes unranked) and a `descoped` that isn't a boolean, drop iterations whose `startDate` isn't a real
  *  `YYYY-MM-DD` day (the planner's date math throws on it) along with their assignments and week notes,
  *  and drop milestone references that no longer match a milestone of their project,
- *  cap the title at the server's plan-name length so it matches the plans list,
+ *  replace a title that isn't a string with an empty one and cap the title at the server's plan-name length so it matches the plans list,
  *  drop week notes whose iteration was removed or whose text isn't a string,
  *  repair the quarter so the server accepts later edits (see `repairQuarter`),
  *  and clear a DRI who is no longer one of the plan's people. */
@@ -43,9 +43,11 @@ export function migrateState(raw: any): PlanState {
         };
       })
     : raw.projects;
-  const title = typeof raw.title === 'string' && raw.title.length > MAX_PLAN_NAME_LENGTH
-    ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
-    : raw.title;
+  const title = typeof raw.title !== 'string'
+    ? ''
+    : raw.title.length > MAX_PLAN_NAME_LENGTH
+      ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
+      : raw.title;
   const iterations = Array.isArray(raw.iterations)
     ? raw.iterations.filter((it: any) => !isRecord(it) || isCalendarDay(it.startDate)).map((it: any) => {
         if (!isRecord(it) || it.goal === undefined || typeof it.goal === 'string') return it;
@@ -83,7 +85,7 @@ const QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks', '
 
 /** Treat a quarter that isn't an object as absent, default missing or non-finite
  *  numbers, give it a `buffers` array, drop buffers without a string id and label
- *  and a finite pct, and clear buffer notes that aren't strings.
+ *  and a finite pct, and clear an engineers note or buffer notes that aren't strings.
  *  Returns the same object when nothing changes. */
 function repairQuarter(quarter: any): any {
   if (!isRecord(quarter)) return undefined;
@@ -91,6 +93,10 @@ function repairQuarter(quarter: any): any {
   const fixed: any = { ...quarter };
   for (const key of QUARTER_NUMBERS) {
     if (!Number.isFinite(quarter[key])) { fixed[key] = DEFAULT_QUARTER[key]; changed = true; }
+  }
+  if (quarter.engineersNote !== undefined && typeof quarter.engineersNote !== 'string') {
+    delete fixed.engineersNote;
+    changed = true;
   }
   if (!Array.isArray(quarter.buffers)) {
     fixed.buffers = [];
