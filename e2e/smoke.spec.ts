@@ -1222,6 +1222,18 @@ test('a modified click on a Home recent plan opens it in a new tab', async ({ pa
   await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Recent tab');
 });
 
+test('a truncated Home recent plan shows its full name and slug on hover', async ({ page, request }) => {
+  const name = 'Long recent plan '.repeat(7).trim();
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue(name);
+  await page.goto('/');
+  const link = page.getByRole('link', { name: /Long recent plan/ });
+  await expect(link.getByTitle(name, { exact: true })).toBeVisible();
+  await expect(link.getByTitle(`/${slug}`, { exact: true })).toBeVisible();
+});
+
 test('project editor changes are their own undo steps', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
