@@ -41,3 +41,18 @@ test('says a future late release has no finish in sight when there is no finish 
   assert.equal(describeRelease(r, today).label, 'Exports, Release Fri, Dec 18, Late, no finish in sight at the current pace');
   assert.equal(describeRelease(r, new Date(2026, 11, 20)).label, 'Exports, Release Fri, Dec 18, Late');
 });
+
+test('tooltip gives the full milestone name, kind and date, then the forecast on its own line', () => {
+  const r: ScheduledRelease = {
+    key: 'p1:m1',
+    project,
+    milestone: { id: 'm1', name: 'Beta' },
+    releaseDate: '2026-12-18',
+    forecast: { status: 'at-risk', finishWeek: '2026-12-14' },
+  };
+  assert.equal(
+    describeRelease(r, today).tooltip,
+    'Exports · Beta\nMilestone ships Fri, Dec 18\nAt risk, forecast to finish the week of Dec 14',
+  );
+  assert.equal(describeRelease({ key: 'p1', project, releaseDate: '2026-12-18' }, today).tooltip, 'Exports\nRelease Fri, Dec 18');
+});
