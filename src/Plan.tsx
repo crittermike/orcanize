@@ -33,7 +33,7 @@ import {
 import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
-import { canUndoToast, toastName, type UndoToast as UndoToastState } from './undoToast';
+import { canUndoToast, removedBufferMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
@@ -853,7 +853,9 @@ function PlanView({
     });
   };
   const removeBuffer = (bufferId: ID) => {
+    const buffer = ensureQuarter(stateRef.current).buffers.find(b => b.id === bufferId);
     pushUndo();
+    showUndoToast(removedBufferMessage(buffer?.label));
     setState(s => {
       const current = ensureQuarter(s);
       return {

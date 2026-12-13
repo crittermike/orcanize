@@ -12,3 +12,9 @@ export function canUndoToast<S>(stack: readonly S[], toast: UndoToast<S> | null)
 export function toastName(name: string | undefined, fallback: string): string {
   return name?.trim() || fallback;
 }
+
+// Toast for a removed Quarter setup buffer row; a blank label just says "Removed buffer".
+export function removedBufferMessage(label: string | undefined): string {
+  const name = toastName(label, '');
+  return name ? `Removed buffer "${name}"` : 'Removed buffer';
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canUndoToast, toastName } from '../src/undoToast.ts';
+import { canUndoToast, removedBufferMessage, toastName } from '../src/undoToast.ts';
 
 test('toast can undo while its checkpoint is the newest undo entry', () => {
   const before = { people: ['Alice', 'Bob'] };
@@ -21,4 +21,11 @@ test('toast names fall back on blank names and keep real ones', () => {
   assert.equal(toastName('   ', 'Untitled project'), 'Untitled project');
   assert.equal(toastName(undefined, 'person'), 'person');
   assert.equal(toastName('Alice', 'person'), 'Alice');
+});
+
+test('removed buffer toast names the buffer and reads well when its label is blank', () => {
+  assert.equal(removedBufferMessage('Vacation'), 'Removed buffer "Vacation"');
+  assert.equal(removedBufferMessage('  On-call  '), 'Removed buffer "On-call"');
+  assert.equal(removedBufferMessage(''), 'Removed buffer');
+  assert.equal(removedBufferMessage(undefined), 'Removed buffer');
 });
