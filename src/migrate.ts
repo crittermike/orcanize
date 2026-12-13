@@ -1,7 +1,7 @@
 import type { PlanState } from './types';
 import { isCalendarDay, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
 import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
-import { DEFAULT_QUARTER } from './capacityShared.ts';
+import { DEFAULT_QUARTER, isSentinel } from './capacityShared.ts';
 import { COLORS } from './palette.ts';
 
 /** Migrate plan state from older schemas so old plans keep working.
@@ -12,6 +12,8 @@ import { COLORS } from './palette.ts';
  *  (the UI would crash on them), drop a project `priority` that isn't a finite
  *  number (the project becomes unranked) and a `descoped` that isn't a boolean, drop iterations whose `startDate` isn't a real
  *  `YYYY-MM-DD` day (the planner's date math throws on it) along with their assignments and week notes,
+ *  drop assignments whose person isn't one of the plan's people or whose project is neither one of its projects
+ *  nor a sentinel (the chart hides them, but capacity would still count them),
  *  and drop milestone references that no longer match a milestone of their project,
  *  replace a title that isn't a string with an empty one and cap the title at the server's plan-name length so it matches the plans list,
  *  drop week notes whose iteration was removed or whose text isn't a string,
@@ -73,10 +75,13 @@ export function migrateState(raw: any): PlanState {
           .map((it: any) => it.id)
       : [],
   );
+  const projectIds = Array.isArray(projects) ? new Set(projects.map((p: any) => p.id)) : null;
   const keptAssignments = Array.isArray(raw.assignments)
     ? keepChanged(raw.assignments, raw.assignments.filter((a: any) =>
         hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])
-        && !droppedIterationIds.has(a.weekId.slice(0, a.weekId.lastIndexOf(':')))))
+        && !droppedIterationIds.has(a.weekId.slice(0, a.weekId.lastIndexOf(':')))
+        && (!personIds || personIds.has(a.personId))
+        && (!projectIds || projectIds.has(a.projectId) || isSentinel(a.projectId))))
     : raw.assignments;
   const assignments = Array.isArray(keptAssignments) && Array.isArray(projects)
     ? pruneMilestoneRefs(keptAssignments, projects)
