@@ -330,6 +330,33 @@ test('week note editors name their week in both orientations', async ({ page, re
   await expect(page.getByRole('textbox', { name: label })).toHaveValue('Ship it');
 });
 
+test('a week note link labeled with a URL renders one link, not a link inside a link', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Note links' } })).json();
+  const nested: string[] = [];
+  page.on('console', msg => {
+    if (/cannot (appear as a descendant|be a descendant) of <a>/.test(msg.text())) nested.push(msg.text());
+  });
+
+  await page.goto(`/${slug}`);
+  const note = page.getByRole('button', { name: /^Note for week of / }).first();
+  const label = (await note.getAttribute('aria-label'))!;
+  await note.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('textbox', { name: label }).fill(
+    '[https://example.com](https://example.com/docs)\n[**bold** text](https://example.com/b)',
+  );
+  await page.getByRole('textbox', { name: label }).blur();
+
+  const links = page.getByRole('button', { name: label }).locator('a');
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveAttribute('href', 'https://example.com/docs');
+  await expect(links.nth(0)).toHaveText('https://example.com');
+  await expect(links.nth(1)).toHaveAttribute('href', 'https://example.com/b');
+  await expect(links.nth(1).locator('strong')).toHaveText('bold');
+  await expect(page.locator('a a')).toHaveCount(0);
+  expect(nested).toEqual([]);
+});
+
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
   const sourceState = {
     title: 'Carryover',
