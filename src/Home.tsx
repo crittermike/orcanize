@@ -188,8 +188,8 @@ export function Home() {
                       className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[14px] font-medium text-ink-900">{p.name}</div>
-                        <div className="truncate font-mono text-[11px] text-ink-500">/{p.slug}</div>
+                        <div className="truncate text-[14px] font-medium text-ink-900" title={p.name}>{p.name}</div>
+                        <div className="truncate font-mono text-[11px] text-ink-500" title={'/' + p.slug}>/{p.slug}</div>
                       </div>
                       <div className="shrink-0 text-[12px] text-ink-500">{fmtTime(p.updated_at)}</div>
                     </a>
