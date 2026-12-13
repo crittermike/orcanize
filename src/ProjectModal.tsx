@@ -8,6 +8,7 @@ import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
 import { PALETTE, colorName, inkFor } from './palette';
 import { safeHref } from './safeHref';
+import { personLabel } from './personLabel';
 
 /** Chip-style EM values offered in the picker. Must stay in sync with the
  *  EM_CHIPS used in Capacity.tsx (the picker logic mirrors what's there). */
@@ -574,7 +575,7 @@ export function ProjectEditModal(props: {
             >
               <option value="">— None —</option>
               {props.people.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+                <option key={p.id} value={p.id}>{personLabel(p)}</option>
               ))}
             </select>
           </label>

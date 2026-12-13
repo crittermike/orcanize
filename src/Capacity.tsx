@@ -4,6 +4,7 @@ import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
 import { safeHref } from './safeHref';
+import { personLabel } from './personLabel';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
@@ -939,12 +940,12 @@ function InitiativeRow({
           <button
             type="button"
             onClick={onEdit}
-            title={dri ? `DRI: ${dri.name} — click to edit` : 'No DRI — click to set'}
-            aria-label={`DRI for ${label}: ${dri ? dri.name : 'none'}`}
+            title={dri ? `DRI: ${personLabel(dri)} — click to edit` : 'No DRI — click to set'}
+            aria-label={`DRI for ${label}: ${dri ? personLabel(dri) : 'none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px]"
           >
             {dri
-              ? <span className="truncate text-ink-700">{dri.name}</span>
+              ? <span className="truncate text-ink-700">{personLabel(dri)}</span>
               : <span className="italic text-ink-300">—</span>}
           </button>
         </td>
