@@ -27,6 +27,16 @@ export function sameSlot(
 
 export const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A `YYYY-MM-DD` string naming a real calendar day (not `2026-13-45`). */
+export function isCalendarDay(v: unknown): boolean {
+  if (typeof v !== 'string' || !ISO_DAY.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  // setUTCFullYear, unlike Date.UTC, doesn't map years 0–99 to 1900–1999.
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
 /** Well-formed milestones from saved data; anything unusable is dropped. */
 export function sanitizeMilestones(raw: unknown): Milestone[] | undefined {
   if (!Array.isArray(raw)) return undefined;
@@ -38,7 +48,7 @@ export function sanitizeMilestones(raw: unknown): Milestone[] | undefined {
     out.push({
       id: m.id,
       name: typeof m.name === 'string' ? m.name : '',
-      releaseDate: typeof m.releaseDate === 'string' && ISO_DAY.test(m.releaseDate) ? m.releaseDate : undefined,
+      releaseDate: isCalendarDay(m.releaseDate) ? m.releaseDate : undefined,
       url: typeof m.url === 'string' && m.url ? m.url : undefined,
       ...(m.github === true ? { github: true as const } : {}),
       ...(m.github === true && m.goneFromGitHub === true ? { goneFromGitHub: true as const } : {}),

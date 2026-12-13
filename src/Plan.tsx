@@ -14,7 +14,7 @@ import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv } from './exportCsv';
 import { isFlagOn } from './featureFlags';
-import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -36,6 +36,7 @@ import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
+import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { completeDateInput, currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
@@ -1105,15 +1106,10 @@ function PlanView({
     [state.projects],
   );
   const unrankedCount = activeInitiatives.filter(p => p.priority == null).length;
-  const fitMarkerIndex = useMemo(() => {
-    if (!cap.hasConfiguredQuarter) return -1;
-    let cum = 0;
-    for (let i = 0; i < activeInitiatives.length; i++) {
-      cum += activeInitiatives[i].estimateEM ?? 0;
-      if (cum > cap.capacityEM + 0.0001) return i;
-    }
-    return -1;
-  }, [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter]);
+  const fitMarkerIndex = useMemo(
+    () => fitCutoffIndex(activeInitiatives, p => p.estimateEM ?? 0, cap.capacityEM, cap.hasConfiguredQuarter),
+    [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter],
+  );
 
   const copyMarkdown = useCallback(async () => {
     const md = exportPlanMarkdown(state, cap, activeInitiatives, descopedInitiatives);
@@ -2234,6 +2230,7 @@ function Chart(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -2581,16 +2578,14 @@ function Chart(props: {
                       tone={tone}
                       isIterEnd
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
-                      assignments={summarizeIterationAssignments(state.assignments, person.id, iter.id)}
+                      assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
                       personName={person.name}
                     />
                   );
                 }
                 return weeks.map((w, weekIdx) => {
-                  const cellAssigns = state.assignments.filter(
-                    a => a.personId === person.id && a.weekId === w.id,
-                  );
+                  const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
                   const isDri = cellAssigns.some(
                     a => lookupProject(projectsById, a.projectId)?.driId === person.id,
                   );
@@ -2791,7 +2786,7 @@ function CollapsedIterationCell(props: {
                 background: pto
                   ? 'repeating-linear-gradient(135deg,var(--pattern-fill-1) 0 4px,var(--color-ink-300) 4px 8px)'
                   : fr
-                  ? '#fef3c7'
+                  ? 'var(--color-amber-100)'
                   : unavail
                   ? 'var(--color-ink-400)'
                   : project.color,
@@ -3091,6 +3086,7 @@ function WeekNoteTextarea(props: {
         setEditing(true);
       }}
       onKeyDown={e => {
+        if ((e.target as HTMLElement).closest('a')) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           setEditing(true);
@@ -3154,7 +3150,12 @@ function MarkdownText({ text }: { text: string }) {
 }
 
 type InlineMatch = { start: number; end: number; node: React.ReactNode };
-type InlineFinder = (s: string) => InlineMatch | null;
+type InlineOpts = { noLinks?: boolean };
+type FindInline = (s: string, opts: InlineOpts) => InlineMatch | null;
+type InlineFinder = FindInline & { link?: true };
+
+// Link finders are marked so a Markdown link's label can skip them: an <a> inside an <a> is invalid HTML.
+const linkFinder = (find: FindInline): InlineFinder => Object.assign(find, { link: true as const });
 
 const INLINE_FINDERS: InlineFinder[] = [
   s => {
@@ -3166,7 +3167,7 @@ const INLINE_FINDERS: InlineFinder[] = [
       node: <code className="rounded bg-ink-100 px-1 py-px font-mono text-[12px] text-ink-700">{m[1]}</code>,
     };
   },
-  s => {
+  linkFinder(s => {
     const m = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/.exec(s);
     if (!m) return null;
     return {
@@ -3180,39 +3181,39 @@ const INLINE_FINDERS: InlineFinder[] = [
           onClick={e => e.stopPropagation()}
           className={linkClass}
         >
-          {renderInline(m[1])}
+          {renderInline(m[1], { noLinks: true })}
         </a>
       ),
     };
-  },
-  s => {
+  }),
+  (s, opts) => {
     const m = /\*\*([^*\n]+?)\*\*/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <strong className="font-semibold">{renderInline(m[1])}</strong>,
+      node: <strong className="font-semibold">{renderInline(m[1], opts)}</strong>,
     };
   },
-  s => {
+  (s, opts) => {
     const m = /(?<!\*)\*([^*\n]+?)\*(?!\*)/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <em>{renderInline(m[1])}</em>,
+      node: <em>{renderInline(m[1], opts)}</em>,
     };
   },
-  s => {
+  (s, opts) => {
     const m = /~~([^~\n]+?)~~/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <span className="line-through opacity-70">{renderInline(m[1])}</span>,
+      node: <span className="line-through opacity-70">{renderInline(m[1], opts)}</span>,
     };
   },
-  s => {
+  linkFinder(s => {
     const m = /(https?:\/\/[^\s<>"')\]]+|www\.[^\s<>"')\]]+)/.exec(s);
     if (!m) return null;
     let url = m[1];
@@ -3234,14 +3235,15 @@ const INLINE_FINDERS: InlineFinder[] = [
         </a>
       ),
     };
-  },
+  }),
 ];
 
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string, opts: InlineOpts = {}): React.ReactNode[] {
   if (!text) return [];
   let first: InlineMatch | null = null;
   for (const find of INLINE_FINDERS) {
-    const m = find(text);
+    if (opts.noLinks && find.link) continue;
+    const m = find(text, opts);
     if (m && (!first || m.start < first.start)) first = m;
   }
   if (!first) return [text];
@@ -3249,7 +3251,7 @@ function renderInline(text: string): React.ReactNode[] {
   if (first.start > 0) parts.push(text.slice(0, first.start));
   parts.push(<React.Fragment key={`m-${first.start}`}>{first.node}</React.Fragment>);
   if (first.end < text.length) {
-    const tail = renderInline(text.slice(first.end));
+    const tail = renderInline(text.slice(first.end), opts);
     for (let i = 0; i < tail.length; i++) {
       const item = tail[i];
       parts.push(
@@ -3296,6 +3298,7 @@ function ChartTransposed(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -3637,7 +3640,7 @@ function ChartTransposed(props: {
                       rowAlt={colIdx % 2 === 1}
                       tone={tone}
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
-                      assignments={summarizeIterationAssignments(state.assignments, person.id, iter.id)}
+                      assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
                       personName={person.name}
                     />
@@ -3682,9 +3685,7 @@ function ChartTransposed(props: {
                     <WeekReleases releases={props.releasesByWeek[w.id]} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {
-                    const cellAssigns = state.assignments.filter(
-                      a => a.personId === person.id && a.weekId === w.id,
-                    );
+                    const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
                     const isDri = cellAssigns.some(
                       a => lookupProject(projectsById, a.projectId)?.driId === person.id,
                     );
@@ -3925,7 +3926,7 @@ function Cell(props: {
               background: isPto(props.extendPreviewProject.id)
                 ? 'transparent'
                 : isFR(props.extendPreviewProject.id)
-                ? '#fef3c7'
+                ? 'var(--color-amber-100)'
                 : props.extendPreviewProject.color,
               color: isPto(props.extendPreviewProject.id) || isFR(props.extendPreviewProject.id)
                 ? 'var(--color-ink-600)'

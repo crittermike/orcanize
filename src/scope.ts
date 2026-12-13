@@ -11,7 +11,8 @@ const ISSUE_URL = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)\
 
 /** Only GitHub issue URLs are tracked; repos, PRs, and other links are ignored. */
 export function parseGitHubIssueUrl(url: string | undefined): GitHubIssueRef | null {
-  const m = url?.trim().match(ISSUE_URL);
+  if (typeof url !== 'string') return null;
+  const m = url.trim().match(ISSUE_URL);
   if (!m) return null;
   const [, owner, repo, num] = m;
   return { owner, repo, number: Number(num), url: `https://github.com/${owner}/${repo}/issues/${num}` };

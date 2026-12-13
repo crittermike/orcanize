@@ -34,6 +34,8 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
+  await expect(frWeeks).toHaveAccessibleDescription('Total person-weeks reserved for on-call rotation');
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('Buffer');
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
@@ -326,6 +328,57 @@ test('week note editors name their week in both orientations', async ({ page, re
   await expect(page.getByRole('button', { name: label })).toHaveAccessibleDescription('Ship it');
   await page.getByRole('button', { name: label }).press(' ');
   await expect(page.getByRole('textbox', { name: label })).toHaveValue('Ship it');
+});
+
+test('a week note link labeled with a URL renders one link, not a link inside a link', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Note links' } })).json();
+  const nested: string[] = [];
+  page.on('console', msg => {
+    if (/cannot (appear as a descendant|be a descendant) of <a>/.test(msg.text())) nested.push(msg.text());
+  });
+
+  await page.goto(`/${slug}`);
+  const note = page.getByRole('button', { name: /^Note for week of / }).first();
+  const label = (await note.getAttribute('aria-label'))!;
+  await note.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('textbox', { name: label }).fill(
+    '[https://example.com](https://example.com/docs)\n[**bold** text](https://example.com/b)',
+  );
+  await page.getByRole('textbox', { name: label }).blur();
+
+  const links = page.getByRole('button', { name: label }).locator('a');
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveAttribute('href', 'https://example.com/docs');
+  await expect(links.nth(0)).toHaveText('https://example.com');
+  await expect(links.nth(1)).toHaveAttribute('href', 'https://example.com/b');
+  await expect(links.nth(1).locator('strong')).toHaveText('bold');
+  await expect(page.locator('a a')).toHaveCount(0);
+  expect(nested).toEqual([]);
+});
+
+test('Enter on a link inside a week note follows the link instead of opening the editor', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Note links' } })).json();
+  const notes = page.getByRole('button', { name: /^Note for week of / });
+
+  await page.goto(`/${slug}`);
+  const first = notes.first();
+  const label = (await first.getAttribute('aria-label'))!;
+  await first.press('Enter');
+  const editor = page.getByRole('textbox', { name: label });
+  await editor.fill('see https://example.com');
+  await editor.blur();
+
+  await page.route('https://example.com/**', route => route.fulfill({ body: 'ok' }));
+  const link = page.getByRole('button', { name: label }).getByRole('link', { name: 'https://example.com' });
+  await link.focus();
+  const popup = page.waitForEvent('popup');
+  await page.keyboard.press('Enter');
+  await popup;
+  await expect(page.getByRole('textbox', { name: label })).toHaveCount(0);
+
+  await page.getByRole('button', { name: label }).press('Enter');
+  await expect(page.getByRole('textbox', { name: label })).toBeFocused();
 });
 
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
@@ -896,7 +949,32 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Milestoned', exact: true }).click();
   await expect(page.getByRole('dialog').locator('a[href="https://example.com/project"]')).toHaveCount(1);
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'URL', exact: true })).toHaveValue('https://example.com/project');
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open project URL', exact: true })).toBeVisible();
   await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
+});
+
+test('a first responder weeks mismatch keeps the field name and a separate sync button', async ({ page, request }) => {
+  const state = {
+    title: 'FR',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__fr__' }],
+    quarter: { engineers: 1, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'FR', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
+  await expect(frWeeks).toHaveValue('0');
+  await expect(frWeeks).toHaveAccessibleDescription('1 marked in plan — click to sync');
+  await dialog.getByRole('button', { name: '1 marked in plan — click to sync' }).click();
+  await expect(frWeeks).toHaveValue('1');
 });
 
 test('the password dialog is a modal that traps focus and returns it on close', async ({ page, request }) => {
@@ -1022,7 +1100,7 @@ test('the estimated EM picker names its chips and marks the selected one', async
   await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(group.getByRole('button', { name: '3 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
 
-  await group.getByRole('button', { name: 'clear' }).click();
+  await group.getByRole('button', { name: 'Clear estimate' }).click();
   await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
@@ -1261,4 +1339,84 @@ test("undo and redo keep a collaborator's edit made after the checkpoint", async
   await page.keyboard.press('Control+Shift+z');
   await expect(names).toHaveCount(startPeople + 1);
   await expect.poll(kept).toEqual([startPeople + 1, 'Ship exports']);
+});
+
+test('undo toast stays while hovered or focused', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo toast' } })).json();
+  await page.clock.install();
+  await page.goto(`/${slug}`);
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  await expect(names.first()).toHaveValue('Person 1');
+  const toastFor = (name: string) => page.getByRole('status').filter({ hasText: `Removed ${name}` });
+
+  await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  await toastFor('Person 1').hover();
+  await page.clock.runFor(7000);
+  await expect(toastFor('Person 1')).toBeVisible();
+  await page.mouse.move(1, 1);
+  await page.clock.runFor(7000);
+  await expect(toastFor('Person 1')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Remove Person 2' }).click();
+  const undo = toastFor('Person 2').getByRole('button', { name: 'Undo' });
+  await undo.focus();
+  await page.clock.runFor(7000);
+  await expect(undo).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove Person 2' })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Remove Person 3' }).click();
+  await expect(toastFor('Person 3')).toBeVisible();
+  await page.clock.runFor(7000);
+  await expect(toastFor('Person 3')).toHaveCount(0);
+});
+
+test('first responder work in a collapsed iteration uses the dark mode amber', async ({ page, request }) => {
+  // A past iteration renders collapsed.
+  const state = {
+    title: 'FR dark',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2020-01-06' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__fr__' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'FR dark', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+
+  await page.goto(`/${slug}`);
+  const frSegment = page.locator('span.h-2\\.5.rounded-full.border-amber-400\\/70');
+  await expect(frSegment).toHaveCount(1);
+  await expect(frSegment).toHaveCSS('background-color', 'rgb(59, 50, 34)');
+});
+
+test('the extend preview of first responder work uses the dark mode amber', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'FR extend dark',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__fr__' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'FR extend dark', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+
+  await page.goto(`/${slug}`);
+  const first = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]');
+  const next = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:1"]');
+  const handle = first.getByTitle('Drag right to extend across more weeks');
+  await first.hover();
+  const from = await handle.boundingBox();
+  const to = await next.boundingBox();
+  if (!from || !to) throw new Error('missing cell geometry');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+
+  const preview = next.locator('span.border-dashed');
+  await expect(preview).toHaveCount(1);
+  await expect(preview).toHaveCSS('background-color', 'rgb(59, 50, 34)');
+  await page.mouse.up();
 });

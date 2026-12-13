@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveCapacity } from '../src/capacityShared.ts';
+import { exportPlanMarkdown } from '../src/exportMarkdown.ts';
 import { migrateState } from '../src/migrate.ts';
+import { COLORS } from '../src/palette.ts';
+import { nextQuarterName } from '../src/nextQuarter.ts';
 
 const base = (over: Record<string, unknown> = {}) => ({
   title: 'T', people: [], projects: [], iterations: [], assignments: [], ...over,
@@ -45,6 +48,12 @@ test('consumes estimatedWeeks so a dropped estimate stays dropped after a save a
   assert.equal(reloaded.projects[0].estimateEM, undefined);
 });
 
+test('drops a project releaseDate that is not a real calendar day', () => {
+  const dates = ['2026-02-30', '2026-13-45', '2026-00-10', '2028-02-29', '2026-03-02'];
+  const s = migrateState(base({ projects: dates.map((releaseDate, i) => ({ id: `p${i}`, releaseDate })) }));
+  assert.deepEqual(s.projects.map(p => p.releaseDate), [undefined, undefined, undefined, '2028-02-29', '2026-03-02']);
+});
+
 test('clears an empty releaseDate and keeps a valid one', () => {
   const s = migrateState(base({ projects: [{ id: 'a', releaseDate: '' }, { id: 'b', releaseDate: '2026-03-02' }] }));
   assert.equal(s.projects[0].releaseDate, undefined);
@@ -62,8 +71,8 @@ test('clears a milestoneId that does not belong to its project but keeps the ass
   const s = migrateState(base({
     projects: [{ id: 'p', milestones: [{ id: 'm1', name: 'M1' }] }, { id: 'q' }],
     assignments: [
-      { personId: 'x', weekId: 'i:0', projectId: 'p', milestoneId: 'm1' },
-      { personId: 'x', weekId: 'i:1', projectId: 'q', milestoneId: 'm1' },
+      { id: 'a1', personId: 'x', weekId: 'i:0', projectId: 'p', milestoneId: 'm1' },
+      { id: 'a2', personId: 'x', weekId: 'i:1', projectId: 'q', milestoneId: 'm1' },
     ],
   }));
   assert.equal(s.assignments.length, 2);
@@ -74,9 +83,51 @@ test('clears a milestoneId that does not belong to its project but keeps the ass
 
 test('tolerates null projects and non-object input', () => {
   assert.equal(migrateState(null), null);
-  const s = migrateState(base({ projects: [null, { id: 'p' }], assignments: [{ personId: 'x', weekId: 'i:0', projectId: 'p' }] }));
-  assert.equal(s.projects[0], null);
+  const s = migrateState(base({ projects: [null, { id: 'p' }], assignments: [{ id: 'a', personId: 'x', weekId: 'i:0', projectId: 'p' }] }));
+  assert.deepEqual(s.projects.map(p => p.id), ['p']);
   assert.equal(s.assignments.length, 1);
+});
+
+test('drops null and id-less people, projects, iterations and assignments', () => {
+  const s = migrateState(base({
+    people: [null, 'x', { name: 'No id' }, { id: 'p1' }],
+    projects: [null, [], { id: 5, name: 'Bad' }, { id: 'x', name: 'X' }],
+    iterations: [null, 3, { startDate: '2026-01-05' }, { id: 'i', startDate: '2026-01-05' }],
+    assignments: [{ id: 'a' }, null, { id: 'b', personId: 'p1', weekId: 'i:0', projectId: 'x' }],
+  }));
+  assert.deepEqual(s.people, [{ id: 'p1', name: '' }]);
+  assert.deepEqual(s.projects.map(p => [p.id, p.name]), [['x', 'X']]);
+  assert.deepEqual(s.iterations, [{ id: 'i', startDate: '2026-01-05' }]);
+  assert.deepEqual(s.assignments.map(a => a.id), ['b']);
+});
+
+test('a null assignment no longer throws', () => {
+  assert.deepEqual(migrateState(base({ assignments: [null] })).assignments, []);
+  const s = migrateState(base({ projects: [{ id: 'p', name: 'P', color: '#fff' }], assignments: [null, { id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p', milestoneId: 'gone' }] }));
+  assert.deepEqual(s.assignments, [{ id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p' }]);
+});
+
+test('gives nameless people and projects an empty name and colorless projects a palette color', () => {
+  const s = migrateState(base({
+    people: [{ id: 'u', name: 7 }],
+    projects: [{ id: 'p' }, { id: 'q', name: 'Q', color: '#123456' }],
+  }));
+  assert.equal(s.people[0].name, '');
+  assert.equal(s.projects[0].name, '');
+  assert.equal(s.projects[0].color, COLORS[0]);
+  assert.equal(s.projects[1].name, 'Q');
+  assert.equal(s.projects[1].color, '#123456');
+});
+
+test('keeps a plan the server accepts unchanged', () => {
+  const people = [{ id: 'u', name: 'U' }];
+  const assignments = [{ id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p' }];
+  const projects = [{ id: 'p', name: 'P', color: '#fff' }];
+  const s = migrateState(base({ people, projects, assignments, iterations: [{ id: 'i', startDate: '2026-01-05' }] }));
+  assert.equal(s.people, people);
+  assert.equal(s.assignments, assignments);
+  assert.equal(s.projects[0].name, 'P');
+  assert.equal(s.projects[0].color, '#fff');
 });
 
 test('passes other top-level fields through unchanged', () => {
@@ -94,6 +145,13 @@ test('caps an over-long title at the server plan-name length', () => {
   const long = 'x'.repeat(250);
   assert.equal(migrateState(base({ title: long })).title, long.slice(0, 200));
   assert.equal(migrateState(base({ title: 'Short' })).title, 'Short');
+});
+
+test('replaces a title that is not a string with an empty one', () => {
+  const s = migrateState(base({ title: 5 }));
+  assert.equal(s.title, '');
+  assert.equal(nextQuarterName(s.title), 'Plan (next)');
+  assert.match(exportPlanMarkdown(s, deriveCapacity(s), [], []), /^# Quarter plan/);
 });
 
 test('drops week notes whose iteration no longer exists', () => {
@@ -139,4 +197,92 @@ test('repairs a quarter so it has every number and only valid buffers', () => {
   assert.equal(migrateState(base({ quarter: valid })).quarter, valid);
   for (const bad of [null, 5, []]) assert.ok(!('quarter' in migrateState(base({ quarter: bad }))));
   assert.equal(migrateState(base()).quarter, undefined);
+});
+
+test('drops a quarter engineersNote that is not a string', () => {
+  const quarter = { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] };
+  for (const bad of [5, null, { a: 1 }]) {
+    assert.deepEqual(migrateState(base({ quarter: { ...quarter, engineersNote: bad } })).quarter, quarter);
+  }
+  const s = migrateState(base({ quarter: { ...quarter, engineersNote: 5 } }));
+  assert.doesNotThrow(() => exportPlanMarkdown(s, deriveCapacity(s), [], []));
+  const valid = { ...quarter, engineersNote: 'Sofia ramps up' };
+  assert.equal(migrateState(base({ quarter: valid })).quarter, valid);
+});
+
+test('drops a project url or notes and an iteration goal that are not strings', () => {
+  const s = migrateState(base({
+    projects: [
+      { id: 'a', url: 123, notes: {} },
+      { id: 'b', url: 'https://example.com', notes: 'keep' },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05', goal: {} }, { id: 'i2', startDate: '2026-01-19', goal: 'Ship' }],
+  }));
+  assert.equal('url' in s.projects[0], false);
+  assert.equal('notes' in s.projects[0], false);
+  assert.equal(s.projects[1].url, 'https://example.com');
+  assert.equal(s.projects[1].notes, 'keep');
+  assert.equal('goal' in s.iterations[0], false);
+  assert.equal(s.iterations[1].goal, 'Ship');
+});
+
+test('drops a project priority that is not a finite number and a descoped that is not a boolean', () => {
+  const s = migrateState(base({
+    projects: [
+      { id: 'a', priority: 'high', descoped: 'false' },
+      { id: 'b', priority: null, descoped: 1 },
+      { id: 'c', priority: Infinity },
+      { id: 'd', priority: 2, descoped: true },
+      { id: 'e', priority: 0, descoped: false },
+    ],
+  }));
+  for (const p of s.projects.slice(0, 3)) {
+    assert.equal('priority' in p, false);
+    assert.equal('descoped' in p, false);
+  }
+  assert.equal(s.projects[3].priority, 2);
+  assert.equal(s.projects[3].descoped, true);
+  assert.equal(s.projects[4].priority, 0);
+  assert.equal(s.projects[4].descoped, false);
+});
+
+test('drops iterations whose startDate is not a real YYYY-MM-DD day, and their assignments and week notes', () => {
+  const s = migrateState(base({
+    iterations: [
+      { id: 'ok', startDate: '2026-01-05' },
+      { id: 'word', startDate: 'soon' },
+      { id: 'empty', startDate: '' },
+      { id: 'month', startDate: '2026-13-45' },
+      { id: 'feb', startDate: '2026-02-30' },
+      { id: 'missing' },
+    ],
+    assignments: [
+      { id: 'a1', personId: 'u', weekId: 'ok:0', projectId: 'p' },
+      { id: 'a2', personId: 'u', weekId: 'word:0', projectId: 'p' },
+      { id: 'a3', personId: 'u', weekId: 'word:1', projectId: '__fr__' },
+      { id: 'a4', personId: 'u', weekId: 'feb:1', projectId: 'p' },
+    ],
+    weekNotes: { 'ok:0': 'Keep', 'word:0': 'Drop' },
+  }));
+  assert.deepEqual(s.iterations.map(i => i.id), ['ok']);
+  assert.deepEqual(s.assignments.map(a => a.id), ['a1']);
+  assert.deepEqual(s.weekNotes, { 'ok:0': 'Keep' });
+});
+
+test('keeps real days in years 0–99 and the work of an iteration id that survives', () => {
+  const s = migrateState(base({
+    iterations: [
+      { id: 'old', startDate: '0096-02-29' },
+      { id: 'dup', startDate: '2026-01-05' },
+      { id: 'dup', startDate: 'soon' },
+    ],
+    assignments: [
+      { id: 'a1', personId: 'u', weekId: 'old:0', projectId: 'p' },
+      { id: 'a2', personId: 'u', weekId: 'dup:1', projectId: 'p' },
+    ],
+    weekNotes: { 'dup:0': 'Keep' },
+  }));
+  assert.deepEqual(s.iterations, [{ id: 'old', startDate: '0096-02-29' }, { id: 'dup', startDate: '2026-01-05' }]);
+  assert.deepEqual(s.assignments.map(a => a.id), ['a1', 'a2']);
+  assert.deepEqual(s.weekNotes, { 'dup:0': 'Keep' });
 });

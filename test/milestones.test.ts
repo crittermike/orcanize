@@ -152,6 +152,12 @@ test('sanitizeMilestones drops malformed entries and fields', () => {
   ]);
 });
 
+test('sanitizeMilestones drops ship dates that are not real calendar days', () => {
+  const dates = ['2026-02-30', '2026-13-45', '2026-00-10', '2028-02-29', '2026-03-02'];
+  const out = sanitizeMilestones(dates.map((releaseDate, i) => ({ id: `m${i}`, name: 'M', releaseDate })));
+  assert.deepEqual(out?.map(m => m.releaseDate), [undefined, undefined, undefined, '2028-02-29', '2026-03-02']);
+});
+
 test('pruneMilestoneRefs clears stale milestone ids and dedupes collapsed slots', () => {
   const projects = [proj('p', ['m1']), proj('q')];
   const assignments = [asg('a', 'p'), asg('b', 'p', 'gone'), asg('c', 'p', 'm1'), asg('d', 'q', 'm1')];
