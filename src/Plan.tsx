@@ -1855,6 +1855,10 @@ function PasswordDialog(props: {
         showErr('Password must be at least 4 characters.', 'new');
         return;
       }
+      if (newPw.length > 256) {
+        showErr('Password must be at most 256 characters.', 'new');
+        return;
+      }
       if (newPw !== confirmPw) {
         showErr('Passwords do not match.', 'confirm');
         return;
@@ -1870,6 +1874,7 @@ function PasswordDialog(props: {
     if (!result.ok) {
       if (result.error === 'auth_required') showErr('Current password is incorrect.', 'current');
       else if (result.error === 'password_too_short') showErr(result.message ?? 'Password must be at least 4 characters.', 'new');
+      else if (result.error === 'password_too_long') showErr(result.message ?? 'Password must be at most 256 characters.', 'new');
       else showErr(result.message ?? 'Something went wrong. Try again.');
       return;
     }

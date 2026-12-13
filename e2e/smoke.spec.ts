@@ -1015,6 +1015,14 @@ test('password and new-plan errors are announced and point their field at the me
   await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAccessibleDescription('Passwords do not match.');
   await expect(dialog.getByLabel('New password', { exact: true })).not.toHaveAttribute('aria-invalid');
+
+  const tooLong = 'x'.repeat(300);
+  await dialog.getByLabel('New password', { exact: true }).fill(tooLong);
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill(tooLong);
+  await dialog.getByRole('button', { name: 'Set password' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Password must be at most 256 characters.');
+  await expect(dialog.getByLabel('New password', { exact: true })).toHaveAccessibleDescription('Password must be at most 256 characters.');
+  expect((await (await request.get(`/api/plans/${slug}`)).json()).hasPassword).toBeFalsy();
   await page.keyboard.press('Escape');
 
   await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } });

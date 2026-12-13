@@ -582,6 +582,8 @@ test('password endpoint validates, requires auth to change, and removes', async 
   const tooLong = await api('POST', url, { newPassword: 'x'.repeat(257) });
   assert.equal(tooLong.status, 400);
   assert.equal(tooLong.body.error, 'password_too_long');
+  assert.equal(tooLong.body.message, 'Password must be at most 256 characters.');
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 200);
 
   const token = (await api('POST', url, { newPassword: 'hunter2' })).body.token as string;
   for (const body of [{ newPassword: null }, { newPassword: null, currentPassword: 'wrong' }]) {
