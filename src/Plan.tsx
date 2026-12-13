@@ -2782,7 +2782,7 @@ function CollapsedIterationCell(props: {
                 background: pto
                   ? 'repeating-linear-gradient(135deg,var(--pattern-fill-1) 0 4px,var(--color-ink-300) 4px 8px)'
                   : fr
-                  ? '#fef3c7'
+                  ? 'var(--color-amber-100)'
                   : unavail
                   ? 'var(--color-ink-400)'
                   : project.color,
@@ -3923,7 +3923,7 @@ function Cell(props: {
               background: isPto(props.extendPreviewProject.id)
                 ? 'transparent'
                 : isFR(props.extendPreviewProject.id)
-                ? '#fef3c7'
+                ? 'var(--color-amber-100)'
                 : props.extendPreviewProject.color,
               color: isPto(props.extendPreviewProject.id) || isFR(props.extendPreviewProject.id)
                 ? 'var(--color-ink-600)'
