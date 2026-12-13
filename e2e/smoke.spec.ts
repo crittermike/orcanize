@@ -46,9 +46,22 @@ test('person names and buffer fields have accessible names', async ({ page, requ
     await expect(dialog.getByRole('textbox', { name: `Note for ${row}`, exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: `Remove buffer ${row}`, exact: true })).toBeVisible();
   }
+  await dialog.getByRole('spinbutton', { name: 'Percent for On-call', exact: true }).fill('15');
+  await dialog.getByRole('textbox', { name: 'Note for On-call', exact: true }).fill('rotation');
   await dialog.getByRole('button', { name: 'Remove buffer On-call', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Remove buffer buffer 1', exact: true })).toBeVisible();
+
+  const toast = page.getByRole('status').filter({ hasText: 'Removed buffer' });
+  await expect(toast).toContainText('Removed buffer "On-call"');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('On-call');
+  await expect(dialog.getByRole('spinbutton', { name: 'Percent for On-call', exact: true })).toHaveValue('15');
+  await expect(dialog.getByRole('textbox', { name: 'Note for On-call', exact: true })).toHaveValue('rotation');
+
+  await dialog.getByRole('button', { name: 'Remove buffer buffer 2', exact: true }).click();
+  await expect(toast).toContainText('Removed buffer');
+  await expect(toast).not.toContainText('"');
 });
 
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
