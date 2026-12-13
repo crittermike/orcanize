@@ -52,7 +52,8 @@ export type ScopeResponse =
   | { status: 'unreadable'; at: string }
   | { status: 'error'; message: string; code?: number; refreshing?: boolean };
 
-/** Last response per plan and issue, shared by the project editor and the Releases row. */
+/** Last response per plan and issue, shared by the project editor and the week header's
+ *  release list (`WeekReleases`). */
 const responses = new Map<string, ScopeResponse>();
 const listeners = new Set<() => void>();
 const responseKey = (slug: string, url: string) => `${slug}\n${url}`;
