@@ -33,7 +33,7 @@ import {
 import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
-import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
+import { canUndoToast, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
@@ -692,7 +692,7 @@ function PlanView({
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Removed ${person?.name ?? 'person'}`);
+    showUndoToast(`Removed ${toastName(person?.name, 'person')}`);
     setState(s => ({
       ...s,
       people: s.people.filter(p => p.id !== id),
@@ -714,7 +714,7 @@ function PlanView({
   const removeProject = (id: ID) => {
     const project = stateRef.current.projects.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Deleted ${project?.name ?? 'project'}`);
+    showUndoToast(`Deleted ${toastName(project?.name, 'Untitled project')}`);
     setState(s => ({
       ...s,
       projects: s.projects.filter(p => p.id !== id),
@@ -763,7 +763,7 @@ function PlanView({
     const proj = state.projects.find(p => p.id === id);
     if (!proj) return;
     pushUndo();
-    showUndoToast(`Descoped ${proj.name}`);
+    showUndoToast(`Descoped ${toastName(proj.name, 'Untitled project')}`);
     setState(s => ({
       ...s,
       projects: s.projects.map(p => (p.id === id ? { ...p, descoped: true } : p)),

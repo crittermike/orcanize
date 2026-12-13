@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canUndoToast } from '../src/undoToast.ts';
+import { canUndoToast, toastName } from '../src/undoToast.ts';
 
 test('toast can undo while its checkpoint is the newest undo entry', () => {
   const before = { people: ['Alice', 'Bob'] };
@@ -14,4 +14,11 @@ test('toast cannot undo once a later edit, undo, or nothing is on top', () => {
   assert.equal(canUndoToast([before, { people: ['Bob'] }], toast), false);
   assert.equal(canUndoToast([], toast), false);
   assert.equal(canUndoToast([before], null), false);
+});
+
+test('toast names fall back on blank names and keep real ones', () => {
+  assert.equal(toastName('', 'person'), 'person');
+  assert.equal(toastName('   ', 'Untitled project'), 'Untitled project');
+  assert.equal(toastName(undefined, 'person'), 'person');
+  assert.equal(toastName('Alice', 'person'), 'Alice');
 });
