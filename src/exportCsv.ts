@@ -1,5 +1,6 @@
 import { FR_ID, PTO_ID, UNAVAILABLE_ID } from './capacityShared.ts';
 import { addCalendarDays, milestoneLabel } from './milestones.ts';
+import { personLabel } from './personLabel.ts';
 import type { PlanState } from './types.ts';
 
 /* CSV (RFC 4180) export of the allocation grid: one row per person, one column
@@ -55,7 +56,7 @@ export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects'
   const rows = [
     ['Person', ...weeks.map(w => w.startDate)],
     ...state.people.map(person => [
-      person.name,
+      personLabel(person),
       ...weeks.map(w => cellText(`${person.id}\u0000${w.id}`)),
     ]),
   ];

@@ -30,6 +30,12 @@ test('one row per person in plan order; empty weeks stay empty', () => {
   assert.equal(r.length, 4);
 });
 
+test('a blank or whitespace-only person name is labeled "Unnamed person"', () => {
+  const r = rows(exportAllocationCsv(state({ people: [{ id: 'p1', name: '   ' }, { id: 'p2', name: '' }] })));
+  assert.equal(r[1], 'Unnamed person,,,,');
+  assert.equal(r[2], 'Unnamed person,,,,');
+});
+
 test('cells list projects, milestones, descoped projects and sentinels', () => {
   const r = rows(exportAllocationCsv(state({
     assignments: [
