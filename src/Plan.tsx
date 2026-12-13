@@ -35,6 +35,7 @@ import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
+import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { completeDateInput, currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
@@ -2225,6 +2226,7 @@ function Chart(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -2572,16 +2574,14 @@ function Chart(props: {
                       tone={tone}
                       isIterEnd
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
-                      assignments={summarizeIterationAssignments(state.assignments, person.id, iter.id)}
+                      assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
                       personName={person.name}
                     />
                   );
                 }
                 return weeks.map((w, weekIdx) => {
-                  const cellAssigns = state.assignments.filter(
-                    a => a.personId === person.id && a.weekId === w.id,
-                  );
+                  const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
                   const isDri = cellAssigns.some(
                     a => lookupProject(projectsById, a.projectId)?.driId === person.id,
                   );
@@ -3294,6 +3294,7 @@ function ChartTransposed(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -3635,7 +3636,7 @@ function ChartTransposed(props: {
                       rowAlt={colIdx % 2 === 1}
                       tone={tone}
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
-                      assignments={summarizeIterationAssignments(state.assignments, person.id, iter.id)}
+                      assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
                       personName={person.name}
                     />
@@ -3680,9 +3681,7 @@ function ChartTransposed(props: {
                     <WeekReleases releases={props.releasesByWeek[w.id]} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {
-                    const cellAssigns = state.assignments.filter(
-                      a => a.personId === person.id && a.weekId === w.id,
-                    );
+                    const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
                     const isDri = cellAssigns.some(
                       a => lookupProject(projectsById, a.projectId)?.driId === person.id,
                     );
