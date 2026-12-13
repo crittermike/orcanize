@@ -2,7 +2,7 @@
 
 A lightweight, real-time team allocation grid. People on rows, two-week iterations on columns, colored project chips in each cell. Live multi-user editing — share the URL, anyone with the link can edit.
 
-Not really a Gantt chart (no time-spanning bars, no dependencies) — it's a capacity / allocation grid modeled on the kind of Google Sheet teams maintain to plan who's working on what each iteration.
+Not really a Gantt chart (no dependencies; consecutive weeks on the same project and milestone draw as one bar) — it's a capacity / allocation grid modeled on the kind of Google Sheet teams maintain to plan who's working on what each iteration.
 
 ## Features
 
@@ -13,10 +13,11 @@ Not really a Gantt chart (no time-spanning bars, no dependencies) — it's a cap
 - Two-week iterations with auto-computed working-week labels
 - Drag-and-drop or click-to-pick assignment, to a whole project or one of its milestones
 - Project milestones with their own ship dates, synced from a GitHub epic's Batch sub-issues
-- Estimated vs. planned eng-week tracking per project
+- Project estimates in engineering-months, compared with what's planned
+- Quarter capacity planning: engineers, weeks, first-responder weeks and buffers give capacity vs. estimated demand, with a "show what fits" view
 - Scope tracking for projects linked to GitHub issues: milestones, scope creep, and finish forecasts (optional; needs a GitHub token)
 - Shareable project links: while a project is open, the address bar links to it (`/<plan>/p/<project-id>`)
-- No login or auth (anyone with the link can view and edit)
+- No accounts: anyone with the link can view and edit, unless the plan has an optional password
 
 ## Stack
 
