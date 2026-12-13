@@ -9,6 +9,11 @@ export function milestoneOf(project: Project | undefined, milestoneId: ID | unde
   return milestoneId ? project?.milestones?.find(m => m.id === milestoneId) : undefined;
 }
 
+/** A project's display name: "Untitled project" when its name is blank. */
+export function projectLabel(p: Pick<Project, 'name'>): string {
+  return p.name.trim() || 'Untitled project';
+}
+
 export function milestoneLabel(m: Pick<Milestone, 'name'>): string {
   return m.name.trim() || 'Untitled milestone';
 }

@@ -1,3 +1,4 @@
+import { projectLabel } from './milestones.ts';
 import type { PlanState, Project, Quarter } from './types';
 
 export const PTO_ID = '__pto__';
@@ -188,7 +189,7 @@ export function computeSegments(
       cumulative += em;
       return {
         id: p.id,
-        name: p.name,
+        name: projectLabel(p),
         em,
         color: p.color,
         pct: (em / max) * 100,

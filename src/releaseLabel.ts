@@ -1,4 +1,4 @@
-import { milestoneLabel, type ScheduledRelease } from './milestones.ts';
+import { milestoneLabel, projectLabel, type ScheduledRelease } from './milestones.ts';
 import type { TargetStatus } from './scope.ts';
 
 export const FORECAST_LABEL: Record<TargetStatus, string> = { 'on-track': 'On track', 'at-risk': 'At risk', late: 'Late' };
@@ -15,7 +15,7 @@ const toISODate = (d: Date) =>
 
 /** Text for a week header release: its name, kind, ship date and scope forecast. */
 export function describeRelease({ project, milestone, releaseDate, forecast }: ScheduledRelease, today: Date = new Date()) {
-  const projectName = project.name || 'Untitled project';
+  const projectName = projectLabel(project);
   const name = milestone ? `${projectName} · ${milestoneLabel(milestone)}` : projectName;
   const day = (iso: string) => parseISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const finish = forecast?.finishWeek
