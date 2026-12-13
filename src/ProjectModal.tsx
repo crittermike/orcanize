@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
-import { milestoneLabel } from './milestones';
+import { milestoneLabel, projectLabel } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
 import { scopeSourceFor, useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
@@ -325,7 +325,7 @@ function MilestonesSection(props: {
                   <ReleaseDatePicker
                     compact
                     value={m.releaseDate}
-                    name={`${project.name || 'Untitled project'} · ${label}`}
+                    name={`${projectLabel(project)} · ${label}`}
                     title="The date you've communicated this milestone will ship"
                     onChange={releaseDate => props.onUpdate(m.id, { releaseDate })}
                   />
@@ -480,7 +480,7 @@ export function ProjectEditModal(props: {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={project.name || 'Project'}
+        aria-label={projectLabel(project)}
         tabIndex={-1}
         className={
           'anim-pop-in w-full outline-none rounded-2xl border border-ink-200 bg-white shadow-2xl ' +
@@ -584,7 +584,7 @@ export function ProjectEditModal(props: {
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Release date</span>
             <ReleaseDatePicker
               value={project.releaseDate}
-              name={project.name || 'Untitled project'}
+              name={projectLabel(project)}
               onChange={releaseDate => props.onUpdate({ releaseDate })}
             />
           </div>

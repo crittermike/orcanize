@@ -24,6 +24,7 @@ import {
   syncGitHubMilestones,
   releasesByWeek as groupReleasesByWeek,
   removeMilestone as removeMilestoneFromState,
+  projectLabel,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
   withAssignmentAdded,
@@ -3981,7 +3982,7 @@ function Cell(props: {
                 : inkFor(props.extendPreviewProject.color),
             }}
           >
-            {props.extendPreviewProject.name}
+            {projectLabel(props.extendPreviewProject)}
             {props.extendPreviewMilestone && (
               <span className="font-medium opacity-80"> · {milestoneLabel(props.extendPreviewMilestone)}</span>
             )}
@@ -4119,7 +4120,7 @@ function AssignChip(props: {
     ? 'First responder duty'
     : unavail
     ? 'Not available'
-    : project.name + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
+    : projectLabel(project) + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
   // Joined segments reach past the cell padding so a run reads as one bar.
   const runClass = vertical
     ? (joined ? ' flex-1 self-stretch !items-start' : ' self-start') +
@@ -4164,7 +4165,7 @@ function AssignChip(props: {
           ? 'First responder duty'
           : unavail
           ? 'Not available'
-          : project.name +
+          : projectLabel(project) +
             (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '') +
             (chipUrl ? `\nClick to open ${chipUrl}` : '') +
             (props.onOpenMilestones ? '\nUse ◆ to pick a milestone' : '')
@@ -4205,7 +4206,7 @@ function AssignChip(props: {
       ) : null}
       {twoLine && props.milestone ? (
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate">{project.name}</span>
+          <span className="truncate">{projectLabel(project)}</span>
           <span className="flex min-w-0 items-center gap-1 text-[10px] font-medium opacity-80">
             <span className="inline-block h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-current opacity-70" aria-hidden />
             <span className="truncate">{milestoneLabel(props.milestone)}</span>
@@ -4213,7 +4214,7 @@ function AssignChip(props: {
         </span>
       ) : (
         <span className="min-w-0 truncate leading-tight">
-          {fr ? 'FR' : project.name}
+          {fr ? 'FR' : projectLabel(project)}
         </span>
       )}
       </span>
@@ -4366,7 +4367,7 @@ function MilestoneMenu(props: {
     <div
       ref={ref}
       role="menu"
-      aria-label={`Milestones of ${props.project.name}`}
+      aria-label={`Milestones of ${projectLabel(props.project)}`}
       onClick={e => e.stopPropagation()}
       onKeyDown={onMenuKeyDown}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
@@ -4374,7 +4375,7 @@ function MilestoneMenu(props: {
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
-        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{props.project.name}</span>
+        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{projectLabel(props.project)}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
         {option(undefined, 'Whole project')}
@@ -4480,20 +4481,20 @@ function ProjectPicker(props: {
             <button
               className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] text-ink-800 transition hover:bg-ink-100"
               onClick={() => props.onPick(p.id)}
-              title={milestones.length ? `${p.name} (no specific milestone)` : p.name}
+              title={milestones.length ? `${projectLabel(p)} (no specific milestone)` : projectLabel(p)}
             >
               <span
                 className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/5"
                 style={{ background: p.color }}
               />
-              <span className="truncate">{p.name}</span>
+              <span className="truncate">{projectLabel(p)}</span>
             </button>
             {milestones.map(m => (
               <button
                 key={m.id}
                 className="group/ms flex w-full items-center gap-2 rounded-md py-1 pl-[30px] pr-2.5 text-left text-[12px] text-ink-600 transition hover:bg-ink-100 hover:text-ink-900"
                 onClick={() => props.onPick(p.id, m.id)}
-                title={`${p.name} · ${milestoneLabel(m)}`}
+                title={`${projectLabel(p)} · ${milestoneLabel(m)}`}
               >
                 <span
                   className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"

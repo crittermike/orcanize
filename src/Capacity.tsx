@@ -5,6 +5,7 @@ import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
+import { projectLabel } from './milestones';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
@@ -151,7 +152,7 @@ function BarRow({
               {roomPct > 6 && (
                 <span className="flex w-full min-w-0 items-baseline gap-1.5" style={labelStyle}>
                   {roomPct > 10 && (
-                    <span className="min-w-0 flex-1 truncate font-medium opacity-90">{seg.name || 'Untitled'}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium opacity-90">{seg.name}</span>
                   )}
                   <span className="shrink-0">{fmtNum(seg.em, 1)}</span>
                 </span>
@@ -202,7 +203,7 @@ function BarRow({
           }}
           role="tooltip"
         >
-          <span>{hovered.name || 'Untitled'}</span>
+          <span>{hovered.name}</span>
           <span className="ml-1.5 text-[10px] font-normal opacity-80">
             {fmtNum(hovered.em)} EM{hovered.overCapacity ? ' · over capacity' : ''}
           </span>
@@ -831,7 +832,7 @@ function InitiativeRow({
     emBadgeTitle = `Planned ${fmtNum(plannedEM)} EM, no estimate — click to set`;
   }
 
-  const label = project.name || 'Untitled project';
+  const label = projectLabel(project);
   const emLabel =
     `Estimate for ${label}: ${est != null ? `${fmtNum(est)} EM` : 'none'}` +
     (plannedEM > 0.01 ? `, ${fmtNum(plannedEM)} EM planned` : '');
@@ -924,10 +925,10 @@ function InitiativeRow({
               title="Drag to chart to assign"
               aria-hidden
             >
-              {project.name.slice(0, 1).toUpperCase() || '·'}
+              {project.name.trim().slice(0, 1).toUpperCase() || '·'}
             </span>
             <span className={'truncate text-[13.5px] font-medium ' + (isDone ? 'text-ink-500' : 'text-ink-900')}>
-              {project.name || <span className="italic text-ink-400">Untitled</span>}
+              {project.name.trim() ? label : <span className="italic text-ink-400">{label}</span>}
             </span>
             {isDone && (
               <span className="shrink-0 text-[11.5px] font-medium text-emerald-600" title="Issue closed as completed">
@@ -1082,7 +1083,7 @@ export function DescopedDrawer({
                 aria-hidden
               />
               <span className="min-w-0 flex-1 truncate text-[13px] text-ink-700 line-through opacity-70">
-                {p.name}
+                {projectLabel(p)}
                 {p.estimateEM != null && (
                   <span className="ml-2 text-[11px] tabular-nums text-ink-500">{fmtNum(p.estimateEM)} EM</span>
                 )}
@@ -1090,7 +1091,7 @@ export function DescopedDrawer({
               <button
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
-                aria-label={`Restore ${p.name || 'Untitled project'}`}
+                aria-label={`Restore ${projectLabel(p)}`}
                 className="inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
               >
                 ↩ Restore
@@ -1099,7 +1100,7 @@ export function DescopedDrawer({
                 type="button"
                 onClick={() => removeInitiative(p.id)}
                 title="Delete permanently"
-                aria-label={`Delete ${p.name || 'Untitled project'}`}
+                aria-label={`Delete ${projectLabel(p)}`}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
               >
                 ×

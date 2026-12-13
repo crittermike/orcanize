@@ -151,6 +151,11 @@ test('computeSegments skips zero-EM projects and stacks the rest', () => {
   assert.equal(segments[2].em, 5);
 });
 
+test('computeSegments labels a blank-named project "Untitled project"', () => {
+  const segments = computeSegments([{ ...segProj('a', 2), name: '  ' }], estimate, 20, 100, true);
+  assert.equal(segments[0].name, 'Untitled project');
+});
+
 test('computeSegments marks a project over capacity unless its whole estimate fits', () => {
   const projects = [segProj('a', 2), segProj('b', 3), segProj('c', 1), segProj('d', 1)];
 
