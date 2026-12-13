@@ -7,6 +7,10 @@ export function escapeMd(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, ' ');
 }
 
+function projectName(p: Project): string {
+  return escapeMd(p.name.trim() || 'Untitled project');
+}
+
 /** Render the plan as Markdown: capacity line, quarter setup, and the
  *  Committed / Milestones / Descoped tables. */
 export function exportPlanMarkdown(
@@ -60,7 +64,7 @@ export function exportPlanMarkdown(
       const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal) : '0';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
-      lines.push(`| ${i + 1} | ${escapeMd(p.name)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
+      lines.push(`| ${i + 1} | ${projectName(p)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
     });
   }
   lines.push('');
@@ -74,7 +78,7 @@ export function exportPlanMarkdown(
     lines.push('|---------|-----------|-----------|');
     for (const { project, milestone } of milestoneRows) {
       const shipDate = milestone.releaseDate ? escapeMd(milestone.releaseDate) : '—';
-      lines.push(`| ${escapeMd(project.name)} | ${escapeMd(milestoneLabel(milestone))} | ${shipDate} |`);
+      lines.push(`| ${projectName(project)} | ${escapeMd(milestoneLabel(milestone))} | ${shipDate} |`);
     }
     lines.push('');
   }
@@ -87,7 +91,7 @@ export function exportPlanMarkdown(
       const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
-      lines.push(`| ${i + 1} | ${escapeMd(p.name)} | ${est} | ${releaseDate} | ${notes} |`);
+      lines.push(`| ${i + 1} | ${projectName(p)} | ${est} | ${releaseDate} | ${notes} |`);
     });
     lines.push('');
   }
