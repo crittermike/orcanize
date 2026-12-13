@@ -69,6 +69,7 @@ test('drops malformed milestones', () => {
 
 test('clears a milestoneId that does not belong to its project but keeps the assignment', () => {
   const s = migrateState(base({
+    people: [{ id: 'x', name: 'X' }],
     projects: [{ id: 'p', milestones: [{ id: 'm1', name: 'M1' }] }, { id: 'q' }],
     assignments: [
       { id: 'a1', personId: 'x', weekId: 'i:0', projectId: 'p', milestoneId: 'm1' },
@@ -83,7 +84,7 @@ test('clears a milestoneId that does not belong to its project but keeps the ass
 
 test('tolerates null projects and non-object input', () => {
   assert.equal(migrateState(null), null);
-  const s = migrateState(base({ projects: [null, { id: 'p' }], assignments: [{ id: 'a', personId: 'x', weekId: 'i:0', projectId: 'p' }] }));
+  const s = migrateState(base({ people: [{ id: 'x', name: 'X' }], projects: [null, { id: 'p' }], assignments: [{ id: 'a', personId: 'x', weekId: 'i:0', projectId: 'p' }] }));
   assert.deepEqual(s.projects.map(p => p.id), ['p']);
   assert.equal(s.assignments.length, 1);
 });
@@ -103,7 +104,7 @@ test('drops null and id-less people, projects, iterations and assignments', () =
 
 test('a null assignment no longer throws', () => {
   assert.deepEqual(migrateState(base({ assignments: [null] })).assignments, []);
-  const s = migrateState(base({ projects: [{ id: 'p', name: 'P', color: '#fff' }], assignments: [null, { id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p', milestoneId: 'gone' }] }));
+  const s = migrateState(base({ people: [{ id: 'u', name: 'U' }], projects: [{ id: 'p', name: 'P', color: '#fff' }], assignments: [null, { id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p', milestoneId: 'gone' }] }));
   assert.deepEqual(s.assignments, [{ id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p' }]);
 });
 
@@ -248,6 +249,8 @@ test('drops a project priority that is not a finite number and a descoped that i
 
 test('drops iterations whose startDate is not a real YYYY-MM-DD day, and their assignments and week notes', () => {
   const s = migrateState(base({
+    people: [{ id: 'u', name: 'U' }],
+    projects: [{ id: 'p', name: 'P', color: '#fff' }],
     iterations: [
       { id: 'ok', startDate: '2026-01-05' },
       { id: 'word', startDate: 'soon' },
@@ -271,6 +274,8 @@ test('drops iterations whose startDate is not a real YYYY-MM-DD day, and their a
 
 test('keeps real days in years 0–99 and the work of an iteration id that survives', () => {
   const s = migrateState(base({
+    people: [{ id: 'u', name: 'U' }],
+    projects: [{ id: 'p', name: 'P', color: '#fff' }],
     iterations: [
       { id: 'old', startDate: '0096-02-29' },
       { id: 'dup', startDate: '2026-01-05' },
@@ -285,4 +290,33 @@ test('keeps real days in years 0–99 and the work of an iteration id that survi
   assert.deepEqual(s.iterations, [{ id: 'old', startDate: '0096-02-29' }, { id: 'dup', startDate: '2026-01-05' }]);
   assert.deepEqual(s.assignments.map(a => a.id), ['a1', 'a2']);
   assert.deepEqual(s.weekNotes, { 'dup:0': 'Keep' });
+});
+
+test('drops assignments for removed people or projects so capacity matches the chart', () => {
+  const s = migrateState({
+    title: 't',
+    people: [{ id: 'p1', name: 'A' }],
+    projects: [{ id: 'x', name: 'X', color: '#fff', driId: null }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:0', projectId: 'gone' },
+      { id: 'a3', personId: 'ghost', weekId: 'i1:1', projectId: 'x' },
+      { id: 'a4', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
+    ],
+  });
+  assert.deepEqual(s.assignments.map(a => a.id), ['a1', 'a4']);
+  assert.deepEqual(deriveCapacity(s).plannedByProject, { x: 1 });
+});
+
+test('keeps the assignments array when every assignment has a person and project', () => {
+  const assignments = [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }];
+  const s = migrateState({
+    title: 't',
+    people: [{ id: 'p1', name: 'A' }],
+    projects: [{ id: 'x', name: 'X', color: '#fff' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments,
+  });
+  assert.equal(s.assignments, assignments);
 });
