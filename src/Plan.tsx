@@ -45,6 +45,7 @@ import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
+import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
 
 type ID = string;
 
@@ -1162,11 +1163,14 @@ function PlanView({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, state: nextQuarterState(state, name, uid) }),
       });
-      if (!r.ok) throw new Error(await r.text());
+      if (!r.ok) {
+        throw new CreatePlanError(createPlanErrorMessage(r.status, await r.text().catch(() => ''), NEXT_QUARTER_FALLBACK));
+      }
       const { slug: nextSlug } = await r.json();
       navigate('/' + nextSlug);
-    } catch {
-      window.alert('Could not create the next quarter\'s plan. Try again.');
+    } catch (e) {
+      // Network failures and unreadable success bodies get the generic line.
+      window.alert(e instanceof CreatePlanError && e.message ? e.message : NEXT_QUARTER_FALLBACK);
     }
   }, [state]);
   const changeUrl = useCallback(async () => {
