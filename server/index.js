@@ -300,7 +300,7 @@ app.post('/api/plans/:slug/password', (req, res) => {
       return res.status(400).json({ error: 'password_too_short', message: 'Password must be at least 4 characters.' });
     }
     if (newPassword.length > 256) {
-      return res.status(400).json({ error: 'password_too_long' });
+      return res.status(400).json({ error: 'password_too_long', message: 'Password must be at most 256 characters.' });
     }
   }
 
