@@ -14,7 +14,7 @@ import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv } from './exportCsv';
 import { isFlagOn } from './featureFlags';
-import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -33,7 +33,9 @@ import {
 import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
-import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
+import { canUndoToast, toastName, type UndoToast as UndoToastState } from './undoToast';
+import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
+import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { completeDateInput, currentWeekId as findCurrentWeekId } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
@@ -44,6 +46,7 @@ import { useModalFocus } from './useModalFocus';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { markTeamOff, peopleMissingTimeOff } from './teamWeekOff';
+import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
 
 type ID = string;
 
@@ -431,7 +434,7 @@ function PlanView({
   slug,
   initialProjectId,
   state,
-  setState,
+  setState: setPlanState,
   conn,
   peers,
   hasPassword,
@@ -499,43 +502,84 @@ function PlanView({
   const UNDO_CAP = 50;
   const stateRef = useRef(state);
   stateRef.current = state;
-  const undoStackRef = useRef<State[]>([]);
-  const redoStackRef = useRef<State[]>([]);
+  const undoStackRef = useRef<UndoEntry[]>([]);
+  const redoStackRef = useRef<UndoEntry[]>([]);
   const [undoLen, setUndoLen] = useState(0);
   const [redoLen, setRedoLen] = useState(0);
+  // Undo reverts only this tab's edits: local updates are recorded into the open entry
+  // (the one started this tick, else the focused text field's), and undo/redo merge the
+  // entry's change onto the current plan, so collaborators' edits made since are kept.
+  const tickEntryRef = useRef<UndoEntry | null>(null);
+  const textEntryRef = useRef<UndoEntry | null>(null);
+  const recordThisTick = useCallback((entry: UndoEntry) => {
+    tickEntryRef.current = entry;
+    queueMicrotask(() => {
+      if (tickEntryRef.current === entry) tickEntryRef.current = null;
+    });
+  }, []);
+  const setState = useCallback((updater: (s: State) => State) => {
+    const entry = tickEntryRef.current ?? textEntryRef.current;
+    if (!entry) {
+      setPlanState(updater);
+      return;
+    }
+    setPlanState(s => {
+      const next = updater(s);
+      if (next !== s) Object.assign(entry, recordLocalEdit(entry, s, next));
+      return next;
+    });
+  }, [setPlanState]);
 
-  // Save current state as an undo checkpoint
-  const pushUndo = useCallback(() => {
+  const pushEntry = useCallback((entry: UndoEntry) => {
     const stack = undoStackRef.current;
-    stack.push(stateRef.current);
+    stack.push(entry);
     if (stack.length > UNDO_CAP) stack.splice(0, stack.length - UNDO_CAP);
     redoStackRef.current = [];
     setUndoLen(stack.length);
     setRedoLen(0);
   }, []);
 
+  // Start an undo step for the edit made right after this call
+  const pushUndo = useCallback(() => {
+    const entry = startEntry(stateRef.current);
+    pushEntry(entry);
+    recordThisTick(entry);
+    return entry;
+  }, [pushEntry, recordThisTick]);
+
   const undo = useCallback(() => {
     const stack = undoStackRef.current;
-    if (stack.length === 0) return;
-    const prev = stack.pop()!;
-    redoStackRef.current.push(stateRef.current);
-    setState(() => prev);
+    const entry = stack.pop();
+    if (!entry) return;
+    // Redo replays what this undo actually did, so edits others made in between stay.
+    const redoEntry = startEntry(stateRef.current);
+    redoStackRef.current.push(redoEntry);
+    setPlanState(s => {
+      const next = revertEntry(entry, s);
+      Object.assign(redoEntry, { before: next, after: s });
+      return next;
+    });
     setUndoLen(stack.length);
     setRedoLen(redoStackRef.current.length);
-  }, [setState]);
+  }, [setPlanState]);
 
   const redo = useCallback(() => {
     const stack = redoStackRef.current;
-    if (stack.length === 0) return;
-    const next = stack.pop()!;
-    undoStackRef.current.push(stateRef.current);
-    setState(() => next);
+    const entry = stack.pop();
+    if (!entry) return;
+    const undoEntry = startEntry(stateRef.current);
+    undoStackRef.current.push(undoEntry);
+    setPlanState(s => {
+      const next = reapplyEntry(entry, s);
+      Object.assign(undoEntry, { before: s, after: next });
+      return next;
+    });
     setUndoLen(undoStackRef.current.length);
     setRedoLen(stack.length);
-  }, [setState]);
+  }, [setPlanState]);
 
   // Destructive actions apply immediately; this toast offers to undo the latest one.
-  const [undoToast, setUndoToast] = useState<UndoToastState<State> | null>(null);
+  const [undoToast, setUndoToast] = useState<UndoToastState<UndoEntry> | null>(null);
   const undoToastIdRef = useRef(0);
   const showUndoToast = (message: string) => {
     const checkpoint = undoStackRef.current[undoStackRef.current.length - 1];
@@ -547,36 +591,33 @@ function PlanView({
     setUndoToast(null);
   };
 
-  // For text fields: capture snapshot on focus, push to undo on blur if changed
-  const textSnapshotRef = useRef<State | null>(null);
+  // For text fields: one undo step per focused edit, recorded on blur if it changed the plan
   const onTextFocus = useCallback(() => {
-    textSnapshotRef.current = stateRef.current;
+    textEntryRef.current = startEntry(stateRef.current);
   }, []);
   const onTextBlur = useCallback(() => {
-    const snap = textSnapshotRef.current;
-    if (snap && textEditChanged(snap, stateRef.current)) {
-      undoStackRef.current.push(snap);
-      if (undoStackRef.current.length > UNDO_CAP) undoStackRef.current.splice(0, undoStackRef.current.length - UNDO_CAP);
-      redoStackRef.current = [];
-      setUndoLen(undoStackRef.current.length);
-      setRedoLen(0);
-    }
-    textSnapshotRef.current = null;
-  }, []);
+    const entry = textEntryRef.current;
+    textEntryRef.current = null;
+    if (entry && textEditChanged(entry.before, entry.after)) pushEntry(entry);
+  }, [pushEntry]);
 
-  // For number fields: one undo step per focused edit, taken before its first change
-  const numberEditRef = useRef<{ active: boolean; pushed: boolean }>({ active: false, pushed: false });
+  // For number fields: one undo step per focused edit, started before its first change
+  const numberEditRef = useRef<{ active: boolean; entry: UndoEntry | null }>({ active: false, entry: null });
   const onNumberFocus = useCallback(() => {
-    numberEditRef.current = { active: true, pushed: false };
+    numberEditRef.current = { active: true, entry: null };
   }, []);
   const onNumberBlur = useCallback(() => {
-    numberEditRef.current = { active: false, pushed: false };
+    numberEditRef.current = { active: false, entry: null };
   }, []);
   const numberEditCheckpoint = () => {
     const edit = numberEditRef.current;
-    if (edit.active && edit.pushed) return;
-    pushUndo();
-    if (edit.active) edit.pushed = true;
+    const stack = undoStackRef.current;
+    if (edit.active && edit.entry && stack[stack.length - 1] === edit.entry) {
+      recordThisTick(edit.entry);
+      return;
+    }
+    const entry = pushUndo();
+    if (edit.active) edit.entry = entry;
   };
 
   // Keyboard shortcuts
@@ -653,7 +694,7 @@ function PlanView({
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Removed ${person?.name ?? 'person'}`);
+    showUndoToast(`Removed ${toastName(person?.name, 'person')}`);
     setState(s => ({
       ...s,
       people: s.people.filter(p => p.id !== id),
@@ -675,7 +716,7 @@ function PlanView({
   const removeProject = (id: ID) => {
     const project = stateRef.current.projects.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Deleted ${project?.name ?? 'project'}`);
+    showUndoToast(`Deleted ${toastName(project?.name, 'Untitled project')}`);
     setState(s => ({
       ...s,
       projects: s.projects.filter(p => p.id !== id),
@@ -692,8 +733,8 @@ function PlanView({
         : p)),
     }));
   };
-  // Runs whenever scope tracking loads the project's epic. No undo entry: it mirrors GitHub.
-  // A pending text-edit snapshot gets the same sync (same new IDs), so undoing that edit keeps it.
+  // Runs whenever scope tracking loads the project's epic. No undo entry: it mirrors GitHub,
+  // so it bypasses undo recording and undo keeps it like a collaborator's edit.
   const syncMilestones = useCallback((projectId: ID, found: { name: string; url: string }[]) => {
     const ids = new Map<string, ID>();
     const makeId = (url: string) => {
@@ -708,9 +749,8 @@ function PlanView({
       if (milestones === project.milestones) return s;
       return { ...s, projects: s.projects.map(p => (p.id === projectId ? { ...p, milestones } : p)) };
     };
-    if (textSnapshotRef.current) textSnapshotRef.current = apply(textSnapshotRef.current);
-    setState(apply);
-  }, [setState]);
+    setPlanState(apply);
+  }, [setPlanState]);
   const removeMilestone = (projectId: ID, milestoneId: ID) => {
     const milestone = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
     pushUndo();
@@ -725,7 +765,7 @@ function PlanView({
     const proj = state.projects.find(p => p.id === id);
     if (!proj) return;
     pushUndo();
-    showUndoToast(`Descoped ${proj.name}`);
+    showUndoToast(`Descoped ${toastName(proj.name, 'Untitled project')}`);
     setState(s => ({
       ...s,
       projects: s.projects.map(p => (p.id === id ? { ...p, descoped: true } : p)),
@@ -1073,15 +1113,10 @@ function PlanView({
     [state.projects],
   );
   const unrankedCount = activeInitiatives.filter(p => p.priority == null).length;
-  const fitMarkerIndex = useMemo(() => {
-    if (!cap.hasConfiguredQuarter) return -1;
-    let cum = 0;
-    for (let i = 0; i < activeInitiatives.length; i++) {
-      cum += activeInitiatives[i].estimateEM ?? 0;
-      if (cum > cap.capacityEM + 0.0001) return i;
-    }
-    return -1;
-  }, [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter]);
+  const fitMarkerIndex = useMemo(
+    () => fitCutoffIndex(activeInitiatives, p => p.estimateEM ?? 0, cap.capacityEM, cap.hasConfiguredQuarter),
+    [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter],
+  );
 
   const copyMarkdown = useCallback(async () => {
     const md = exportPlanMarkdown(state, cap, activeInitiatives, descopedInitiatives);
@@ -1136,11 +1171,14 @@ function PlanView({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, state: nextQuarterState(state, name, uid) }),
       });
-      if (!r.ok) throw new Error(await r.text());
+      if (!r.ok) {
+        throw new CreatePlanError(createPlanErrorMessage(r.status, await r.text().catch(() => ''), NEXT_QUARTER_FALLBACK));
+      }
       const { slug: nextSlug } = await r.json();
       navigate('/' + nextSlug);
-    } catch {
-      window.alert('Could not create the next quarter\'s plan. Try again.');
+    } catch (e) {
+      // Network failures and unreadable success bodies get the generic line.
+      window.alert(e instanceof CreatePlanError && e.message ? e.message : NEXT_QUARTER_FALLBACK);
     }
   }, [state]);
   const changeUrl = useCallback(async () => {
@@ -1831,6 +1869,10 @@ function PasswordDialog(props: {
         showErr('Password must be at least 4 characters.', 'new');
         return;
       }
+      if (newPw.length > 256) {
+        showErr('Password must be at most 256 characters.', 'new');
+        return;
+      }
       if (newPw !== confirmPw) {
         showErr('Passwords do not match.', 'confirm');
         return;
@@ -1846,6 +1888,7 @@ function PasswordDialog(props: {
     if (!result.ok) {
       if (result.error === 'auth_required') showErr('Current password is incorrect.', 'current');
       else if (result.error === 'password_too_short') showErr(result.message ?? 'Password must be at least 4 characters.', 'new');
+      else if (result.error === 'password_too_long') showErr(result.message ?? 'Password must be at most 256 characters.', 'new');
       else showErr(result.message ?? 'Something went wrong. Try again.');
       return;
     }
@@ -2203,6 +2246,7 @@ function Chart(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -2551,16 +2595,14 @@ function Chart(props: {
                       tone={tone}
                       isIterEnd
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
-                      assignments={summarizeIterationAssignments(state.assignments, person.id, iter.id)}
+                      assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
                       personName={person.name}
                     />
                   );
                 }
                 return weeks.map((w, weekIdx) => {
-                  const cellAssigns = state.assignments.filter(
-                    a => a.personId === person.id && a.weekId === w.id,
-                  );
+                  const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
                   const isDri = cellAssigns.some(
                     a => lookupProject(projectsById, a.projectId)?.driId === person.id,
                   );
@@ -2761,7 +2803,7 @@ function CollapsedIterationCell(props: {
                 background: pto
                   ? 'repeating-linear-gradient(135deg,var(--pattern-fill-1) 0 4px,var(--color-ink-300) 4px 8px)'
                   : fr
-                  ? '#fef3c7'
+                  ? 'var(--color-amber-100)'
                   : unavail
                   ? 'var(--color-ink-400)'
                   : project.color,
@@ -3084,6 +3126,7 @@ function WeekNoteTextarea(props: {
         setEditing(true);
       }}
       onKeyDown={e => {
+        if ((e.target as HTMLElement).closest('a')) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           setEditing(true);
@@ -3147,7 +3190,12 @@ function MarkdownText({ text }: { text: string }) {
 }
 
 type InlineMatch = { start: number; end: number; node: React.ReactNode };
-type InlineFinder = (s: string) => InlineMatch | null;
+type InlineOpts = { noLinks?: boolean };
+type FindInline = (s: string, opts: InlineOpts) => InlineMatch | null;
+type InlineFinder = FindInline & { link?: true };
+
+// Link finders are marked so a Markdown link's label can skip them: an <a> inside an <a> is invalid HTML.
+const linkFinder = (find: FindInline): InlineFinder => Object.assign(find, { link: true as const });
 
 const INLINE_FINDERS: InlineFinder[] = [
   s => {
@@ -3159,7 +3207,7 @@ const INLINE_FINDERS: InlineFinder[] = [
       node: <code className="rounded bg-ink-100 px-1 py-px font-mono text-[12px] text-ink-700">{m[1]}</code>,
     };
   },
-  s => {
+  linkFinder(s => {
     const m = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/.exec(s);
     if (!m) return null;
     return {
@@ -3173,39 +3221,39 @@ const INLINE_FINDERS: InlineFinder[] = [
           onClick={e => e.stopPropagation()}
           className={linkClass}
         >
-          {renderInline(m[1])}
+          {renderInline(m[1], { noLinks: true })}
         </a>
       ),
     };
-  },
-  s => {
+  }),
+  (s, opts) => {
     const m = /\*\*([^*\n]+?)\*\*/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <strong className="font-semibold">{renderInline(m[1])}</strong>,
+      node: <strong className="font-semibold">{renderInline(m[1], opts)}</strong>,
     };
   },
-  s => {
+  (s, opts) => {
     const m = /(?<!\*)\*([^*\n]+?)\*(?!\*)/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <em>{renderInline(m[1])}</em>,
+      node: <em>{renderInline(m[1], opts)}</em>,
     };
   },
-  s => {
+  (s, opts) => {
     const m = /~~([^~\n]+?)~~/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <span className="line-through opacity-70">{renderInline(m[1])}</span>,
+      node: <span className="line-through opacity-70">{renderInline(m[1], opts)}</span>,
     };
   },
-  s => {
+  linkFinder(s => {
     const m = /(https?:\/\/[^\s<>"')\]]+|www\.[^\s<>"')\]]+)/.exec(s);
     if (!m) return null;
     let url = m[1];
@@ -3227,14 +3275,15 @@ const INLINE_FINDERS: InlineFinder[] = [
         </a>
       ),
     };
-  },
+  }),
 ];
 
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string, opts: InlineOpts = {}): React.ReactNode[] {
   if (!text) return [];
   let first: InlineMatch | null = null;
   for (const find of INLINE_FINDERS) {
-    const m = find(text);
+    if (opts.noLinks && find.link) continue;
+    const m = find(text, opts);
     if (m && (!first || m.start < first.start)) first = m;
   }
   if (!first) return [text];
@@ -3242,7 +3291,7 @@ function renderInline(text: string): React.ReactNode[] {
   if (first.start > 0) parts.push(text.slice(0, first.start));
   parts.push(<React.Fragment key={`m-${first.start}`}>{first.node}</React.Fragment>);
   if (first.end < text.length) {
-    const tail = renderInline(text.slice(first.end));
+    const tail = renderInline(text.slice(first.end), opts);
     for (let i = 0; i < tail.length; i++) {
       const item = tail[i];
       parts.push(
@@ -3290,6 +3339,7 @@ function ChartTransposed(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -3631,7 +3681,7 @@ function ChartTransposed(props: {
                       rowAlt={colIdx % 2 === 1}
                       tone={tone}
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
-                      assignments={summarizeIterationAssignments(state.assignments, person.id, iter.id)}
+                      assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
                       personName={person.name}
                     />
@@ -3677,9 +3727,7 @@ function ChartTransposed(props: {
                     <WeekReleases releases={props.releasesByWeek[w.id]} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {
-                    const cellAssigns = state.assignments.filter(
-                      a => a.personId === person.id && a.weekId === w.id,
-                    );
+                    const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
                     const isDri = cellAssigns.some(
                       a => lookupProject(projectsById, a.projectId)?.driId === person.id,
                     );
@@ -3920,7 +3968,7 @@ function Cell(props: {
               background: isPto(props.extendPreviewProject.id)
                 ? 'transparent'
                 : isFR(props.extendPreviewProject.id)
-                ? '#fef3c7'
+                ? 'var(--color-amber-100)'
                 : props.extendPreviewProject.color,
               color: isPto(props.extendPreviewProject.id) || isFR(props.extendPreviewProject.id)
                 ? 'var(--color-ink-600)'

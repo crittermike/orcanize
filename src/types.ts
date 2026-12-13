@@ -2,7 +2,8 @@ export type ID = string;
 
 export type Person = { id: ID; name: string };
 /** A plannable slice of a project. Assignments can target one, and its ship date
- *  shows on the chart's Releases row alongside project release dates. */
+ *  shows in the week header's release list (`WeekReleases`) alongside project
+ *  release dates. */
 export type Milestone = {
   id: ID;
   name: string;

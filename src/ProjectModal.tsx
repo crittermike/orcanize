@@ -243,6 +243,7 @@ function EmPicker({
             type="button"
             onClick={() => onChange(undefined)}
             title="Clear estimate"
+            aria-label="Clear estimate"
             className="ml-1 inline-flex h-7 items-center rounded border border-transparent px-1.5 text-[11px] text-ink-400 hover:border-ink-200 hover:text-ink-700"
           >
             clear
@@ -414,6 +415,7 @@ export function ProjectEditModal(props: {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef);
   const estimateLabelId = useId();
+  const urlInputId = useId();
   const scopeConfig = useScopeConfig();
   const [scope, setScope] = useState<{ url: string; status: ScopeStatus } | null>(null);
   const onScopeStatus = useCallback((status: ScopeStatus, url: string) => {
@@ -596,10 +598,11 @@ export function ProjectEditModal(props: {
             onTextBlur={props.onTextBlur}
           />
 
-          <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">URL</span>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={urlInputId} className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">URL</label>
             <div className="flex items-center gap-1.5">
               <input
+                id={urlInputId}
                 type="url"
                 placeholder="https://github.com/.../issues/123"
                 value={project.url ?? ''}
@@ -622,7 +625,7 @@ export function ProjectEditModal(props: {
                 </a>
               )}
             </div>
-          </label>
+          </div>
 
           <label className="flex flex-col gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Notes</span>

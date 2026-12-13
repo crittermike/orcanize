@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { WebSocket as WsClient } from 'ws';
 import { JSON_BODY_LIMIT_BYTES } from '../server/limits.js';
 
@@ -204,6 +205,8 @@ test('creates a plan from a given starting state and rejects a malformed one', a
     { ...state, projects: [null] },
     { ...state, people: [{ id: 'p1' }] },
     { ...state, iterations: [{ id: 'i1' }] },
+    { ...state, iterations: [{ id: 'i1', startDate: 'soon' }] },
+    { ...state, iterations: [{ id: 'i1', startDate: '2026-13-45' }] },
     { ...state, assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0' }] },
     { ...state, quarter: { ...state.quarter, buffers: [null] } },
     { ...state, projects: [{ id: 'x', name: 'X', color: 'blue', releaseDate: 20270101 }] },
@@ -240,6 +243,46 @@ test('rejects non-string plan names and answers malformed JSON with a JSON error
   });
   assert.equal(big.status, 413);
   assert.equal((await big.json()).error, 'too_large');
+});
+
+test('answers JSON, never HTML or a stack, for bad URL encoding and unknown API routes', async () => {
+  const bad = await fetch(`${base()}/api/plans/%E0%A4%A`);
+  assert.equal(bad.status, 400);
+  assert.match(bad.headers.get('content-type') ?? '', /^application\/json/);
+  const badText = await bad.text();
+  assert.deepEqual(JSON.parse(badText), { error: 'bad_request' });
+  assert.doesNotMatch(badText, /URIError|server[\\/]/);
+
+  const missing = await fetch(`${base()}/api/nope`);
+  assert.equal(missing.status, 404);
+  assert.match(missing.headers.get('content-type') ?? '', /^application\/json/);
+  assert.deepEqual(await missing.json(), { error: 'not found' });
+
+  const upper = await fetch(`${base()}/API/plans/%E0%A4%A`);
+  assert.equal(upper.status, 400);
+  assert.deepEqual(await upper.json(), { error: 'bad_request' });
+
+  for (const p of ['/api', '/API', '/Api/nope']) {
+    const res = await fetch(`${base()}${p}`);
+    assert.equal(res.status, 404, p);
+    assert.deepEqual(await res.json(), { error: 'not found' }, p);
+  }
+});
+
+test('answers a bare JSON 500, never HTML or a stack, when an API route throws', async () => {
+  const slug = await createPlan('Corrupt plan');
+  const db = new Database(path.join(dataDir, 'gantt.db'));
+  try {
+    db.prepare('UPDATE plans SET state = ? WHERE slug = ?').run('{not json', slug);
+  } finally {
+    db.close();
+  }
+  const res = await fetch(`${base()}/api/plans/${slug}`);
+  assert.equal(res.status, 500);
+  assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+  const text = await res.text();
+  assert.deepEqual(JSON.parse(text), { error: 'server_error' });
+  assert.doesNotMatch(text, /SyntaxError|server[\\/]/);
 });
 
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
@@ -340,6 +383,39 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   const msg = await a.next();
   assert.deepEqual(msg.state, valid);
   assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, valid);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('saves WebSocket updates without iterations whose start date is malformed', async () => {
+  const slug = await createPlan('Dates');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  assert.equal((await a.next()).peers, 2);
+  const before = (await api('GET', `/api/plans/${slug}`)).body.state;
+  const iterations = [
+    { id: 'ok', startDate: '0096-02-29' },
+    { id: 'word', startDate: 'soon' },
+    { id: 'dup', startDate: '2026-01-05' },
+    { id: 'dup', startDate: '2026-02-30' },
+  ];
+  const assignments = [
+    { id: 'a1', personId: 'u', weekId: 'ok:0', projectId: 'p' },
+    { id: 'a2', personId: 'u', weekId: 'word:1', projectId: 'p' },
+    { id: 'a3', personId: 'u', weekId: 'dup:0', projectId: 'p' },
+  ];
+  const weekNotes = { 'ok:0': 'Keep', 'word:0': 'Drop', 'dup:1': 'Keep too' };
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...before, title: 'Edited', iterations, assignments, weekNotes } }));
+  const saved = {
+    ...before,
+    title: 'Edited',
+    iterations: [iterations[0], iterations[2]],
+    assignments: [assignments[0], assignments[2]],
+    weekNotes: { 'ok:0': 'Keep', 'dup:1': 'Keep too' },
+  };
+  assert.deepEqual((await a.next()).state, saved);
+  assert.deepEqual((await b.next()).state, saved);
+  assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, saved);
   a.ws.close();
   b.ws.close();
 });
@@ -506,6 +582,8 @@ test('password endpoint validates, requires auth to change, and removes', async 
   const tooLong = await api('POST', url, { newPassword: 'x'.repeat(257) });
   assert.equal(tooLong.status, 400);
   assert.equal(tooLong.body.error, 'password_too_long');
+  assert.equal(tooLong.body.message, 'Password must be at most 256 characters.');
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 200);
 
   const token = (await api('POST', url, { newPassword: 'hunter2' })).body.token as string;
   for (const body of [{ newPassword: null }, { newPassword: null, currentPassword: 'wrong' }]) {

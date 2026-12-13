@@ -94,11 +94,12 @@ type State = {
   title: string;
   people: { id; name }[];
   projects: {
-    id; name; color; driId; url?; releaseDate? /* YYYY-MM-DD */; estimateEM?; priority?; bigRock?; descoped?; notes?;
+    id; name; color; driId; url?; releaseDate? /* YYYY-MM-DD */; estimateEM?; priority?; descoped?; notes?;
     milestones?: { id; name; releaseDate? /* YYYY-MM-DD */; url?; github?; goneFromGitHub? }[];
   }[];
   iterations: { id; startDate /* YYYY-MM-DD Monday */; goal? }[];
   assignments: { id; personId; weekId /* `${iterId}:0|1` */; projectId; milestoneId? }[];
+  weekNotes?: Record<string, string> /* keyed by weekId */;
   quarter?: { engineers; weeksInQuarter; firstResponderWeeks; weeksPerEM; buffers: { id; label; pct; note? }[]; engineersNote? };
 };
 ```
@@ -114,8 +115,10 @@ The server stores the full state per plan as JSON in a single SQLite row.
 
 Release dates are the ship dates communicated to stakeholders, not dates inferred
 from assignments or estimates. Set or clear them in the projects table or project
-editor. Active projects appear above the matching week's notes in either schedule
-orientation, including in collapsed iterations. Weeks include Monday through
+editor. Active projects' ship dates are listed under the matching week's date in
+the week header, in either schedule orientation; a week with more than three folds
+the rest into "+N more". A collapsed iteration lists both weeks' ship dates together
+under its date range, and "+N more" applies to that combined list. Weeks include Monday through
 Sunday, so weekend releases stay with that week. Dates outside the plan's
 iterations remain in the projects table and markdown export.
 
@@ -130,8 +133,8 @@ Manually added milestones are never changed.
 In the chart's picker, a project's milestones are listed under it; choose the
 project itself for work that isn't tied to one milestone. Hover an assignment and
 click ◆ to move it to a different milestone. Dragging, moving, and extending an
-assignment keep its milestone. A milestone's ship date shows on the Releases row
-as "Project · Milestone" and is the target for that milestone in the scope view.
+assignment keep its milestone. A milestone's ship date is listed under its week's
+date in the week header as "Project · Milestone" and is the target for that milestone in the scope view.
 Capacity and planned EM still count milestone work toward its project, once.
 
 ## License

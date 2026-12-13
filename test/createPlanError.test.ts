@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CREATE_PLAN_FALLBACK, createPlanErrorMessage } from '../src/createPlanError.ts';
+import { CREATE_PLAN_FALLBACK, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from '../src/createPlanError.ts';
 
 test('empty or non-JSON bodies get the generic message with the status', () => {
   assert.equal(createPlanErrorMessage(503, ''), `${CREATE_PLAN_FALLBACK} (HTTP 503)`);
@@ -26,4 +26,10 @@ test('markup and serialized JSON in message or error fall back', () => {
   assert.equal(createPlanErrorMessage(502, JSON.stringify({ error: '["a"]' })), generic);
   assert.equal(createPlanErrorMessage(400, JSON.stringify({ message: '<b>x</b>', error: 'name required' })), 'Name required');
   assert.equal(createPlanErrorMessage(400, JSON.stringify({ error: 'name must be < 80 chars' })), 'Name must be < 80 chars');
+});
+
+test('a caller-supplied fallback replaces the generic line but not server prose', () => {
+  assert.equal(createPlanErrorMessage(413, '{"error":"too_large"}', NEXT_QUARTER_FALLBACK), `${NEXT_QUARTER_FALLBACK} (HTTP 413)`);
+  assert.equal(createPlanErrorMessage(0, '', NEXT_QUARTER_FALLBACK), NEXT_QUARTER_FALLBACK);
+  assert.equal(createPlanErrorMessage(400, '{"error":"invalid state"}', NEXT_QUARTER_FALLBACK), 'Invalid state');
 });

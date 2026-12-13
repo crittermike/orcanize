@@ -300,7 +300,7 @@ app.post('/api/plans/:slug/password', (req, res) => {
       return res.status(400).json({ error: 'password_too_short', message: 'Password must be at least 4 characters.' });
     }
     if (newPassword.length > 256) {
-      return res.status(400).json({ error: 'password_too_long' });
+      return res.status(400).json({ error: 'password_too_long', message: 'Password must be at most 256 characters.' });
     }
   }
 
@@ -423,21 +423,34 @@ app.post('/api/plans/:slug/scope/refresh', async (req, res) => {
 
 /* ------------ Static frontend (production) ------------ */
 
+const isApiPath = (p) => /^\/api(\/|$)/i.test(p);
+
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR, { index: false, maxAge: '1h' }));
   // SPA fallback: any non-API GET serves index.html
-  app.get(/^(?!\/api\/|\/ws\/).*/, (_req, res) => {
+  app.get(/^(?!\/(api|ws)(\/|$)).*/i, (_req, res) => {
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }
 
-// Body-parse failures answer JSON like every other API error, not Express's HTML page.
-app.use((err, _req, res, next) => {
+app.use((req, res, next) => {
+  if (isApiPath(req.path)) return res.status(404).json({ error: 'not found' });
+  next();
+});
+
+// API errors answer JSON like every other API response, never Express's HTML page or a stack trace.
+app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_json' });
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
-  next(err);
+  if (!isApiPath(req.path)) return next(err);
+  const status = err?.status ?? err?.statusCode;
+  if (Number.isInteger(status) && status >= 400 && status < 500) {
+    return res.status(status).json({ error: status === 404 ? 'not found' : 'bad_request' });
+  }
+  console.error('[gantt] API error', req.method, req.path, err);
+  res.status(500).json({ error: 'server_error' });
 });
 
 /* ------------ WebSocket ------------ */
@@ -478,18 +491,52 @@ const isQuarter = q =>
   ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'].every(key => Number.isFinite(q[key])) &&
   Array.isArray(q.buffers) &&
   q.buffers.every(b => hasStrings(b, ['id', 'label']) && Number.isFinite(b.pct));
+// A real calendar day as `YYYY-MM-DD`; the planner's date math throws on anything else.
+const isISODay = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  // setUTCFullYear, unlike Date.UTC, doesn't map years 0–99 to 1900–1999.
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+};
+const isRecordValue = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const weekIteration = weekId => weekId.slice(0, weekId.lastIndexOf(':'));
+// Tabs loaded before start dates were checked can still hold a string one the planner now drops
+// (`src/migrate.ts`). Drop those iterations, and the assignments and week notes of any id
+// with no surviving iteration, so the tab's other edits are still saved. Returns the same
+// object when nothing is dropped.
+function withoutMalformedIterations(state) {
+  if (!isRecordValue(state) || !Array.isArray(state.iterations)) return state;
+  const malformed = i => isRecordValue(i) && typeof i.startDate === 'string' && !isISODay(i.startDate);
+  const iterations = state.iterations.filter(i => !malformed(i));
+  if (iterations.length === state.iterations.length) return state;
+  const kept = new Set(iterations.filter(isRecordValue).map(i => i.id));
+  const dropped = new Set(state.iterations
+    .filter(i => malformed(i) && !kept.has(i.id))
+    .map(i => i.id));
+  const out = { ...state, iterations };
+  if (Array.isArray(state.assignments)) {
+    out.assignments = state.assignments.filter(a =>
+      !isRecordValue(a) || typeof a.weekId !== 'string' || !dropped.has(weekIteration(a.weekId)));
+  }
+  if (isRecordValue(state.weekNotes)) {
+    out.weekNotes = Object.fromEntries(Object.entries(state.weekNotes).filter(([k]) => !dropped.has(weekIteration(k))));
+  }
+  return out;
+}
 const isWeekNotes = notes => isRecord(notes) && Object.values(notes).every(n => typeof n === 'string');
 
 // Light shape check for client updates: a malformed state would replace the whole plan, and
 // the planner crashes on list entries without the string fields it reads on load (ids, names,
-// project colors, iteration start dates), non-string week notes or a quarter without buffers.
+// project colors, iteration start dates, which must be real `YYYY-MM-DD` days), non-string week notes or a quarter without buffers.
 // Other optional fields stay unchecked.
 const isPlanState = state =>
   isRecord(state) &&
   ['people', 'projects', 'iterations', 'assignments'].every(key => Array.isArray(state[key])) &&
   state.people.every(p => hasStrings(p, ['id', 'name'])) &&
   state.projects.every(p => hasStrings(p, ['id', 'name', 'color'])) &&
-  state.iterations.every(i => hasStrings(i, ['id', 'startDate'])) &&
+  state.iterations.every(i => hasStrings(i, ['id']) && isISODay(i.startDate)) &&
   state.assignments.every(a => hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])) &&
   (state.weekNotes === undefined || isWeekNotes(state.weekNotes)) &&
   (state.quarter === undefined || isQuarter(state.quarter));
@@ -563,18 +610,22 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('message', (raw) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
-      if (msg.type === 'update' && isPlanState(msg.state)) {
-        const title = msg.state.title;
+      if (msg.type !== 'update') return;
+      const state = withoutMalformedIterations(msg.state);
+      if (isPlanState(state)) {
+        const title = state.title;
         const name = typeof title === 'string' ? title.trim().slice(0, MAX_NAME_LENGTH) : '';
         const target = ws._slug;
         const { changes } = target
-          ? updatePlan.run(JSON.stringify(msg.state), name, Date.now(), target)
+          ? updatePlan.run(JSON.stringify(state), name, Date.now(), target)
           : { changes: 0 };
         if (changes === 0) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
           return;
         }
-        broadcast(target, ws, { type: 'state', state: msg.state });
+        broadcast(target, ws, { type: 'state', state });
+        // The sender still holds what it sent, so show it what was saved.
+        if (state !== msg.state) ws.send(JSON.stringify({ type: 'state', state }));
       }
     });
 

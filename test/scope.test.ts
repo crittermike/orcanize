@@ -253,6 +253,12 @@ test('parseGitHubIssueUrl rejects pull requests, scheme-less links and empty inp
   }
 });
 
+test('parseGitHubIssueUrl returns null for a non-string value', () => {
+  for (const url of [123, {}, ['https://github.com/a/b/issues/7']]) {
+    assert.equal(parseGitHubIssueUrl(url as any), null);
+  }
+});
+
 test('issueKey matches the same issue regardless of case', () => {
   assert.equal(issueKey({ owner: 'Acme', repo: 'Repo', number: 12 }), 'acme/repo#12');
   assert.equal(issueKey(parseGitHubIssueUrl('https://GitHub.com/ACME/repo/issues/12#x')!), issueKey(parseGitHubIssueUrl('https://github.com/acme/Repo/issues/12')!));
