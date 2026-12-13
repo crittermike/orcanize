@@ -330,6 +330,30 @@ test('week note editors name their week in both orientations', async ({ page, re
   await expect(page.getByRole('textbox', { name: label })).toHaveValue('Ship it');
 });
 
+test('Enter on a link inside a week note follows the link instead of opening the editor', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Note links' } })).json();
+  const notes = page.getByRole('button', { name: /^Note for week of / });
+
+  await page.goto(`/${slug}`);
+  const first = notes.first();
+  const label = (await first.getAttribute('aria-label'))!;
+  await first.press('Enter');
+  const editor = page.getByRole('textbox', { name: label });
+  await editor.fill('see https://example.com');
+  await editor.blur();
+
+  await page.route('https://example.com/**', route => route.fulfill({ body: 'ok' }));
+  const link = page.getByRole('button', { name: label }).getByRole('link', { name: 'https://example.com' });
+  await link.focus();
+  const popup = page.waitForEvent('popup');
+  await page.keyboard.press('Enter');
+  await popup;
+  await expect(page.getByRole('textbox', { name: label })).toHaveCount(0);
+
+  await page.getByRole('button', { name: label }).press('Enter');
+  await expect(page.getByRole('textbox', { name: label })).toBeFocused();
+});
+
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
   const sourceState = {
     title: 'Carryover',
