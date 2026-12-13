@@ -46,6 +46,7 @@ import { useModalFocus } from './useModalFocus';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
+import { DEFAULT_PANEL, parsePanelPrefs, type PanelPrefs } from './panelPrefs';
 
 type ID = string;
 
@@ -1229,15 +1230,17 @@ function PlanView({
     lastScrolledIterRef.current = currentIterationId;
   }, [collapsedIterationIds, currentIterationId, transposed]);
 
-  const [panel, setPanel] = useState<{ collapsed: boolean; height: number }>(() => {
+  const [panel, setPanel] = useState<PanelPrefs>(() => {
     try {
-      const raw = localStorage.getItem(PANEL_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return { collapsed: false, height: 320 };
+      return parsePanelPrefs(localStorage.getItem(PANEL_KEY));
+    } catch {
+      return DEFAULT_PANEL;
+    }
   });
   useEffect(() => {
-    localStorage.setItem(PANEL_KEY, JSON.stringify(panel));
+    try {
+      localStorage.setItem(PANEL_KEY, JSON.stringify(panel));
+    } catch {}
   }, [panel]);
 
   const onResizeStart = (e: React.MouseEvent) => {
