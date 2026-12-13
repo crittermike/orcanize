@@ -3982,7 +3982,7 @@ function Cell(props: {
                 : inkFor(props.extendPreviewProject.color),
             }}
           >
-            {props.extendPreviewProject.name}
+            {projectLabel(props.extendPreviewProject)}
             {props.extendPreviewMilestone && (
               <span className="font-medium opacity-80"> · {milestoneLabel(props.extendPreviewMilestone)}</span>
             )}
