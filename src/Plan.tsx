@@ -2854,7 +2854,7 @@ function WeekReleases({ releases, center, onEdit }: {
               type="button"
               onClick={e => { e.stopPropagation(); onEdit(r.project.id); }}
               aria-label={d.label}
-              title={`${d.name}\n${d.kind} ${d.date}${d.forecastText ? `\n${d.forecastText}` : ''}`}
+              title={d.tooltip}
               className={
                 'flex min-w-0 items-center gap-1 text-[10.5px] font-normal normal-case leading-4 tracking-normal hover:underline focus-visible:underline focus-visible:outline-none ' +
                 (status ? RELEASE_TEXT[status] : 'text-ink-600')
@@ -2949,7 +2949,7 @@ function ReleasesPopover(props: {
             key={r.key}
             type="button"
             onClick={() => props.onEdit(r.project.id)}
-            title="Edit project"
+            title={d.tooltip}
             className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-ink-100 focus-visible:bg-ink-100 focus-visible:outline-none"
           >
             <span className={'mt-0.5 ' + (r.forecast ? RELEASE_TEXT[r.forecast.status] : 'text-ink-600')}><RocketIcon /></span>
