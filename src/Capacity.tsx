@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -1082,10 +1082,10 @@ export function DescopedDrawer({
                 style={{ background: p.color }}
                 aria-hidden
               />
-              <span className="min-w-0 flex-1 truncate text-[13px] text-ink-700 line-through opacity-70">
-                {projectLabel(p)}
+              <span className="flex min-w-0 flex-1 items-baseline gap-2 opacity-70" title={descopedTitle(p)}>
+                <span className="min-w-0 truncate text-[13px] text-ink-700 line-through">{projectLabel(p)}</span>
                 {p.estimateEM != null && (
-                  <span className="ml-2 text-[11px] tabular-nums text-ink-500">{fmtNum(p.estimateEM)} EM</span>
+                  <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM)} EM</span>
                 )}
               </span>
               <button
