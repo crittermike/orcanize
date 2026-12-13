@@ -1472,4 +1472,15 @@ test('the projects panel resizes from the keyboard and its toggle reports whethe
   await expect(grabber).toHaveCount(0);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  // In a short window the panel renders, announces and steps from the same clamped height.
+  await page.keyboard.press('End');
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await expect(grabber).toHaveAttribute('aria-valuemax', '280');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '280');
+  const panelBox = page.locator('[role="separator"][aria-label="Resize projects panel"] + div');
+  await expect.poll(async () => Math.round((await panelBox.boundingBox())!.height)).toBe(280);
+  await grabber.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '256');
 });

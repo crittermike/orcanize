@@ -1250,12 +1250,21 @@ function PlanView({
       localStorage.setItem(PANEL_KEY, JSON.stringify(panel));
     } catch {}
   }, [panel]);
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // The saved height is kept as-is so a taller window restores it; render, announce and step from this.
+  const panelHeight = clampPanelHeight(panel.height, viewportHeight);
+  const panelMax = panelMaxHeight(viewportHeight);
 
   const onResizeStart = (e: React.MouseEvent) => {
     if (panel.collapsed) return;
     e.preventDefault();
     const startY = e.clientY;
-    const startH = panel.height;
+    const startH = panelHeight;
     const onMove = (ev: MouseEvent) => {
       const dy = startY - ev.clientY;
       const next = clampPanelHeight(startH + dy, window.innerHeight);
@@ -1270,15 +1279,14 @@ function PlanView({
   };
 
   const onResizeKey = (e: React.KeyboardEvent) => {
-    const max = panelMaxHeight(window.innerHeight);
     let next: number;
-    if (e.key === 'ArrowUp') next = panel.height + PANEL_KEY_STEP;
-    else if (e.key === 'ArrowDown') next = panel.height - PANEL_KEY_STEP;
+    if (e.key === 'ArrowUp') next = panelHeight + PANEL_KEY_STEP;
+    else if (e.key === 'ArrowDown') next = panelHeight - PANEL_KEY_STEP;
     else if (e.key === 'Home') next = PANEL_MIN_HEIGHT;
-    else if (e.key === 'End') next = max;
+    else if (e.key === 'End') next = panelMax;
     else return;
     e.preventDefault();
-    const height = clampPanelHeight(next, window.innerHeight);
+    const height = clampPanelHeight(next, viewportHeight);
     setPanel(p => ({ ...p, height }));
   };
 
@@ -1451,9 +1459,9 @@ function PlanView({
             tabIndex={0}
             aria-label="Resize projects panel"
             aria-orientation="horizontal"
-            aria-valuenow={Math.round(clampPanelHeight(panel.height, window.innerHeight))}
+            aria-valuenow={Math.round(panelHeight)}
             aria-valuemin={PANEL_MIN_HEIGHT}
-            aria-valuemax={Math.round(panelMaxHeight(window.innerHeight))}
+            aria-valuemax={Math.round(panelMax)}
           >
             <div className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-300 opacity-60 transition group-hover:bg-ink-400 group-hover:opacity-100 group-focus-visible:bg-ink-400 group-focus-visible:opacity-100" />
           </div>
@@ -1462,7 +1470,7 @@ function PlanView({
         {/* Projects panel */}
         <div
           className="flex flex-col overflow-hidden border-t border-ink-200 bg-white shadow-[0_-2px_24px_rgba(15,23,42,0.04)] transition-[height] duration-200 ease-out"
-          style={{ height: panel.collapsed ? 48 : panel.height }}
+          style={{ height: panel.collapsed ? 48 : panelHeight }}
         >
           <div className="flex shrink-0 flex-nowrap items-center gap-3 overflow-hidden border-b border-ink-200 bg-gradient-to-b from-ink-50/60 to-white px-5 py-2.5">
             <button
