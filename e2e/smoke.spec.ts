@@ -1388,3 +1388,35 @@ test('first responder work in a collapsed iteration uses the dark mode amber', a
   await expect(frSegment).toHaveCount(1);
   await expect(frSegment).toHaveCSS('background-color', 'rgb(59, 50, 34)');
 });
+
+test('the extend preview of first responder work uses the dark mode amber', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'FR extend dark',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__fr__' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'FR extend dark', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+
+  await page.goto(`/${slug}`);
+  const first = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]');
+  const next = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:1"]');
+  const handle = first.getByTitle('Drag right to extend across more weeks');
+  await first.hover();
+  const from = await handle.boundingBox();
+  const to = await next.boundingBox();
+  if (!from || !to) throw new Error('missing cell geometry');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+
+  const preview = next.locator('span.border-dashed');
+  await expect(preview).toHaveCount(1);
+  await expect(preview).toHaveCSS('background-color', 'rgb(59, 50, 34)');
+  await page.mouse.up();
+});
