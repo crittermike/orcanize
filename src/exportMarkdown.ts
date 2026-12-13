@@ -8,7 +8,7 @@ export function escapeMd(s: string): string {
 }
 
 function projectName(p: Project): string {
-  return escapeMd(p.name.trim() || 'Untitled project');
+  return escapeMd(p.name.trim() ? p.name : 'Untitled project');
 }
 
 /** Render the plan as Markdown: capacity line, quarter setup, and the

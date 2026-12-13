@@ -133,3 +133,10 @@ test('blank project names are written as "Untitled project" in every table', () 
   assert.ok(md.includes('| Untitled project | M1 | 2026-12-18 |'));
   assert.ok(md.includes('| 1 | Untitled project | — | — |  |'));
 });
+
+test('nonblank project names are exported unchanged', () => {
+  const a = project('a', { name: ' Project A ' });
+  const md = exportOf(state({ projects: [a] }), [a], []);
+
+  assert.ok(md.includes('| 1 |  Project A  | — | 0 | — |  |'));
+});
