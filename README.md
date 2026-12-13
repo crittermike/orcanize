@@ -116,8 +116,9 @@ The server stores the full state per plan as JSON in a single SQLite row.
 Release dates are the ship dates communicated to stakeholders, not dates inferred
 from assignments or estimates. Set or clear them in the projects table or project
 editor. Active projects' ship dates are listed under the matching week's date in
-the week header, in either schedule orientation and including collapsed iterations;
-a week with more than three folds the rest into "+N more". Weeks include Monday through
+the week header, in either schedule orientation; a week with more than three folds
+the rest into "+N more". A collapsed iteration lists both weeks' ship dates together
+under its date range, and "+N more" applies to that combined list. Weeks include Monday through
 Sunday, so weekend releases stay with that week. Dates outside the plan's
 iterations remain in the projects table and markdown export.
 
