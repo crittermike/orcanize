@@ -46,7 +46,15 @@ import { useModalFocus } from './useModalFocus';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
-import { DEFAULT_PANEL, parsePanelPrefs, type PanelPrefs } from './panelPrefs';
+import {
+  DEFAULT_PANEL,
+  PANEL_KEY_STEP,
+  PANEL_MIN_HEIGHT,
+  clampPanelHeight,
+  panelMaxHeight,
+  parsePanelPrefs,
+  type PanelPrefs,
+} from './panelPrefs';
 
 type ID = string;
 
@@ -1244,15 +1252,24 @@ function PlanView({
       localStorage.setItem(PANEL_KEY, JSON.stringify(panel));
     } catch {}
   }, [panel]);
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // The saved height is kept as-is so a taller window restores it; render, announce and step from this.
+  const panelHeight = clampPanelHeight(panel.height, viewportHeight);
+  const panelMax = panelMaxHeight(viewportHeight);
 
   const onResizeStart = (e: React.MouseEvent) => {
     if (panel.collapsed) return;
     e.preventDefault();
     const startY = e.clientY;
-    const startH = panel.height;
+    const startH = panelHeight;
     const onMove = (ev: MouseEvent) => {
       const dy = startY - ev.clientY;
-      const next = Math.max(160, Math.min(window.innerHeight - 220, startH + dy));
+      const next = clampPanelHeight(startH + dy, window.innerHeight);
       setPanel(p => ({ ...p, height: next }));
     };
     const onUp = () => {
@@ -1261,6 +1278,18 @@ function PlanView({
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+  };
+
+  const onResizeKey = (e: React.KeyboardEvent) => {
+    let next: number;
+    if (e.key === 'ArrowUp') next = panelHeight + PANEL_KEY_STEP;
+    else if (e.key === 'ArrowDown') next = panelHeight - PANEL_KEY_STEP;
+    else if (e.key === 'Home') next = PANEL_MIN_HEIGHT;
+    else if (e.key === 'End') next = panelMax;
+    else return;
+    e.preventDefault();
+    const height = clampPanelHeight(next, viewportHeight);
+    setPanel(p => ({ ...p, height }));
   };
 
   const editingProject = useMemo(
@@ -1426,16 +1455,24 @@ function PlanView({
           <div
             className="group relative h-2 cursor-row-resize border-y border-ink-200 bg-ink-50/60"
             onMouseDown={onResizeStart}
+            onKeyDown={onResizeKey}
             title="Drag to resize"
+            role="separator"
+            tabIndex={0}
+            aria-label="Resize projects panel"
+            aria-orientation="horizontal"
+            aria-valuenow={Math.round(panelHeight)}
+            aria-valuemin={PANEL_MIN_HEIGHT}
+            aria-valuemax={Math.round(panelMax)}
           >
-            <div className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-300 opacity-60 transition group-hover:bg-ink-400 group-hover:opacity-100" />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-300 opacity-60 transition group-hover:bg-ink-400 group-hover:opacity-100 group-focus-visible:bg-ink-400 group-focus-visible:opacity-100" />
           </div>
         )}
 
         {/* Projects panel */}
         <div
           className="flex flex-col overflow-hidden border-t border-ink-200 bg-white shadow-[0_-2px_24px_rgba(15,23,42,0.04)] transition-[height] duration-200 ease-out"
-          style={{ height: panel.collapsed ? 48 : panel.height }}
+          style={{ height: panel.collapsed ? 48 : panelHeight }}
         >
           <div className="flex shrink-0 flex-nowrap items-center gap-3 overflow-hidden border-b border-ink-200 bg-gradient-to-b from-ink-50/60 to-white px-5 py-2.5">
             <button
@@ -1443,6 +1480,7 @@ function PlanView({
               onClick={() => setPanel(p => ({ ...p, collapsed: !p.collapsed }))}
               title={panel.collapsed ? 'Expand projects' : 'Collapse projects'}
               aria-label="Toggle projects panel"
+              aria-expanded={!panel.collapsed}
             >
               <Chevron open={!panel.collapsed} />
             </button>

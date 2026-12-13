@@ -15,3 +15,15 @@ export function parsePanelPrefs(raw: string | null): PanelPrefs {
   } catch {}
   return DEFAULT_PANEL;
 }
+
+export const PANEL_MIN_HEIGHT = 160;
+export const PANEL_KEY_STEP = 24;
+
+// The tallest the panel may be: the viewport minus room for the toolbar and chart.
+export function panelMaxHeight(viewportHeight: number): number {
+  return Math.max(PANEL_MIN_HEIGHT, viewportHeight - 220);
+}
+
+export function clampPanelHeight(height: number, viewportHeight: number): number {
+  return Math.max(PANEL_MIN_HEIGHT, Math.min(panelMaxHeight(viewportHeight), height));
+}

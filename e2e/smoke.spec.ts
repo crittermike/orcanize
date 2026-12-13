@@ -1453,3 +1453,47 @@ test('the extend preview of first responder work uses the dark mode amber', asyn
   await expect(preview).toHaveCSS('background-color', 'rgb(59, 50, 34)');
   await page.mouse.up();
 });
+
+test('the projects panel resizes from the keyboard and its toggle reports whether it is open', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Panel' } })).json();
+
+  await page.goto(`/${slug}`);
+  const toggle = page.getByRole('button', { name: 'Toggle projects panel' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  const grabber = page.getByRole('separator', { name: 'Resize projects panel' });
+  await expect(grabber).toHaveAttribute('aria-orientation', 'horizontal');
+  await expect(grabber).toHaveAttribute('aria-valuemin', '160');
+  const start = Number(await grabber.getAttribute('aria-valuenow'));
+
+  await grabber.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(grabber).toHaveAttribute('aria-valuenow', String(start + 24));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(grabber).toHaveAttribute('aria-valuenow', String(start - 24));
+  await page.keyboard.press('Home');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '160');
+  await page.keyboard.press('ArrowDown');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '160');
+  await page.keyboard.press('End');
+  const max = await grabber.getAttribute('aria-valuemax');
+  await expect(grabber).toHaveAttribute('aria-valuenow', max!);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(grabber).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  // In a short window the panel renders, announces and steps from the same clamped height.
+  await page.keyboard.press('End');
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await expect(grabber).toHaveAttribute('aria-valuemax', '280');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '280');
+  const panelBox = page.locator('[role="separator"][aria-label="Resize projects panel"] + div');
+  await expect.poll(async () => Math.round((await panelBox.boundingBox())!.height)).toBe(280);
+  await grabber.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '256');
+});
