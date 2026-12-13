@@ -3082,6 +3082,7 @@ function WeekNoteTextarea(props: {
         setEditing(true);
       }}
       onKeyDown={e => {
+        if ((e.target as HTMLElement).closest('a')) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           setEditing(true);
