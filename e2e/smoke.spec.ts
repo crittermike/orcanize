@@ -1370,3 +1370,21 @@ test('undo toast stays while hovered or focused', async ({ page, request }) => {
   await page.clock.runFor(7000);
   await expect(toastFor('Person 3')).toHaveCount(0);
 });
+
+test('first responder work in a collapsed iteration uses the dark mode amber', async ({ page, request }) => {
+  // A past iteration renders collapsed.
+  const state = {
+    title: 'FR dark',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2020-01-06' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__fr__' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'FR dark', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+
+  await page.goto(`/${slug}`);
+  const frSegment = page.locator('span.h-2\\.5.rounded-full.border-amber-400\\/70');
+  await expect(frSegment).toHaveCount(1);
+  await expect(frSegment).toHaveCSS('background-color', 'rgb(59, 50, 34)');
+});
