@@ -3146,7 +3146,12 @@ function MarkdownText({ text }: { text: string }) {
 }
 
 type InlineMatch = { start: number; end: number; node: React.ReactNode };
-type InlineFinder = (s: string) => InlineMatch | null;
+type InlineOpts = { noLinks?: boolean };
+type FindInline = (s: string, opts: InlineOpts) => InlineMatch | null;
+type InlineFinder = FindInline & { link?: true };
+
+// Link finders are marked so a Markdown link's label can skip them: an <a> inside an <a> is invalid HTML.
+const linkFinder = (find: FindInline): InlineFinder => Object.assign(find, { link: true as const });
 
 const INLINE_FINDERS: InlineFinder[] = [
   s => {
@@ -3158,7 +3163,7 @@ const INLINE_FINDERS: InlineFinder[] = [
       node: <code className="rounded bg-ink-100 px-1 py-px font-mono text-[12px] text-ink-700">{m[1]}</code>,
     };
   },
-  s => {
+  linkFinder(s => {
     const m = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/.exec(s);
     if (!m) return null;
     return {
@@ -3172,39 +3177,39 @@ const INLINE_FINDERS: InlineFinder[] = [
           onClick={e => e.stopPropagation()}
           className={linkClass}
         >
-          {renderInline(m[1])}
+          {renderInline(m[1], { noLinks: true })}
         </a>
       ),
     };
-  },
-  s => {
+  }),
+  (s, opts) => {
     const m = /\*\*([^*\n]+?)\*\*/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <strong className="font-semibold">{renderInline(m[1])}</strong>,
+      node: <strong className="font-semibold">{renderInline(m[1], opts)}</strong>,
     };
   },
-  s => {
+  (s, opts) => {
     const m = /(?<!\*)\*([^*\n]+?)\*(?!\*)/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <em>{renderInline(m[1])}</em>,
+      node: <em>{renderInline(m[1], opts)}</em>,
     };
   },
-  s => {
+  (s, opts) => {
     const m = /~~([^~\n]+?)~~/.exec(s);
     if (!m) return null;
     return {
       start: m.index,
       end: m.index + m[0].length,
-      node: <span className="line-through opacity-70">{renderInline(m[1])}</span>,
+      node: <span className="line-through opacity-70">{renderInline(m[1], opts)}</span>,
     };
   },
-  s => {
+  linkFinder(s => {
     const m = /(https?:\/\/[^\s<>"')\]]+|www\.[^\s<>"')\]]+)/.exec(s);
     if (!m) return null;
     let url = m[1];
@@ -3226,14 +3231,15 @@ const INLINE_FINDERS: InlineFinder[] = [
         </a>
       ),
     };
-  },
+  }),
 ];
 
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string, opts: InlineOpts = {}): React.ReactNode[] {
   if (!text) return [];
   let first: InlineMatch | null = null;
   for (const find of INLINE_FINDERS) {
-    const m = find(text);
+    if (opts.noLinks && find.link) continue;
+    const m = find(text, opts);
     if (m && (!first || m.start < first.start)) first = m;
   }
   if (!first) return [text];
@@ -3241,7 +3247,7 @@ function renderInline(text: string): React.ReactNode[] {
   if (first.start > 0) parts.push(text.slice(0, first.start));
   parts.push(<React.Fragment key={`m-${first.start}`}>{first.node}</React.Fragment>);
   if (first.end < text.length) {
-    const tail = renderInline(text.slice(first.end));
+    const tail = renderInline(text.slice(first.end), opts);
     for (let i = 0; i < tail.length; i++) {
       const item = tail[i];
       parts.push(
