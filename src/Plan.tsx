@@ -4165,7 +4165,7 @@ function AssignChip(props: {
           ? 'First responder duty'
           : unavail
           ? 'Not available'
-          : project.name +
+          : projectLabel(project) +
             (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '') +
             (chipUrl ? `\nClick to open ${chipUrl}` : '') +
             (props.onOpenMilestones ? '\nUse ◆ to pick a milestone' : '')
@@ -4367,7 +4367,7 @@ function MilestoneMenu(props: {
     <div
       ref={ref}
       role="menu"
-      aria-label={`Milestones of ${props.project.name}`}
+      aria-label={`Milestones of ${projectLabel(props.project)}`}
       onClick={e => e.stopPropagation()}
       onKeyDown={onMenuKeyDown}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
@@ -4375,7 +4375,7 @@ function MilestoneMenu(props: {
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
-        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{props.project.name}</span>
+        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{projectLabel(props.project)}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
         {option(undefined, 'Whole project')}

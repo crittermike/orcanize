@@ -832,7 +832,7 @@ function InitiativeRow({
     emBadgeTitle = `Planned ${fmtNum(plannedEM)} EM, no estimate — click to set`;
   }
 
-  const label = project.name || 'Untitled project';
+  const label = projectLabel(project);
   const emLabel =
     `Estimate for ${label}: ${est != null ? `${fmtNum(est)} EM` : 'none'}` +
     (plannedEM > 0.01 ? `, ${fmtNum(plannedEM)} EM planned` : '');
@@ -925,10 +925,10 @@ function InitiativeRow({
               title="Drag to chart to assign"
               aria-hidden
             >
-              {project.name.slice(0, 1).toUpperCase() || '·'}
+              {project.name.trim().slice(0, 1).toUpperCase() || '·'}
             </span>
             <span className={'truncate text-[13.5px] font-medium ' + (isDone ? 'text-ink-500' : 'text-ink-900')}>
-              {project.name || <span className="italic text-ink-400">Untitled</span>}
+              {project.name.trim() ? label : <span className="italic text-ink-400">{label}</span>}
             </span>
             {isDone && (
               <span className="shrink-0 text-[11.5px] font-medium text-emerald-600" title="Issue closed as completed">
