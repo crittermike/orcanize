@@ -4,9 +4,11 @@ import type { Assignment, ID, PlanState } from './types';
 
 /** People who don't have Time off in this week yet. */
 export function peopleMissingTimeOff(state: Pick<PlanState, 'people' | 'assignments'>, weekId: string): ID[] {
-  return state.people
-    .filter(p => !state.assignments.some(a => sameSlot(a, { personId: p.id, weekId, projectId: PTO_ID })))
-    .map(p => p.id);
+  const off = new Set<ID>();
+  for (const a of state.assignments) {
+    if (sameSlot(a, { personId: a.personId, weekId, projectId: PTO_ID })) off.add(a.personId);
+  }
+  return state.people.filter(p => !off.has(p.id)).map(p => p.id);
 }
 
 /** Adds a Time off assignment in `weekId` for everyone who doesn't have one there.
