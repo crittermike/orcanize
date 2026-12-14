@@ -17,7 +17,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Quarter capacity planning: engineers, weeks, first-responder weeks and buffers give capacity vs. estimated demand, with a "show what fits" view
 - Scope tracking for projects linked to GitHub issues: milestones, scope creep, and finish forecasts (optional; needs a GitHub token)
 - Per-week notes (with markdown) and a goal for each iteration
-- Undo / redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl+Y) of this tab's own edits, keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone or iteration
+- Undo / redo (Ctrl/Cmd+Z) of this tab's own edits, keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone or iteration
 - Copy markdown: a stakeholder summary of the plan (capacity, quarter setup, committed, milestones and descoped projects)
 - Start next quarter: a new plan with the same people, projects and quarter setup, an empty chart, and iterations starting the Monday after the current plan's last one ends
 - Shareable project links: while a project is open, the address bar links to it (`/<plan>/p/<project-id>`)
