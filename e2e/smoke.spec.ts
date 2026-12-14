@@ -991,6 +991,38 @@ test('quarter setup number fields add one undo step per edit, not per keystroke'
   expect((await quarterOf()).buffers).toHaveLength(1);
 });
 
+test('a quarter setup buffer percent can sit empty mid-edit without saving', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Buffer pct' } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
+  const start = (await quarterOf()).buffers[0].pct;
+  const pct = dialog.getByRole('spinbutton', { name: 'Percent for Buffer', exact: true });
+  await expect(pct).toHaveValue(String(start));
+
+  await pct.click();
+  await pct.press('End');
+  for (const _ of String(start)) await pct.press('Backspace');
+  await expect(pct).toHaveValue('');
+  await pct.pressSequentially('12');
+  await expect(pct).toHaveValue('12');
+  await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(12);
+
+  await pct.fill('');
+  await expect(pct).toHaveValue('');
+  expect((await quarterOf()).buffers[0].pct).toBe(12);
+  await pct.blur();
+  await expect(pct).toHaveValue('0');
+  await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(0);
+});
+
 test('typing an iteration start date applies it once, on Enter or blur, in both orientations', async ({ page, request }) => {
   const original = ['2026-12-07', '2026-12-21', '2027-01-04'];
   const state = {
