@@ -547,6 +547,7 @@ test('an edit carried over a rename keeps changes others saved while it waited t
   })).json();
   await expect(other).toHaveURL(/\/carried-rebase-renamed$/);
   await expect(other.locator('input[type="password"]')).toBeVisible();
+  await expect(other.locator('input[type="password"]')).toHaveAttribute('autocomplete', 'current-password');
 
   await page.addInitScript(value => localStorage.setItem('plan-token:carried-rebase-renamed', value), renamed.token);
   await page.goto('/carried-rebase-renamed');
@@ -1058,6 +1059,8 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   const dialog = page.getByRole('dialog', { name: 'Set a password' });
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
   await expect(dialog.getByLabel('New password', { exact: true })).toBeFocused();
+  await expect(dialog.getByLabel('New password', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
+  await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
 
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');

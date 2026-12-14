@@ -408,6 +408,7 @@ function UnlockPrompt({
           <span className="sr-only">Password</span>
           <input
             type="password"
+            autoComplete="current-password"
             autoFocus
             value={pw}
             onChange={e => setPw(e.target.value)}
@@ -1978,6 +1979,7 @@ function PasswordDialog(props: {
             <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">Current password</span>
             <input
               type="password"
+              autoComplete="current-password"
               ref={firstFieldRef}
               value={currentPw}
               onChange={e => setCurrentPw(e.target.value)}
@@ -1993,6 +1995,7 @@ function PasswordDialog(props: {
               <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">New password</span>
               <input
                 type="password"
+                autoComplete="new-password"
                 ref={hasPassword ? undefined : firstFieldRef}
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
@@ -2004,6 +2007,7 @@ function PasswordDialog(props: {
               <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">Confirm new password</span>
               <input
                 type="password"
+                autoComplete="new-password"
                 value={confirmPw}
                 onChange={e => setConfirmPw(e.target.value)}
                 {...errProps('confirm')}
