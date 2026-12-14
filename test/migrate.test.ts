@@ -71,6 +71,7 @@ test('clears a milestoneId that does not belong to its project but keeps the ass
   const s = migrateState(base({
     people: [{ id: 'x', name: 'X' }],
     projects: [{ id: 'p', milestones: [{ id: 'm1', name: 'M1' }] }, { id: 'q' }],
+    iterations: [{ id: 'i', startDate: '2026-01-05' }],
     assignments: [
       { id: 'a1', personId: 'x', weekId: 'i:0', projectId: 'p', milestoneId: 'm1' },
       { id: 'a2', personId: 'x', weekId: 'i:1', projectId: 'q', milestoneId: 'm1' },
@@ -84,7 +85,7 @@ test('clears a milestoneId that does not belong to its project but keeps the ass
 
 test('tolerates null projects and non-object input', () => {
   assert.equal(migrateState(null), null);
-  const s = migrateState(base({ people: [{ id: 'x', name: 'X' }], projects: [null, { id: 'p' }], assignments: [{ id: 'a', personId: 'x', weekId: 'i:0', projectId: 'p' }] }));
+  const s = migrateState(base({ people: [{ id: 'x', name: 'X' }], projects: [null, { id: 'p' }], iterations: [{ id: 'i', startDate: '2026-01-05' }], assignments: [{ id: 'a', personId: 'x', weekId: 'i:0', projectId: 'p' }] }));
   assert.deepEqual(s.projects.map(p => p.id), ['p']);
   assert.equal(s.assignments.length, 1);
 });
@@ -104,7 +105,7 @@ test('drops null and id-less people, projects, iterations and assignments', () =
 
 test('a null assignment no longer throws', () => {
   assert.deepEqual(migrateState(base({ assignments: [null] })).assignments, []);
-  const s = migrateState(base({ people: [{ id: 'u', name: 'U' }], projects: [{ id: 'p', name: 'P', color: '#fff' }], assignments: [null, { id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p', milestoneId: 'gone' }] }));
+  const s = migrateState(base({ people: [{ id: 'u', name: 'U' }], projects: [{ id: 'p', name: 'P', color: '#fff' }], iterations: [{ id: 'i', startDate: '2026-01-05' }], assignments: [null, { id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p', milestoneId: 'gone' }] }));
   assert.deepEqual(s.assignments, [{ id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p' }]);
 });
 
@@ -307,6 +308,23 @@ test('drops assignments for removed people or projects so capacity matches the c
   });
   assert.deepEqual(s.assignments.map(a => a.id), ['a1', 'a4']);
   assert.deepEqual(deriveCapacity(s).plannedByProject, { x: 1 });
+});
+
+test('drops assignments whose week is in no iteration of the plan so capacity matches the chart', () => {
+  const s = migrateState(base({
+    people: [{ id: 'u', name: 'U' }],
+    projects: [{ id: 'p', name: 'P', color: '#fff' }],
+    iterations: [{ id: 'i', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p' },
+      { id: 'b', personId: 'u', weekId: 'gone:0', projectId: 'p' },
+      { id: 'c', personId: 'u', weekId: 'gone:1', projectId: '__fr__' },
+    ],
+  }));
+  assert.deepEqual(s.assignments.map(a => a.id), ['a']);
+  const cap = deriveCapacity(s);
+  assert.deepEqual(cap.plannedByProject, { p: 1 });
+  assert.equal(cap.frWeeksInPlan, 0);
 });
 
 test('keeps the assignments array when every assignment has a person and project', () => {
