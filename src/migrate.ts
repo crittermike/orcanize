@@ -11,9 +11,10 @@ import { COLORS } from './palette.ts';
  *  drop a project `url` or `notes` and an iteration `goal` that isn't a string
  *  (the UI would crash on them), drop a project `priority` that isn't a finite
  *  number (the project becomes unranked) and a `descoped` that isn't a boolean, drop iterations whose `startDate` isn't a real
- *  `YYYY-MM-DD` day (the planner's date math throws on it) along with their assignments and week notes,
+ *  `YYYY-MM-DD` day (the planner's date math throws on it),
+ *  drop assignments whose week belongs to no kept iteration,
  *  drop assignments whose person isn't one of the plan's people or whose project is neither one of its projects
- *  nor a sentinel (the chart hides them, but capacity would still count them),
+ *  nor a sentinel (the chart hides these and assignments for missing weeks, but capacity would still count them),
  *  and drop milestone references that no longer match a milestone of their project,
  *  replace a title that isn't a string with an empty one and cap the title at the server's plan-name length so it matches the plans list,
  *  drop week notes whose iteration was removed or whose text isn't a string,
@@ -66,20 +67,13 @@ export function migrateState(raw: any): PlanState {
         return rest;
       })
     : raw.iterations;
-  // An id is only dropped when no iteration with it survives (older plans can repeat ids).
-  const keptIterationIds = new Set(Array.isArray(iterations) ? iterations.map((it: any) => it.id) : []);
-  const droppedIterationIds = new Set(
-    Array.isArray(raw.iterations)
-      ? raw.iterations
-          .filter((it: any) => hasId(it) && !isCalendarDay(it.startDate) && !keptIterationIds.has(it.id))
-          .map((it: any) => it.id)
-      : [],
-  );
+  // Older plans can repeat ids, so a week stays while any iteration with its id survives.
+  const keptIterationIds = Array.isArray(iterations) ? new Set(iterations.map((it: any) => it.id)) : null;
   const projectIds = Array.isArray(projects) ? new Set(projects.map((p: any) => p.id)) : null;
   const keptAssignments = Array.isArray(raw.assignments)
     ? keepChanged(raw.assignments, raw.assignments.filter((a: any) =>
         hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])
-        && !droppedIterationIds.has(a.weekId.slice(0, a.weekId.lastIndexOf(':')))
+        && (!keptIterationIds || keptIterationIds.has(a.weekId.slice(0, a.weekId.lastIndexOf(':'))))
         && (!personIds || personIds.has(a.personId))
         && (!projectIds || projectIds.has(a.projectId) || isSentinel(a.projectId))))
     : raw.assignments;
