@@ -15,8 +15,9 @@ function addDaysISO(iso: string, days: number): string {
 
 /** Moves iteration `id` to start on the Monday of `isoDate` and respaces the
  *  others two weeks apart around it. Returns `iterations` itself when the date
- *  is unreadable, the id is unknown, or no start date would change, so callers
- *  can skip the undo step and sync. */
+ *  is unreadable, the id is unknown, or the iteration already starts that week
+ *  (even if the others aren't two weeks apart), so callers can skip the undo
+ *  step and sync. */
 export function withIterationStart<T extends { id: string; startDate: string }>(
   iterations: T[],
   id: string,
@@ -29,10 +30,8 @@ export function withIterationStart<T extends { id: string; startDate: string }>(
   const day = date.getUTCDay();
   const anchor = addDaysISO(date.toISOString().slice(0, 10), day === 0 ? -6 : 1 - day);
   const anchorIdx = iterations.findIndex(i => i.id === id);
-  if (anchorIdx === -1) return iterations;
-  const starts = iterations.map((_, idx) => addDaysISO(anchor, (idx - anchorIdx) * 14));
-  if (iterations.every((iter, idx) => iter.startDate === starts[idx])) return iterations;
-  return iterations.map((iter, idx) => ({ ...iter, startDate: starts[idx] }));
+  if (anchorIdx === -1 || iterations[anchorIdx].startDate === anchor) return iterations;
+  return iterations.map((iter, idx) => ({ ...iter, startDate: addDaysISO(anchor, (idx - anchorIdx) * 14) }));
 }
 
 

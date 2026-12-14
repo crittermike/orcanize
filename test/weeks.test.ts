@@ -41,6 +41,15 @@ test('withIterationStart returns the same iterations for a day in the current st
   assert.equal(withIterationStart(iterations, 'missing', '2027-01-06'), iterations);
 });
 
+test('withIterationStart leaves a gapped plan alone for a day in the current start week', () => {
+  const gapped = [
+    { id: 'a', startDate: '2026-12-07' },
+    { id: 'b', startDate: '2027-01-04' },
+  ];
+  assert.equal(withIterationStart(gapped, 'b', '2027-01-06'), gapped);
+  assert.equal(withIterationStart(gapped, 'a', '2026-12-13'), gapped);
+});
+
 test('withIterationStart moves every iteration when the week changes', () => {
   assert.deepEqual(withIterationStart(iterations, 'b', '2026-12-23'), [
     { id: 'a', startDate: '2026-12-07' },
