@@ -938,9 +938,9 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
 
   const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened.splice(0));
   const clickChips = async () => {
-    await page.getByTitle(/^Badlink/).click();
+    await page.getByTitle(/^Badlink(?! — click to edit)/).click();
     expect(await opened()).toEqual([]);
-    await page.getByTitle(/^Goodlink/).click();
+    await page.getByTitle(/^Goodlink(?! — click to edit)/).click();
     expect(await opened()).toEqual(['https://example.com/good']);
     await page.getByTitle(/^Milestoned · /).click();
     expect(await opened()).toEqual(['https://example.com/project']);
@@ -1268,7 +1268,7 @@ test('project editor changes are their own undo steps', async ({ page, request }
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo', state } })).json();
   const cells = page.locator('td[data-cell]');
-  const editAlpha = page.getByRole('button', { name: /Alpha|Gamma/ }).and(page.getByTitle('Edit project'));
+  const editAlpha = page.getByRole('button', { name: /Alpha|Gamma/ }).and(page.getByTitle(/^(Alpha|Gamma) — click to edit$/));
   const dialog = page.getByRole('dialog');
   const undo = async () => {
     await page.locator('body').click({ position: { x: 1, y: 1 } });
@@ -1276,6 +1276,7 @@ test('project editor changes are their own undo steps', async ({ page, request }
   };
 
   await page.goto(`/${slug}`);
+  await expect(editAlpha).toHaveAttribute('title', 'Alpha — click to edit');
   await cells.first().click();
   await page.getByTitle('Mark this week as PTO (not a project)').click();
   await expect(cells.first()).toContainText('PTO');
