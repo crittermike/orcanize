@@ -790,6 +790,33 @@ test('the overflow menu exposes its open state and Escape returns focus to it', 
   await expect(trigger).toBeFocused();
 });
 
+test('a plan name left blank goes back to its name without an undo step', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Q1 plan' } })).json();
+  const titleOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.title;
+
+  await page.goto(`/${slug}`);
+  const name = page.getByRole('textbox', { name: 'Plan name' });
+  await expect(name).toHaveValue('Q1 plan');
+  await expect(page).toHaveTitle('Q1 plan — Allocation Planner');
+
+  await name.fill('   ');
+  await expect(page).toHaveTitle('Allocation Planner');
+  await name.fill('');
+  await expect(name).toHaveAttribute('placeholder', 'Plan name');
+  await name.press('Tab');
+  await expect(name).toHaveValue('Q1 plan');
+  await expect(page).toHaveTitle('Q1 plan — Allocation Planner');
+  await expect.poll(titleOf).toBe('Q1 plan');
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+  await name.fill('Q2 plan');
+  await name.press('Tab');
+  await expect.poll(titleOf).toBe('Q2 plan');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(name).toHaveValue('Q1 plan');
+  await expect.poll(titleOf).toBe('Q1 plan');
+});
+
 test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo notes' } })).json();
   const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
