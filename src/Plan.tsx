@@ -48,6 +48,7 @@ import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textE
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
 import { parseSlugInput } from './slugInput';
+import { personLabel } from './personLabel';
 import {
   DEFAULT_PANEL,
   PANEL_KEY_STEP,
@@ -2608,7 +2609,7 @@ function Chart(props: {
                       disabled={rowIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move up"
-                      aria-label={`Move ${person.name || 'person'} up`}
+                      aria-label={`Move ${personLabel(person)} up`}
                     >▲</button>
                     <button
                       type="button"
@@ -2616,13 +2617,13 @@ function Chart(props: {
                       disabled={rowIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move down"
-                      aria-label={`Move ${person.name || 'person'} down`}
+                      aria-label={`Move ${personLabel(person)} down`}
                     >▼</button>
                   </div>
                   <IconButton
                     danger
                     title="Remove person"
-                    ariaLabel={`Remove ${person.name || 'person'}`}
+                    ariaLabel={`Remove ${personLabel(person)}`}
                     className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -2643,7 +2644,7 @@ function Chart(props: {
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
                       assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
-                      personName={person.name}
+                      personName={personLabel(person)}
                     />
                   );
                 }
@@ -2666,7 +2667,7 @@ function Chart(props: {
                       key={w.id}
                       rowAlt={rowIdx % 2 === 1}
                       personId={person.id}
-                      personName={person.name}
+                      personName={personLabel(person)}
                       weekId={w.id}
                       weekLabel={w.label}
                       assignments={cellAssigns}
@@ -3475,7 +3476,7 @@ function ChartTransposed(props: {
                       disabled={colIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move left"
-                      aria-label={`Move ${person.name || 'person'} left`}
+                      aria-label={`Move ${personLabel(person)} left`}
                     >◀</button>
                     <button
                       type="button"
@@ -3483,13 +3484,13 @@ function ChartTransposed(props: {
                       disabled={colIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move right"
-                      aria-label={`Move ${person.name || 'person'} right`}
+                      aria-label={`Move ${personLabel(person)} right`}
                     >▶</button>
                   </div>
                   <IconButton
                     danger
                     title="Remove person"
-                    ariaLabel={`Remove ${person.name || 'person'}`}
+                    ariaLabel={`Remove ${personLabel(person)}`}
                     className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -3705,7 +3706,7 @@ function ChartTransposed(props: {
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
                       assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
-                      personName={person.name}
+                      personName={personLabel(person)}
                     />
                   ))}
                   <td className={'border-b border-r border-ink-200 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
@@ -3765,7 +3766,7 @@ function ChartTransposed(props: {
                         key={person.id}
                         rowAlt={colIdx % 2 === 1}
                         personId={person.id}
-                        personName={person.name}
+                        personName={personLabel(person)}
                         weekId={w.id}
                         weekLabel={w.label}
                         assignments={cellAssigns}
@@ -3878,7 +3879,7 @@ function Cell(props: {
   const [hover, setHover] = useState(false);
   const [milestoneMenu, setMilestoneMenu] = useState<{ assignmentId: ID; rect: DOMRect } | null>(null);
   const cellRef = useRef<HTMLTableCellElement>(null);
-  const cellWhere = `${props.personName || 'unnamed person'}, week of ${props.weekLabel}`;
+  const cellWhere = `${props.personName}, week of ${props.weekLabel}`;
 
   const onDragOver = (e: React.DragEvent) => {
     if (

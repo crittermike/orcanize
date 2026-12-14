@@ -1651,3 +1651,22 @@ test('the projects panel resizes from the keyboard and its toggle reports whethe
   await page.keyboard.press('ArrowDown');
   await expect(grabber).toHaveAttribute('aria-valuenow', '256');
 });
+
+test('a whitespace-only person name reads "Unnamed person" in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Blank name' } })).json();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('textbox', { name: 'Person name' }).first().fill('  ');
+  await page.getByRole('textbox', { name: 'Plan name' }).click();
+
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toHaveValue('  ');
+    await expect(page.getByRole('button', { name: 'Remove Unnamed person', exact: true }).first()).toBeAttached();
+    await expect(page.locator('[aria-label^="Add a project for Unnamed person, week of "]').first()).toBeAttached();
+    await expect(page.locator('[aria-label^="Add a project for  "]')).toHaveCount(0);
+  }
+});
