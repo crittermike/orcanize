@@ -13,7 +13,6 @@ import {
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv } from './exportCsv';
-import { isFlagOn } from './featureFlags';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
@@ -1146,7 +1145,6 @@ function PlanView({
       window.prompt('Copy plan markdown:', md);
     }
   }, [state, cap, activeInitiatives, descopedInitiatives]);
-  const releaseIcsEnabled = useMemo(() => isFlagOn('release-ics'), []);
   const downloadReleaseIcs = useCallback(() => {
     const ics = exportReleasesIcs({
       title: state.title,
@@ -1163,7 +1161,6 @@ function PlanView({
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }, [state.title, state.projects, slug]);
-  const allocationCsvEnabled = useMemo(() => isFlagOn('allocation-csv'), []);
   const downloadAllocationCsv = useCallback(() => {
     const csv = exportAllocationCsv(state);
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
@@ -1379,12 +1376,8 @@ function PlanView({
               title: cap.hasConfiguredQuarter ? 'Edit team size, weeks, buffers' : 'Set up your quarter to enable capacity tracking',
             },
             { label: 'Copy markdown', icon: <IconClipboard />, onClick: copyMarkdown, title: 'Copy a markdown summary of the plan to share with stakeholders' },
-            ...(releaseIcsEnabled
-              ? [{ label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' } as OverflowItem]
-              : []),
-            ...(allocationCsvEnabled
-              ? [{ label: 'Download allocation (.csv)', icon: <IconDownload />, onClick: downloadAllocationCsv, title: 'Download who works on what each week as a spreadsheet' } as OverflowItem]
-              : []),
+            { label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' },
+            { label: 'Download allocation (.csv)', icon: <IconDownload />, onClick: downloadAllocationCsv, title: 'Download who works on what each week as a spreadsheet' },
             { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },

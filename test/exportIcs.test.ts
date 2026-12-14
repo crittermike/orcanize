@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeIcsText, exportReleasesIcs, foldIcsLine } from '../src/exportIcs.ts';
-import { applyFlagParams, isFlagOn } from '../src/featureFlags.ts';
 import type { Project } from '../src/types.ts';
 
 const project = (id: string, overrides: Partial<Project> = {}): Project => ({
@@ -79,29 +78,4 @@ test('long lines fold at 75 octets without splitting characters', () => {
   assert.ok(parts.length > 1);
   for (const part of parts) assert.ok(new TextEncoder().encode(part).length <= 75);
   assert.equal(parts.map((p, i) => (i ? p.slice(1) : p)).join(''), line);
-});
-
-test('feature flag is off by default and toggled by ?ff=', () => {
-  const store = new Map<string, string>();
-  const storage = {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => void store.set(k, v),
-    removeItem: (k: string) => void store.delete(k),
-  };
-  assert.equal(isFlagOn('release-ics', storage), false);
-  applyFlagParams('?ff=release-ics', storage);
-  assert.equal(isFlagOn('release-ics', storage), true);
-  applyFlagParams('?ff=-release-ics', storage);
-  assert.equal(isFlagOn('release-ics', storage), false);
-});
-
-test('feature flag stays off when localStorage access throws', () => {
-  const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
-  try {
-    assert.equal(isFlagOn('release-ics'), false);
-  } finally {
-    if (desc) Object.defineProperty(globalThis, 'localStorage', desc);
-    else delete (globalThis as { localStorage?: unknown }).localStorage;
-  }
 });

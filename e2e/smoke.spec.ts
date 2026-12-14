@@ -897,6 +897,8 @@ test('the overflow menu exposes its open state and Escape returns focus to it', 
   await trigger.focus();
   await page.keyboard.press('Enter');
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Download release calendar (.ics)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download allocation (.csv)' })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(trigger).not.toBeFocused();
   await page.keyboard.press('Escape');
