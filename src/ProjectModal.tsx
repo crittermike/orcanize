@@ -10,6 +10,7 @@ import { PALETTE, colorName, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { commitCustomEm, customEmText } from './emCustom';
+import { placePopover } from './popoverPosition';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
@@ -127,16 +128,15 @@ export function ColorPopover(props: {
   }, [props]);
 
   const w = 200;
-  let top = props.rect.bottom + 6;
-  let left = props.rect.left;
-  if (top + 100 > window.innerHeight) top = props.rect.top - 100 - 6;
-  if (left + w > window.innerWidth) left = window.innerWidth - w - 8;
+  const { top, left, maxHeight } = placePopover(
+    props.rect, { width: w, height: 100 }, { width: window.innerWidth, height: window.innerHeight }, 6,
+  );
 
   return (
     <div
       ref={ref}
-      className="anim-pop-in fixed z-50 rounded-xl border border-ink-200 bg-white p-3 shadow-2xl"
-      style={{ top, left, width: w }}
+      className="anim-pop-in fixed z-50 overflow-y-auto rounded-xl border border-ink-200 bg-white p-3 shadow-2xl"
+      style={{ top, left, width: w, maxHeight }}
       role="group"
       aria-label="Project color"
     >
