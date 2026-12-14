@@ -448,6 +448,35 @@ test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   expect((await request.get('/api/plans/renamed-plan')).status()).toBe(200);
 });
 
+test('Change URL trims and lowercases the typed slug', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Trim URL' } })).json();
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'alert') { alerts.push(dialog.message()); void dialog.accept(); }
+  });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const openChangeUrl = async (value: string) => {
+    await page.getByRole('button', { name: 'More options' }).click();
+    page.once('dialog', dialog => dialog.accept(value));
+    await page.getByRole('button', { name: 'Change URL' }).click();
+  };
+
+  await openChangeUrl(`${slug} `);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  expect(alerts).toEqual([]);
+
+  await openChangeUrl(' Trimmed-Plan ');
+  await expect(page).toHaveURL(/\/trimmed-plan$/);
+  expect((await request.get('/api/plans/trimmed-plan')).status()).toBe(200);
+  expect(alerts).toEqual([]);
+
+  await openChangeUrl('bad_slug');
+  await expect.poll(() => alerts.length).toBe(1);
+  await expect(page).toHaveURL(/\/trimmed-plan$/);
+});
+
 test('other open tabs follow a renamed plan to its new URL', async ({ page, context, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Shared rename' } })).json();
   const other = await context.newPage();

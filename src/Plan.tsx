@@ -47,6 +47,7 @@ import { useModalFocus } from './useModalFocus';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
+import { parseSlugInput } from './slugInput';
 import {
   DEFAULT_PANEL,
   PANEL_KEY_STEP,
@@ -1198,12 +1199,13 @@ function PlanView({
     }
   }, [state]);
   const changeUrl = useCallback(async () => {
-    const newSlug = window.prompt(
+    const input = window.prompt(
       'Change this plan’s URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):',
       slug,
     );
-    if (newSlug === null || newSlug === slug) return;
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug) || newSlug.length > 80) {
+    if (input === null || input.trim().toLowerCase() === slug) return;
+    const newSlug = parseSlugInput(input);
+    if (newSlug === null) {
       window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
       return;
     }
