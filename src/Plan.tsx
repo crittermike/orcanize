@@ -25,6 +25,7 @@ import {
   releasesByWeek as groupReleasesByWeek,
   removeMilestone as removeMilestoneFromState,
   projectLabel,
+  filterPickerProjects,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
   withAssignmentAdded,
@@ -4463,13 +4464,7 @@ function ProjectPicker(props: {
     };
   }, [props]);
 
-  const needle = q.trim().toLowerCase();
-  const filtered = props.projects.flatMap(p => {
-    const milestones = p.milestones ?? [];
-    if (p.name.toLowerCase().includes(needle)) return [{ project: p, milestones }];
-    const matching = milestones.filter(m => m.name.toLowerCase().includes(needle));
-    return matching.length ? [{ project: p, milestones: matching }] : [];
-  });
+  const filtered = filterPickerProjects(props.projects, q);
 
   const w = 280;
   const h = 340;
@@ -4493,8 +4488,8 @@ function ProjectPicker(props: {
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Enter' && filtered[0]) {
-              const { project, milestones } = filtered[0];
-              props.onPick(project.id, project.name.toLowerCase().includes(needle) ? undefined : milestones[0]?.id);
+              const { project, milestones, projectMatched } = filtered[0];
+              props.onPick(project.id, projectMatched ? undefined : milestones[0]?.id);
             }
           }}
           className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[13px] outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
