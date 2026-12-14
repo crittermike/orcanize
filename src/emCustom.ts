@@ -10,13 +10,17 @@ export function customEmText(value: number | undefined, chips: readonly number[]
 
 /**
  * What committing the custom estimate box does. An emptied box clears a saved
- * custom estimate; an invalid value puts the saved one back.
+ * custom estimate; an invalid value puts the saved one back. A number input
+ * reports malformed text such as `1e` or `-` as `''` with `badInput` set, so
+ * that counts as invalid, not as an emptied box.
  */
 export function commitCustomEm(
   text: string,
   value: number | undefined,
   chips: readonly number[],
+  badInput = false,
 ): CustomEmCommit {
+  if (badInput) return { type: 'reset', text: customEmText(value, chips) };
   if (text.trim() === '') {
     return customEmText(value, chips) !== '' ? { type: 'change', value: undefined } : { type: 'none' };
   }

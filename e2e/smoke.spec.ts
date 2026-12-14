@@ -1181,6 +1181,31 @@ test('the estimated EM picker names its chips and marks the selected one', async
   await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('malformed custom EM input puts back the saved estimate', async ({ page, request }) => {
+  const state = {
+    title: 'Estimate',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', estimateEM: 7 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Estimate', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const custom = page.getByRole('group', { name: 'Estimated EM' }).getByRole('spinbutton', { name: 'Custom estimate in EM' });
+  await expect(custom).toHaveValue('7');
+  await custom.click();
+  await custom.press('ControlOrMeta+a');
+  await custom.pressSequentially('1e');
+  await custom.press('Enter');
+  await expect(custom).toHaveValue('7');
+
+  await custom.fill('');
+  await custom.press('Enter');
+  await expect(custom).toHaveValue('');
+  await expect(page.getByRole('group', { name: 'Estimated EM' }).getByRole('button', { name: 'Clear estimate' })).toHaveCount(0);
+});
+
 test('week header releases name their kind and ship date in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));

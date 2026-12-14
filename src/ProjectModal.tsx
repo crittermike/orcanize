@@ -183,10 +183,13 @@ function EmPicker({
     setCustomStr(customEmText(value, EM_CHIPS));
   }, [value]);
 
-  const commitCustom = () => {
-    const result = commitCustomEm(customStr, value, EM_CHIPS);
-    if (result.type === 'reset') setCustomStr(result.text);
-    else if (result.type === 'change') {
+  const commitCustom = (input: HTMLInputElement) => {
+    const result = commitCustomEm(customStr, value, EM_CHIPS, input.validity.badInput);
+    if (result.type === 'reset') {
+      // Malformed text leaves the state at '', so React wouldn't clear it.
+      input.value = result.text;
+      setCustomStr(result.text);
+    } else if (result.type === 'change') {
       // Also sync the box when the value doesn't change, which skips the effect.
       setCustomStr(customEmText(result.value, EM_CHIPS));
       onChange(result.value);
@@ -219,7 +222,7 @@ function EmPicker({
           min={0}
           value={customStr}
           onChange={e => setCustomStr(e.target.value)}
-          onBlur={commitCustom}
+          onBlur={e => commitCustom(e.currentTarget)}
           onKeyDown={e => {
             if (e.key === 'Enter') {
               e.preventDefault();

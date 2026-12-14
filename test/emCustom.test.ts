@@ -19,6 +19,11 @@ test('an invalid value puts back the saved estimate', () => {
   assert.deepEqual(commitCustomEm('abc', undefined, CHIPS), { type: 'reset', text: '' });
 });
 
+test('malformed number input puts back the saved estimate instead of clearing it', () => {
+  assert.deepEqual(commitCustomEm('', 7, CHIPS, true), { type: 'reset', text: '7' });
+  assert.deepEqual(commitCustomEm('', undefined, CHIPS, true), { type: 'reset', text: '' });
+});
+
 test('a valid value is saved, including chip values', () => {
   assert.deepEqual(commitCustomEm('7.5', undefined, CHIPS), { type: 'change', value: 7.5 });
   assert.deepEqual(commitCustomEm('2', 7, CHIPS), { type: 'change', value: 2 });
