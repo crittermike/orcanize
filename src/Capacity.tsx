@@ -220,7 +220,7 @@ function BarRow({
       )}
       <div className="w-[120px] shrink-0 text-right">
         {hideDelta || (!over && !under) ? (
-          <div className="text-[12px] font-semibold tabular-nums text-ink-400">
+          <div className="text-[12px] font-semibold tabular-nums text-ink-500">
             {hasConfiguredQuarter ? 'On target' : ''}
           </div>
         ) : (
@@ -232,7 +232,7 @@ function BarRow({
             title={over ? `Over capacity by ${fmtNum(deltaAbs, 1)} EM` : `${fmtNum(deltaAbs, 1)} EM of capacity unplanned`}
           >
             <span>{fmtNum(deltaAbs, 1)}</span>
-            <span className="text-[10px] font-normal opacity-70">EM {over ? 'over' : 'unplanned'}</span>
+            <span className="text-[10px] font-normal">EM {over ? 'over' : 'unplanned'}</span>
           </div>
         )}
       </div>
@@ -1066,7 +1066,7 @@ export function DescopedDrawer({
           <span className="text-[12px] text-ink-500">≈ {fmtNum(totalEM, 1)} EM cut</span>
         )}
         <span className="flex-1" />
-        <span className="text-[12px] text-ink-400">{open ? 'Hide' : 'Show'}</span>
+        <span className="text-[12px] text-ink-500">{open ? 'Hide' : 'Show'}</span>
       </button>
       {open && (
         <ul className="divide-y divide-ink-100">
