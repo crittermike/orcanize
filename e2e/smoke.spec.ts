@@ -1814,3 +1814,40 @@ test('a collapsed iteration tooltip names a blank project "Untitled project" in 
     await expect(page.locator('td[title^="Ada: Untitled project · 1 wk"]')).toHaveCount(1);
   }
 });
+
+test('the current iteration’s Now badge has readable contrast in both orientations and themes', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Now badge' } })).json();
+  const badge = page.getByTitle('Today is in this iteration');
+  const contrast = () =>
+    badge.first().evaluate((el) => {
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const lum = (color: string) => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+          const s = v / 255;
+          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const style = getComputedStyle(el);
+      const [hi, lo] = [lum(style.color), lum(style.backgroundColor)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    });
+
+  await page.goto(`/${slug}`);
+  for (const dark of [false, true]) {
+    await page.evaluate((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    await page.reload();
+    await expect(badge).toHaveCount(1);
+    expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    await expect(badge).toHaveCount(1);
+    expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'People as rows' }).click();
+  }
+});
