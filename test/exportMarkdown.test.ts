@@ -123,3 +123,20 @@ test('milestones and descoped sections appear only when they have rows', () => {
   assert.ok(!none.includes('## Milestones'));
   assert.ok(!none.includes('## Descoped'));
 });
+
+test('blank project names are written as "Untitled project" in every table', () => {
+  const a = project('a', { name: '   ', milestones: [{ id: 'm1', name: 'M1', releaseDate: '2026-12-18' }] });
+  const d = project('d', { name: '', descoped: true });
+  const md = exportOf(state({ projects: [a, d] }), [a], [d]);
+
+  assert.ok(md.includes('| 1 | Untitled project | — | 0 | — |  |'));
+  assert.ok(md.includes('| Untitled project | M1 | 2026-12-18 |'));
+  assert.ok(md.includes('| 1 | Untitled project | — | — |  |'));
+});
+
+test('nonblank project names are exported unchanged', () => {
+  const a = project('a', { name: ' Project A ' });
+  const md = exportOf(state({ projects: [a] }), [a], []);
+
+  assert.ok(md.includes('| 1 |  Project A  | — | 0 | — |  |'));
+});

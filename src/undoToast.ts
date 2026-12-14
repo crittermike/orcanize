@@ -7,3 +7,14 @@ export type UndoToast<S> = { id: number; message: string; checkpoint: S };
 export function canUndoToast<S>(stack: readonly S[], toast: UndoToast<S> | null): boolean {
   return toast != null && stack.length > 0 && stack[stack.length - 1] === toast.checkpoint;
 }
+
+// Names a removed person or project in a toast; blank names would leave "Removed " dangling.
+export function toastName(name: string | undefined, fallback: string): string {
+  return name?.trim() || fallback;
+}
+
+// Toast for a removed Quarter setup buffer row; a blank label just says "Removed buffer".
+export function removedBufferMessage(label: string | undefined): string {
+  const name = toastName(label, '');
+  return name ? `Removed buffer "${name}"` : 'Removed buffer';
+}

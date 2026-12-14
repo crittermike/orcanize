@@ -25,6 +25,7 @@ import {
   releasesByWeek as groupReleasesByWeek,
   workAfterShip as findWorkAfterShip,
   removeMilestone as removeMilestoneFromState,
+  projectLabel,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
   withAssignmentAdded,
@@ -34,7 +35,7 @@ import {
 import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
-import { canUndoToast, type UndoToast as UndoToastState } from './undoToast';
+import { canUndoToast, removedBufferMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
@@ -46,6 +47,16 @@ import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
+import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
+import {
+  DEFAULT_PANEL,
+  PANEL_KEY_STEP,
+  PANEL_MIN_HEIGHT,
+  clampPanelHeight,
+  panelMaxHeight,
+  parsePanelPrefs,
+  type PanelPrefs,
+} from './panelPrefs';
 
 type ID = string;
 
@@ -694,7 +705,7 @@ function PlanView({
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Removed ${person?.name ?? 'person'}`);
+    showUndoToast(`Removed ${toastName(person?.name, 'person')}`);
     setState(s => ({
       ...s,
       people: s.people.filter(p => p.id !== id),
@@ -716,7 +727,7 @@ function PlanView({
   const removeProject = (id: ID) => {
     const project = stateRef.current.projects.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Deleted ${project?.name ?? 'project'}`);
+    showUndoToast(`Deleted ${toastName(project?.name, 'Untitled project')}`);
     setState(s => ({
       ...s,
       projects: s.projects.filter(p => p.id !== id),
@@ -765,7 +776,7 @@ function PlanView({
     const proj = state.projects.find(p => p.id === id);
     if (!proj) return;
     pushUndo();
-    showUndoToast(`Descoped ${proj.name}`);
+    showUndoToast(`Descoped ${toastName(proj.name, 'Untitled project')}`);
     setState(s => ({
       ...s,
       projects: s.projects.map(p => (p.id === id ? { ...p, descoped: true } : p)),
@@ -845,7 +856,9 @@ function PlanView({
     });
   };
   const removeBuffer = (bufferId: ID) => {
+    const buffer = ensureQuarter(stateRef.current).buffers.find(b => b.id === bufferId);
     pushUndo();
+    showUndoToast(removedBufferMessage(buffer?.label));
     setState(s => {
       const current = ensureQuarter(s);
       return {
@@ -1164,11 +1177,14 @@ function PlanView({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, state: nextQuarterState(state, name, uid) }),
       });
-      if (!r.ok) throw new Error(await r.text());
+      if (!r.ok) {
+        throw new CreatePlanError(createPlanErrorMessage(r.status, await r.text().catch(() => ''), NEXT_QUARTER_FALLBACK));
+      }
       const { slug: nextSlug } = await r.json();
       navigate('/' + nextSlug);
-    } catch {
-      window.alert('Could not create the next quarter\'s plan. Try again.');
+    } catch (e) {
+      // Network failures and unreadable success bodies get the generic line.
+      window.alert(e instanceof CreatePlanError && e.message ? e.message : NEXT_QUARTER_FALLBACK);
     }
   }, [state]);
   const changeUrl = useCallback(async () => {
@@ -1227,25 +1243,36 @@ function PlanView({
     lastScrolledIterRef.current = currentIterationId;
   }, [collapsedIterationIds, currentIterationId, transposed]);
 
-  const [panel, setPanel] = useState<{ collapsed: boolean; height: number }>(() => {
+  const [panel, setPanel] = useState<PanelPrefs>(() => {
     try {
-      const raw = localStorage.getItem(PANEL_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return { collapsed: false, height: 320 };
+      return parsePanelPrefs(localStorage.getItem(PANEL_KEY));
+    } catch {
+      return DEFAULT_PANEL;
+    }
   });
   useEffect(() => {
-    localStorage.setItem(PANEL_KEY, JSON.stringify(panel));
+    try {
+      localStorage.setItem(PANEL_KEY, JSON.stringify(panel));
+    } catch {}
   }, [panel]);
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // The saved height is kept as-is so a taller window restores it; render, announce and step from this.
+  const panelHeight = clampPanelHeight(panel.height, viewportHeight);
+  const panelMax = panelMaxHeight(viewportHeight);
 
   const onResizeStart = (e: React.MouseEvent) => {
     if (panel.collapsed) return;
     e.preventDefault();
     const startY = e.clientY;
-    const startH = panel.height;
+    const startH = panelHeight;
     const onMove = (ev: MouseEvent) => {
       const dy = startY - ev.clientY;
-      const next = Math.max(160, Math.min(window.innerHeight - 220, startH + dy));
+      const next = clampPanelHeight(startH + dy, window.innerHeight);
       setPanel(p => ({ ...p, height: next }));
     };
     const onUp = () => {
@@ -1254,6 +1281,18 @@ function PlanView({
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+  };
+
+  const onResizeKey = (e: React.KeyboardEvent) => {
+    let next: number;
+    if (e.key === 'ArrowUp') next = panelHeight + PANEL_KEY_STEP;
+    else if (e.key === 'ArrowDown') next = panelHeight - PANEL_KEY_STEP;
+    else if (e.key === 'Home') next = PANEL_MIN_HEIGHT;
+    else if (e.key === 'End') next = panelMax;
+    else return;
+    e.preventDefault();
+    const height = clampPanelHeight(next, viewportHeight);
+    setPanel(p => ({ ...p, height }));
   };
 
   const editingProject = useMemo(
@@ -1419,16 +1458,24 @@ function PlanView({
           <div
             className="group relative h-2 cursor-row-resize border-y border-ink-200 bg-ink-50/60"
             onMouseDown={onResizeStart}
+            onKeyDown={onResizeKey}
             title="Drag to resize"
+            role="separator"
+            tabIndex={0}
+            aria-label="Resize projects panel"
+            aria-orientation="horizontal"
+            aria-valuenow={Math.round(panelHeight)}
+            aria-valuemin={PANEL_MIN_HEIGHT}
+            aria-valuemax={Math.round(panelMax)}
           >
-            <div className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-300 opacity-60 transition group-hover:bg-ink-400 group-hover:opacity-100" />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-300 opacity-60 transition group-hover:bg-ink-400 group-hover:opacity-100 group-focus-visible:bg-ink-400 group-focus-visible:opacity-100" />
           </div>
         )}
 
         {/* Projects panel */}
         <div
           className="flex flex-col overflow-hidden border-t border-ink-200 bg-white shadow-[0_-2px_24px_rgba(15,23,42,0.04)] transition-[height] duration-200 ease-out"
-          style={{ height: panel.collapsed ? 48 : panel.height }}
+          style={{ height: panel.collapsed ? 48 : panelHeight }}
         >
           <div className="flex shrink-0 flex-nowrap items-center gap-3 overflow-hidden border-b border-ink-200 bg-gradient-to-b from-ink-50/60 to-white px-5 py-2.5">
             <button
@@ -1436,6 +1483,7 @@ function PlanView({
               onClick={() => setPanel(p => ({ ...p, collapsed: !p.collapsed }))}
               title={panel.collapsed ? 'Expand projects' : 'Collapse projects'}
               aria-label="Toggle projects panel"
+              aria-expanded={!panel.collapsed}
             >
               <Chevron open={!panel.collapsed} />
             </button>
@@ -1859,6 +1907,10 @@ function PasswordDialog(props: {
         showErr('Password must be at least 4 characters.', 'new');
         return;
       }
+      if (newPw.length > 256) {
+        showErr('Password must be at most 256 characters.', 'new');
+        return;
+      }
       if (newPw !== confirmPw) {
         showErr('Passwords do not match.', 'confirm');
         return;
@@ -1874,6 +1926,7 @@ function PasswordDialog(props: {
     if (!result.ok) {
       if (result.error === 'auth_required') showErr('Current password is incorrect.', 'current');
       else if (result.error === 'password_too_short') showErr(result.message ?? 'Password must be at least 4 characters.', 'new');
+      else if (result.error === 'password_too_long') showErr(result.message ?? 'Password must be at most 256 characters.', 'new');
       else showErr(result.message ?? 'Something went wrong. Try again.');
       return;
     }
@@ -2846,7 +2899,7 @@ function WeekReleases({ releases, center, onEdit }: {
               type="button"
               onClick={e => { e.stopPropagation(); onEdit(r.project.id); }}
               aria-label={d.label}
-              title={`${d.name}\n${d.kind} ${d.date}${d.forecastText ? `\n${d.forecastText}` : ''}`}
+              title={d.tooltip}
               className={
                 'flex min-w-0 items-center gap-1 text-[10.5px] font-normal normal-case leading-4 tracking-normal hover:underline focus-visible:underline focus-visible:outline-none ' +
                 (status ? RELEASE_TEXT[status] : 'text-ink-600')
@@ -2941,7 +2994,7 @@ function ReleasesPopover(props: {
             key={r.key}
             type="button"
             onClick={() => props.onEdit(r.project.id)}
-            title="Edit project"
+            title={d.tooltip}
             className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-ink-100 focus-visible:bg-ink-100 focus-visible:outline-none"
           >
             <span className={'mt-0.5 ' + (r.forecast ? RELEASE_TEXT[r.forecast.status] : 'text-ink-600')}><RocketIcon /></span>
@@ -3933,7 +3986,7 @@ function Cell(props: {
                 : inkFor(props.extendPreviewProject.color),
             }}
           >
-            {props.extendPreviewProject.name}
+            {projectLabel(props.extendPreviewProject)}
             {props.extendPreviewMilestone && (
               <span className="font-medium opacity-80"> · {milestoneLabel(props.extendPreviewMilestone)}</span>
             )}
@@ -4071,7 +4124,7 @@ function AssignChip(props: {
     ? 'First responder duty'
     : unavail
     ? 'Not available'
-    : project.name + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
+    : projectLabel(project) + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
   // Joined segments reach past the cell padding so a run reads as one bar.
   const runClass = vertical
     ? (joined ? ' flex-1 self-stretch !items-start' : ' self-start') +
@@ -4116,7 +4169,7 @@ function AssignChip(props: {
           ? 'First responder duty'
           : unavail
           ? 'Not available'
-          : project.name +
+          : projectLabel(project) +
             (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '') +
             (chipUrl ? `\nClick to open ${chipUrl}` : '') +
             (props.onOpenMilestones ? '\nUse ◆ to pick a milestone' : '')
@@ -4157,7 +4210,7 @@ function AssignChip(props: {
       ) : null}
       {twoLine && props.milestone ? (
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate">{project.name}</span>
+          <span className="truncate">{projectLabel(project)}</span>
           <span className="flex min-w-0 items-center gap-1 text-[10px] font-medium opacity-80">
             <span className="inline-block h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-current opacity-70" aria-hidden />
             <span className="truncate">{milestoneLabel(props.milestone)}</span>
@@ -4165,7 +4218,7 @@ function AssignChip(props: {
         </span>
       ) : (
         <span className="min-w-0 truncate leading-tight">
-          {fr ? 'FR' : project.name}
+          {fr ? 'FR' : projectLabel(project)}
         </span>
       )}
       </span>
@@ -4318,7 +4371,7 @@ function MilestoneMenu(props: {
     <div
       ref={ref}
       role="menu"
-      aria-label={`Milestones of ${props.project.name}`}
+      aria-label={`Milestones of ${projectLabel(props.project)}`}
       onClick={e => e.stopPropagation()}
       onKeyDown={onMenuKeyDown}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
@@ -4326,7 +4379,7 @@ function MilestoneMenu(props: {
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
-        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{props.project.name}</span>
+        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{projectLabel(props.project)}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
         {option(undefined, 'Whole project')}
@@ -4432,20 +4485,20 @@ function ProjectPicker(props: {
             <button
               className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] text-ink-800 transition hover:bg-ink-100"
               onClick={() => props.onPick(p.id)}
-              title={milestones.length ? `${p.name} (no specific milestone)` : p.name}
+              title={milestones.length ? `${projectLabel(p)} (no specific milestone)` : projectLabel(p)}
             >
               <span
                 className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/5"
                 style={{ background: p.color }}
               />
-              <span className="truncate">{p.name}</span>
+              <span className="truncate">{projectLabel(p)}</span>
             </button>
             {milestones.map(m => (
               <button
                 key={m.id}
                 className="group/ms flex w-full items-center gap-2 rounded-md py-1 pl-[30px] pr-2.5 text-left text-[12px] text-ink-600 transition hover:bg-ink-100 hover:text-ink-900"
                 onClick={() => props.onPick(p.id, m.id)}
-                title={`${p.name} · ${milestoneLabel(m)}`}
+                title={`${projectLabel(p)} · ${milestoneLabel(m)}`}
               >
                 <span
                   className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"

@@ -1,12 +1,14 @@
 export const CREATE_PLAN_FALLBACK = 'Could not create the plan. Try again.';
+export const NEXT_QUARTER_FALLBACK = 'Could not create the next quarter\'s plan. Try again.';
 
 /**
  * A readable message for a failed `POST /api/plans`: the JSON body's
  * `message`, else its `error`, when it's prose rather than a code like
  * `invalid_state`, markup or serialized JSON; else a generic line with the
- * status. Never blank, raw JSON or HTML.
+ * status (`fallback`, by default `CREATE_PLAN_FALLBACK`). Never blank, raw
+ * JSON or HTML.
  */
-export function createPlanErrorMessage(status: number, body: string): string {
+export function createPlanErrorMessage(status: number, body: string, fallback = CREATE_PLAN_FALLBACK): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
@@ -23,7 +25,7 @@ export function createPlanErrorMessage(status: number, body: string): string {
       }
     }
   }
-  return status ? `${CREATE_PLAN_FALLBACK} (HTTP ${status})` : CREATE_PLAN_FALLBACK;
+  return status ? `${fallback} (HTTP ${status})` : fallback;
 }
 
 function isCode(text: string): boolean {

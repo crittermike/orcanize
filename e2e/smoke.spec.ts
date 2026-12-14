@@ -46,9 +46,22 @@ test('person names and buffer fields have accessible names', async ({ page, requ
     await expect(dialog.getByRole('textbox', { name: `Note for ${row}`, exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: `Remove buffer ${row}`, exact: true })).toBeVisible();
   }
+  await dialog.getByRole('spinbutton', { name: 'Percent for On-call', exact: true }).fill('15');
+  await dialog.getByRole('textbox', { name: 'Note for On-call', exact: true }).fill('rotation');
   await dialog.getByRole('button', { name: 'Remove buffer On-call', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Remove buffer buffer 1', exact: true })).toBeVisible();
+
+  const toast = page.getByRole('status').filter({ hasText: 'Removed buffer' });
+  await expect(toast).toContainText('Removed buffer "On-call"');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('On-call');
+  await expect(dialog.getByRole('spinbutton', { name: 'Percent for On-call', exact: true })).toHaveValue('15');
+  await expect(dialog.getByRole('textbox', { name: 'Note for On-call', exact: true })).toHaveValue('rotation');
+
+  await dialog.getByRole('button', { name: 'Remove buffer buffer 2', exact: true }).click();
+  await expect(toast).toContainText('Removed buffer');
+  await expect(toast).not.toContainText('"');
 });
 
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
@@ -1015,6 +1028,14 @@ test('password and new-plan errors are announced and point their field at the me
   await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAccessibleDescription('Passwords do not match.');
   await expect(dialog.getByLabel('New password', { exact: true })).not.toHaveAttribute('aria-invalid');
+
+  const tooLong = 'x'.repeat(300);
+  await dialog.getByLabel('New password', { exact: true }).fill(tooLong);
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill(tooLong);
+  await dialog.getByRole('button', { name: 'Set password' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Password must be at most 256 characters.');
+  await expect(dialog.getByLabel('New password', { exact: true })).toHaveAccessibleDescription('Password must be at most 256 characters.');
+  expect((await (await request.get(`/api/plans/${slug}`)).json()).hasPassword).toBeFalsy();
   await page.keyboard.press('Escape');
 
   await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } });
@@ -1222,6 +1243,18 @@ test('a modified click on a Home recent plan opens it in a new tab', async ({ pa
   await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Recent tab');
 });
 
+test('a truncated Home recent plan shows its full name and slug on hover', async ({ page, request }) => {
+  const name = 'Long recent plan '.repeat(7).trim();
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue(name);
+  await page.goto('/');
+  const link = page.getByRole('link', { name: /Long recent plan/ });
+  await expect(link.getByTitle(name, { exact: true })).toBeVisible();
+  await expect(link.getByTitle(`/${slug}`, { exact: true })).toBeVisible();
+});
+
 test('project editor changes are their own undo steps', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -1419,4 +1452,48 @@ test('the extend preview of first responder work uses the dark mode amber', asyn
   await expect(preview).toHaveCount(1);
   await expect(preview).toHaveCSS('background-color', 'rgb(59, 50, 34)');
   await page.mouse.up();
+});
+
+test('the projects panel resizes from the keyboard and its toggle reports whether it is open', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Panel' } })).json();
+
+  await page.goto(`/${slug}`);
+  const toggle = page.getByRole('button', { name: 'Toggle projects panel' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  const grabber = page.getByRole('separator', { name: 'Resize projects panel' });
+  await expect(grabber).toHaveAttribute('aria-orientation', 'horizontal');
+  await expect(grabber).toHaveAttribute('aria-valuemin', '160');
+  const start = Number(await grabber.getAttribute('aria-valuenow'));
+
+  await grabber.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(grabber).toHaveAttribute('aria-valuenow', String(start + 24));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(grabber).toHaveAttribute('aria-valuenow', String(start - 24));
+  await page.keyboard.press('Home');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '160');
+  await page.keyboard.press('ArrowDown');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '160');
+  await page.keyboard.press('End');
+  const max = await grabber.getAttribute('aria-valuemax');
+  await expect(grabber).toHaveAttribute('aria-valuenow', max!);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(grabber).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  // In a short window the panel renders, announces and steps from the same clamped height.
+  await page.keyboard.press('End');
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await expect(grabber).toHaveAttribute('aria-valuemax', '280');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '280');
+  const panelBox = page.locator('[role="separator"][aria-label="Resize projects panel"] + div');
+  await expect.poll(async () => Math.round((await panelBox.boundingBox())!.height)).toBe(280);
+  await grabber.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(grabber).toHaveAttribute('aria-valuenow', '256');
 });

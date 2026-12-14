@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
-import { describeWorkAfterShip, milestoneLabel, type WorkAfterShip } from './milestones';
+import { describeWorkAfterShip, milestoneLabel, projectLabel, type WorkAfterShip } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
 import { scopeSourceFor, useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
@@ -8,6 +8,7 @@ import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
 import { PALETTE, colorName, inkFor } from './palette';
 import { safeHref } from './safeHref';
+import { personLabel } from './personLabel';
 
 /** Chip-style EM values offered in the picker. Must stay in sync with the
  *  EM_CHIPS used in Capacity.tsx (the picker logic mirrors what's there). */
@@ -327,7 +328,7 @@ function MilestonesSection(props: {
                   <ReleaseDatePicker
                     compact
                     value={m.releaseDate}
-                    name={`${project.name || 'Untitled project'} · ${label}`}
+                    name={`${projectLabel(project)} · ${label}`}
                     title="The date you've communicated this milestone will ship"
                     onChange={releaseDate => props.onUpdate(m.id, { releaseDate })}
                   />
@@ -487,7 +488,7 @@ export function ProjectEditModal(props: {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={project.name || 'Project'}
+        aria-label={projectLabel(project)}
         tabIndex={-1}
         className={
           'anim-pop-in w-full outline-none rounded-2xl border border-ink-200 bg-white shadow-2xl ' +
@@ -582,7 +583,7 @@ export function ProjectEditModal(props: {
             >
               <option value="">— None —</option>
               {props.people.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+                <option key={p.id} value={p.id}>{personLabel(p)}</option>
               ))}
             </select>
           </label>
@@ -591,7 +592,7 @@ export function ProjectEditModal(props: {
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Release date</span>
             <ReleaseDatePicker
               value={project.releaseDate}
-              name={project.name || 'Untitled project'}
+              name={projectLabel(project)}
               onChange={releaseDate => props.onUpdate({ releaseDate })}
             />
             {projectLate && <WorkAfterShipNote work={projectLate} />}
