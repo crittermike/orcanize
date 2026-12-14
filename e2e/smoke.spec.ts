@@ -192,6 +192,29 @@ test('a plan with no people shows an add-person hint in both orientations', asyn
   await expect(page.getByText('in the header to add a person.')).toHaveCount(0);
 });
 
+test('weeks-as-rows scrolls the current iteration below the no-people hint', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const iterations = Array.from({ length: 30 }, (_, i) => ({
+    id: `i${i}`,
+    startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + (i - 10) * 14)),
+  }));
+  const state = { title: 'No team', people: [], projects: [], iterations, assignments: [] };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'No team', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const hint = page.getByText('in the header to add a person.');
+  await expect(hint).toBeInViewport();
+  const current = page.locator('[data-iter-id="i10"]').first();
+  await expect(current).toBeInViewport();
+  const hintBox = (await page.locator('[data-sticky-hint]').boundingBox())!;
+  const currentBox = (await current.boundingBox())!;
+  expect(currentBox.y).toBeGreaterThanOrEqual(hintBox.y + hintBox.height - 1);
+});
+
 test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
 

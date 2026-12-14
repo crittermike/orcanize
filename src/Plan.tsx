@@ -1243,7 +1243,10 @@ function PlanView({
     if (transposed) {
       const header = scroller.querySelector('thead')?.getBoundingClientRect();
       if (!header) return;
-      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + t.top - header.bottom) });
+      // The no-people hint sticks below the header, so start the iteration below it too.
+      const hint = scroller.querySelector('[data-sticky-hint]')?.getBoundingClientRect();
+      const top = hint ? header.bottom + hint.height : header.bottom;
+      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + t.top - top) });
     } else {
       const corner = scroller.querySelector('thead th')?.getBoundingClientRect();
       if (!corner) return;
@@ -3524,6 +3527,7 @@ function ChartTransposed(props: {
             <tr>
               <td
                 colSpan={4 + state.people.length}
+                data-sticky-hint={state.iterations.length > 0 ? '' : undefined}
                 className={
                   state.iterations.length > 0
                     ? 'sticky top-9 z-[15] border-b border-ink-200 bg-white px-6 py-4 text-center text-[13px] text-ink-500'
