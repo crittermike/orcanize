@@ -9,6 +9,7 @@ import { useModalFocus } from './useModalFocus';
 import { PALETTE, colorName, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
+import { commitCustomEm, customEmText } from './emCustom';
 
 /** Chip-style EM values offered in the picker. Must stay in sync with the
  *  EM_CHIPS used in Capacity.tsx (the picker logic mirrors what's there). */
@@ -177,23 +178,22 @@ function EmPicker({
   onChange: (n: number | undefined) => void;
   labelledBy?: string;
 }) {
-  const isCustom = value != null && !EM_CHIPS.includes(value);
-  const [customStr, setCustomStr] = useState<string>(() =>
-    isCustom ? String(value) : ''
-  );
+  const [customStr, setCustomStr] = useState<string>(() => customEmText(value, EM_CHIPS));
   useEffect(() => {
-    if (value != null && !EM_CHIPS.includes(value)) setCustomStr(String(value));
-    else setCustomStr('');
+    setCustomStr(customEmText(value, EM_CHIPS));
   }, [value]);
 
-  const commitCustom = () => {
-    if (customStr === '') return;
-    const n = parseFloat(customStr);
-    if (!isFinite(n) || n < 0) {
-      setCustomStr('');
-      return;
+  const commitCustom = (input: HTMLInputElement) => {
+    const result = commitCustomEm(customStr, value, EM_CHIPS, input.validity.badInput);
+    if (result.type === 'reset') {
+      // Malformed text leaves the state at '', so React wouldn't clear it.
+      input.value = result.text;
+      setCustomStr(result.text);
+    } else if (result.type === 'change') {
+      // Also sync the box when the value doesn't change, which skips the effect.
+      setCustomStr(customEmText(result.value, EM_CHIPS));
+      onChange(result.value);
     }
-    onChange(n);
   };
 
   return (
@@ -222,7 +222,7 @@ function EmPicker({
           min={0}
           value={customStr}
           onChange={e => setCustomStr(e.target.value)}
-          onBlur={commitCustom}
+          onBlur={e => commitCustom(e.currentTarget)}
           onKeyDown={e => {
             if (e.key === 'Enter') {
               e.preventDefault();
