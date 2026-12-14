@@ -1007,6 +1007,7 @@ function PlanView({
     setState(s => ({ ...s, assignments: s.assignments.filter(a => a.id !== id) }));
   };
   const clearAssignments = () => {
+    if (stateRef.current.assignments.length === 0) return;
     pushUndo();
     showUndoToast('Cleared chart');
     setState(s => ({ ...s, assignments: [] }));

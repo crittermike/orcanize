@@ -931,6 +931,30 @@ test('a plan name left blank goes back to its name without an undo step', async 
   await expect.poll(titleOf).toBe('Q1 plan');
 });
 
+test('clear chart on an empty chart does nothing', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty clear' } })).json();
+  const titleOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.title;
+
+  await page.goto(`/${slug}`);
+  const name = page.getByRole('textbox', { name: 'Plan name' });
+  await expect(name).toHaveValue('Empty clear');
+  await name.fill('Renamed');
+  await name.press('Tab');
+  await expect.poll(titleOf).toBe('Renamed');
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const redo = page.getByRole('button', { name: 'Redo' });
+  await undo.click();
+  await expect(name).toHaveValue('Empty clear');
+  await expect(redo).toBeEnabled();
+  await expect(undo).toBeDisabled();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Clear chart' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cleared chart' })).toHaveCount(0);
+  await expect(redo).toBeEnabled();
+  await expect(undo).toBeDisabled();
+});
+
 test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo notes' } })).json();
   const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
