@@ -127,16 +127,21 @@ export function ColorPopover(props: {
     };
   }, [props]);
 
-  const w = 200;
-  const { top, left, maxHeight } = placePopover(
-    props.rect, { width: w, height: 100 }, { width: window.innerWidth, height: window.innerHeight }, 6,
+  // 28 px swatches in 5 columns with 8 px gaps, inside p-3 and a 1 px border.
+  const rows = Math.ceil(PALETTE.length / 5);
+  const h = rows * 28 + (rows - 1) * 8 + 2 * 12 + 2;
+  const { top, left, width, maxHeight } = placePopover(
+    props.rect, { width: 200, height: h }, { width: window.innerWidth, height: window.innerHeight }, 6,
   );
 
   return (
     <div
       ref={ref}
-      className="anim-pop-in fixed z-50 overflow-y-auto rounded-xl border border-ink-200 bg-white p-3 shadow-2xl"
-      style={{ top, left, width: w, maxHeight }}
+      className={
+        'anim-pop-in fixed z-50 rounded-xl border border-ink-200 bg-white p-3 shadow-2xl' +
+        (maxHeight < h ? ' overflow-y-auto' : '')
+      }
+      style={{ top, left, width, maxHeight: maxHeight < h ? maxHeight : undefined }}
       role="group"
       aria-label="Project color"
     >

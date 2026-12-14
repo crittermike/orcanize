@@ -4368,7 +4368,7 @@ function MilestoneMenu(props: {
   const milestones = props.project.milestones ?? [];
   const w = 260;
   const h = Math.min(320, 64 + (milestones.length + 1) * 30);
-  const { top, left, maxHeight } = placePopover(
+  const { top, left, width, maxHeight } = placePopover(
     props.rect, { width: w, height: h }, { width: window.innerWidth, height: window.innerHeight }, 4, -8,
   );
 
@@ -4402,7 +4402,7 @@ function MilestoneMenu(props: {
       onClick={e => e.stopPropagation()}
       onKeyDown={onMenuKeyDown}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
-      style={{ top, left, width: w, maxHeight }}
+      style={{ top, left, width, maxHeight }}
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
@@ -4471,7 +4471,7 @@ function ProjectPicker(props: {
 
   const w = 280;
   const h = 340;
-  const { top, left, maxHeight } = placePopover(
+  const { top, left, width, maxHeight } = placePopover(
     props.rect, { width: w, height: h }, { width: window.innerWidth, height: window.innerHeight }, 6,
   );
 
@@ -4479,7 +4479,7 @@ function ProjectPicker(props: {
     <div
       ref={ref}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
-      style={{ top, left, width: w, maxHeight }}
+      style={{ top, left, width, maxHeight }}
     >
       <div className="border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <input
