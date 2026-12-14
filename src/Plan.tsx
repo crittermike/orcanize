@@ -50,6 +50,7 @@ import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
 import { parseSlugInput } from './slugInput';
 import { personLabel } from './personLabel';
+import { placePopover } from './popoverPosition';
 import {
   DEFAULT_PANEL,
   PANEL_KEY_STEP,
@@ -4369,11 +4370,9 @@ function MilestoneMenu(props: {
   const milestones = props.project.milestones ?? [];
   const w = 260;
   const h = Math.min(320, 64 + (milestones.length + 1) * 30);
-  let top = props.rect.bottom + 4;
-  let left = props.rect.left - 8;
-  if (top + h > window.innerHeight) top = props.rect.top - h - 4;
-  if (left + w > window.innerWidth) left = window.innerWidth - w - 8;
-  if (left < 8) left = 8;
+  const { top, left, width, maxHeight } = placePopover(
+    props.rect, { width: w, height: h }, { width: window.innerWidth, height: window.innerHeight }, 4, -8,
+  );
 
   const option = (id: ID | undefined, label: string, extra?: React.ReactNode) => {
     const selected = props.currentId === id;
@@ -4405,7 +4404,7 @@ function MilestoneMenu(props: {
       onClick={e => e.stopPropagation()}
       onKeyDown={onMenuKeyDown}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
-      style={{ top, left, width: w, maxHeight: h }}
+      style={{ top, left, width, maxHeight }}
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
@@ -4468,16 +4467,15 @@ function ProjectPicker(props: {
 
   const w = 280;
   const h = 340;
-  let top = props.rect.bottom + 6;
-  let left = props.rect.left;
-  if (top + h > window.innerHeight) top = props.rect.top - h - 6;
-  if (left + w > window.innerWidth) left = window.innerWidth - w - 8;
+  const { top, left, width, maxHeight } = placePopover(
+    props.rect, { width: w, height: h }, { width: window.innerWidth, height: window.innerHeight }, 6,
+  );
 
   return (
     <div
       ref={ref}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
-      style={{ top, left, width: w, maxHeight: h }}
+      style={{ top, left, width, maxHeight }}
     >
       <div className="border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <input

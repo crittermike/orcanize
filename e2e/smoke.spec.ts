@@ -1430,6 +1430,12 @@ test('the project color picker names its swatches and works from the keyboard', 
   await expect(swatches.getByRole('button', { name: 'blue' })).toBeFocused();
   await expect(swatches.getByRole('button', { name: 'blue' })).toHaveAttribute('aria-pressed', 'true');
   await expect(swatches.getByRole('button', { name: 'rose' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await swatches.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+  const box = (await swatches.boundingBox())!;
+  for (const swatch of await swatches.getByRole('button').all()) {
+    const b = (await swatch.boundingBox())!;
+    expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height);
+  }
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
