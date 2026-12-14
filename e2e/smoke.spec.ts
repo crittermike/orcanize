@@ -1728,3 +1728,24 @@ test('a whitespace-only person name reads "Unnamed person" in both orientations'
     await expect(page.locator('td[title^="Unnamed person: Exports · 1 wk"]')).toHaveCount(1);
   }
 });
+
+test('a collapsed iteration tooltip names a blank project "Untitled project" in both orientations', async ({ page, request }) => {
+  // A past iteration renders collapsed.
+  const state = {
+    title: 'Blank project',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: ' ', color: 'blue' }],
+    iterations: [{ id: 'i0', startDate: '2020-01-06' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i0:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Blank project', state } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.locator('td[title^="Ada: Untitled project · 1 wk"]')).toHaveCount(1);
+  }
+});
