@@ -982,6 +982,33 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
 });
 
+test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Redo shortcut' } })).json();
+  const buffersOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(buffersOf).toBe(1);
+
+  await page.keyboard.press('Control+KeyZ');
+  await expect.poll(buffersOf).toBe(0);
+  await page.keyboard.press('Control+Shift+KeyZ');
+  await expect.poll(buffersOf).toBe(1);
+
+  // Caps Lock: Ctrl+Z reports an uppercase key without Shift.
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', code: 'KeyZ', ctrlKey: true, bubbles: true }));
+  });
+  await expect.poll(buffersOf).toBe(0);
+  await page.keyboard.press('Control+KeyY');
+  await expect.poll(buffersOf).toBe(1);
+});
+
 test('quarter setup number fields add one undo step per edit, not per keystroke', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo numbers' } })).json();
   const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
