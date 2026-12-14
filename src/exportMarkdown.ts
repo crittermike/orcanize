@@ -1,4 +1,4 @@
-import { fmtNum, type CapacityInfo } from './capacityShared.ts';
+import { bufferRowNames, fmtNum, type CapacityInfo } from './capacityShared.ts';
 import { milestoneLabel } from './milestones.ts';
 import type { PlanState, Project } from './types.ts';
 
@@ -44,10 +44,11 @@ export function exportPlanMarkdown(
     lines.push(`- Weeks per EM: ${quarter.weeksPerEM}`);
     if (quarter.buffers.length > 0) {
       lines.push('- Buffers:');
-      for (const b of quarter.buffers) {
+      const names = bufferRowNames(quarter.buffers);
+      quarter.buffers.forEach((b, i) => {
         const note = b.note?.trim() ? ` — ${b.note.trim()}` : '';
-        lines.push(`  - ${b.label}: ${fmtNum(b.pct)}%${note}`);
-      }
+        lines.push(`  - ${names[i]}: ${fmtNum(b.pct)}%${note}`);
+      });
     }
     lines.push('');
   }
