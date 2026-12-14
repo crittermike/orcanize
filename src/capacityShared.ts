@@ -138,6 +138,12 @@ export function fmtNum(n: number, maxDecimals = 1): string {
   return rounded.toString();
 }
 
+/** Hover text for a descoped project's row: its full name, plus its estimate when set. */
+export function descopedTitle(p: Pick<Project, 'name' | 'estimateEM'>): string {
+  const name = projectLabel(p);
+  return p.estimateEM != null ? `${name} — ${fmtNum(p.estimateEM)} EM` : name;
+}
+
 export type BarSegment = {
   id: string;
   name: string;

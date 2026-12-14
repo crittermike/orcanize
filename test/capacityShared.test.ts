@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -306,4 +306,11 @@ test('bufferRowNames keeps names unique when a label matches a generated name', 
     bufferRowNames([{ label: 'A (buffer 3)' }, { label: 'x' }, { label: 'a' }, { label: 'A' }]),
     ['A (buffer 3) (buffer 1)', 'x', 'a (buffer 3) (buffer 3)', 'A (buffer 4)'],
   );
+});
+
+test('descopedTitle shows the full name and the estimate when set', () => {
+  assert.equal(descopedTitle({ name: 'Customer billing export overhaul', estimateEM: 3 }), 'Customer billing export overhaul — 3 EM');
+  assert.equal(descopedTitle({ name: 'Search', estimateEM: 1.25 }), 'Search — 1.3 EM');
+  assert.equal(descopedTitle({ name: 'Search' }), 'Search');
+  assert.equal(descopedTitle({ name: '  ' }), 'Untitled project');
 });
