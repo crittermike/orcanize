@@ -319,6 +319,45 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await expect.poll(savedMilestone).toBe('m2');
 });
 
+test('re-choosing a chip’s current milestone records no undo step in either orientation', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Same milestone',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }, { id: 'm2', name: 'GA' }] }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Same milestone', state } })).json();
+  const savedMilestone = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments[0].milestoneId;
+
+  await page.goto(`/${slug}`);
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const change = (name: string) => page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – ${name} for Ada, `) });
+  const choose = async (current: string, next: string) => {
+    await change(current).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitemradio', { name: next }).click();
+    await expect(page.getByRole('menu')).toBeHidden();
+  };
+
+  await choose('Beta', 'Beta');
+  await expect(undo).toBeDisabled();
+  await choose('Beta', 'GA');
+  await expect.poll(savedMilestone).toBe('m2');
+  await undo.click();
+  await expect.poll(savedMilestone).toBe('m1');
+  await expect(undo).toBeDisabled();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await choose('Beta', 'Beta');
+  await expect(undo).toBeDisabled();
+});
+
 test('week note editors name their week in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Notes' } })).json();
   const notes = page.getByRole('button', { name: /^Note for week of / });

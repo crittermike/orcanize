@@ -781,6 +781,7 @@ function PlanView({
     setState(s => removeMilestoneFromState(s, projectId, milestoneId));
   };
   const setAssignmentMilestone = (assignmentId: ID, milestoneId: ID | undefined) => {
+    if (setAssignmentMilestoneInState(stateRef.current, assignmentId, milestoneId) === stateRef.current) return;
     pushUndo();
     setState(s => setAssignmentMilestoneInState(s, assignmentId, milestoneId));
   };
