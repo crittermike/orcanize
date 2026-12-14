@@ -467,7 +467,8 @@ function PlanView({
 }) {
   // Set page title to plan name
   useEffect(() => {
-    document.title = state.title ? `${state.title} — Allocation Planner` : 'Allocation Planner';
+    const name = state.title.trim();
+    document.title = name ? `${name} — Allocation Planner` : 'Allocation Planner';
     return () => { document.title = 'Allocation Planner'; };
   }, [state.title]);
 
@@ -609,6 +610,17 @@ function PlanView({
     textEntryRef.current = null;
     if (entry && textEditChanged(entry.before, entry.after)) pushEntry(entry);
   }, [pushEntry]);
+  // A plan name left blank goes back to the name it had on focus, with no undo step.
+  const onTitleBlur = useCallback(() => {
+    const entry = textEntryRef.current;
+    if (!entry || stateRef.current.title.trim()) {
+      onTextBlur();
+      return;
+    }
+    textEntryRef.current = null;
+    const title = entry.before.title;
+    setPlanState(s => (s.title === title ? s : { ...s, title }));
+  }, [onTextBlur, setPlanState]);
 
   // For number fields: one undo step per focused edit, started before its first change
   const numberEditRef = useRef<{ active: boolean; entry: UndoEntry | null }>({ active: false, entry: null });
@@ -1320,11 +1332,12 @@ function PlanView({
         <input
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
           aria-label="Plan name"
+          placeholder="Plan name"
           value={state.title}
           maxLength={MAX_PLAN_NAME_LENGTH}
           onChange={e => setTitle(e.target.value)}
           onFocus={onTextFocus}
-          onBlur={onTextBlur}
+          onBlur={onTitleBlur}
         />
         {copiedMd && (
           <span className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 text-[11px] font-medium text-emerald-700">
