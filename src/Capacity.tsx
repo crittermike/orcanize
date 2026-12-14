@@ -910,7 +910,7 @@ function InitiativeRow({
           <button
             type="button"
             onClick={onEdit}
-            title="Edit project"
+            title={`${label} — click to edit`}
             className="inline-flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left"
           >
             <span
