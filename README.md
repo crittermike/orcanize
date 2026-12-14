@@ -59,7 +59,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the build, `npm test` and the s
 
 A `Dockerfile` and `fly.toml` are included. SQLite lives on a Fly volume mounted at `/data`.
 
-Every push to `main` deploys automatically once CI passes: the `deploy` job in `.github/workflows/ci.yml` runs `flyctl deploy --remote-only` with the `FLY_API_TOKEN` repository secret. To set it up, add a Fly API token (`fly tokens create deploy`) as that secret. To set up the app, or to deploy by hand:
+`main` deploys automatically once CI passes: the `deploy` job in `.github/workflows/ci.yml` runs `flyctl deploy --remote-only` with the `FLY_API_TOKEN` repository secret. A run whose commit is no longer the latest on `main` skips the deploy, since the newer commit's run deploys instead. To set it up, add a Fly API token (`fly tokens create deploy`) as that secret. To set up the app, or to deploy by hand:
 
 ```bash
 # 1. Install flyctl: https://fly.io/docs/flyctl/install/
