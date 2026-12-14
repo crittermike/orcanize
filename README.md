@@ -69,6 +69,7 @@ When a project's URL is a GitHub issue that the server can read, the project edi
 
 History comes from GitHub's record of sub-issues being added, removed, closed, and reopened, so a newly linked issue shows its full history right away. Counting rules:
 
+- Scope is measured in points: each issue's `Points` field on any GitHub project board it's on. An issue without a positive numeric `Points` value counts as 3.
 - Only sub-issues without sub-issues of their own count, so parent issues aren't counted twice.
 - Closed as completed counts as finished. Closed as not planned or duplicate, or removed, reduces scope instead.
 - Work starts when the first issue is finished. New issues before that are planning, not creep. Splits and moves between milestones aren't creep either.
@@ -77,7 +78,7 @@ To turn it on, give the server a GitHub token:
 
 | Variable | Purpose |
 |---|---|
-| `GITHUB_TOKEN` | Fine-grained personal access token with read-only **Issues** access to the repos you track. Without it, the feature is off. |
+| `GITHUB_TOKEN` | Fine-grained personal access token with read-only **Issues** access to the repos you track, plus read access to the organization's **Projects** so issues' `Points` can be read. Without Projects access, scope still loads but every issue counts as 3 points, and the scope view shows a warning. Without a token, the feature is off. |
 | `GITHUB_SCOPE_REPOS` | Optional comma-separated allowlist, e.g. `github/security-products-enablement`. Issues in other repos are ignored. |
 
 Locally, put them in `.env` at the repo root (it's gitignored) and restart `npm run dev`. On Fly.io, use `fly secrets set GITHUB_TOKEN=… GITHUB_SCOPE_REPOS=…`.
