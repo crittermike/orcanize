@@ -38,7 +38,7 @@ import { canUndoToast, removedBufferMessage, toastName, type UndoToast as UndoTo
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
-import { completeDateInput, currentWeekId as findCurrentWeekId } from './weeks';
+import { completeDateInput, currentWeekId as findCurrentWeekId, withIterationStart } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
@@ -914,18 +914,12 @@ function PlanView({
     });
   };
   const setIterationStart = (id: ID, isoDate: string) => {
+    const current = stateRef.current.iterations;
+    if (withIterationStart(current, id, isoDate) === current) return;
     pushUndo();
     setState(s => {
-      const d = parseISODate(isoDate);
-      if (isNaN(d.getTime())) return s;
-      const anchor = mondayOf(d);
-      const anchorIdx = s.iterations.findIndex(i => i.id === id);
-      if (anchorIdx === -1) return s;
-      const next = s.iterations.map((iter, idx) => ({
-        ...iter,
-        startDate: toISODate(addDays(anchor, (idx - anchorIdx) * 14)),
-      }));
-      return { ...s, iterations: next };
+      const iterations = withIterationStart(s.iterations, id, isoDate);
+      return iterations === s.iterations ? s : { ...s, iterations };
     });
   };
   const removeIteration = (iterationId: ID) => {
