@@ -14,7 +14,7 @@ import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv } from './exportCsv';
 import { isFlagOn } from './featureFlags';
-import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -800,7 +800,7 @@ function PlanView({
   const moveProjectToIndex = (id: ID, targetIndex: number) => {
     pushUndo();
     setState(s => {
-      const active = sortByPriority(s.projects.filter(p => !p.descoped), s.projects);
+      const active = activeProjects(s.projects);
       const fromIdx = active.findIndex(p => p.id === id);
       if (fromIdx === -1) return s;
       let toIdx = Math.max(0, Math.min(active.length - 1, targetIndex));
@@ -1122,7 +1122,7 @@ function PlanView({
   };
 
   const activeInitiatives = useMemo(
-    () => sortByPriority(state.projects.filter(p => !p.descoped), state.projects),
+    () => activeProjects(state.projects),
     [state.projects],
   );
   const descopedInitiatives = useMemo(
@@ -2754,7 +2754,7 @@ function Chart(props: {
       {picker && (
         <ProjectPicker
           rect={picker.rect}
-          projects={state.projects.filter(p => !p.descoped)}
+          projects={activeProjects(state.projects)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -3838,7 +3838,7 @@ function ChartTransposed(props: {
       {picker && (
         <ProjectPicker
           rect={picker.rect}
-          projects={state.projects.filter(p => !p.descoped)}
+          projects={activeProjects(state.projects)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -210,6 +210,16 @@ test('sortByPriority keeps allProjects order for equal or missing priorities', (
   const active = [all[3], all[2], all[1], all[0]];
 
   assert.deepEqual(sortByPriority(active, all).map(p => p.id), ['b', 'd', 'a', 'c']);
+});
+
+test('activeProjects drops descoped projects and lists the rest by priority', () => {
+  const all = [
+    { id: 'a', name: 'A', color: 'c', priority: 2 },
+    { id: 'b', name: 'B', color: 'c', priority: 3 },
+    { id: 'x', name: 'X', color: 'c', priority: 0, descoped: true },
+    { id: 'c', name: 'C', color: 'c', priority: 1 },
+  ] as Project[];
+  assert.deepEqual(activeProjects(all).map(p => p.id), ['c', 'a', 'b']);
 });
 
 test('sortByPriority does not mutate its input', () => {
