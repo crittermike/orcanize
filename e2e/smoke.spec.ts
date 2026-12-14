@@ -170,6 +170,28 @@ test('add and remove person buttons have accessible names in both orientations',
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
 });
 
+test('a plan with no people shows an add-person hint in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty team' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+
+  await page.goto(`/${slug}`);
+  await expect(names.first()).toHaveValue('Person 1');
+  for (let i = await names.count(); i > 0; i--) {
+    await page.getByRole('button', { name: `Remove ${await names.first().inputValue()}`, exact: true }).click();
+    await expect(names).toHaveCount(i - 1);
+  }
+  await expect(page.getByText('Add a person above to get started.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.getByText('in the header to add a person.')).toBeInViewport();
+  await expect(page.getByText('to add 2 weeks.')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add person', exact: true }).click();
+  await expect(names).toHaveCount(1);
+  await expect(page.getByText('in the header to add a person.')).toHaveCount(0);
+});
+
 test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
 

@@ -3520,13 +3520,26 @@ function ChartTransposed(props: {
           </tr>
         </thead>
         <tbody>
-          {state.iterations.length === 0 && (
+          {(state.people.length === 0 || state.iterations.length === 0) && (
             <tr>
               <td
                 colSpan={4 + state.people.length}
-                className="px-6 py-10 text-center text-[13px] text-ink-500"
+                className={
+                  state.iterations.length > 0
+                    ? 'sticky top-9 z-[15] border-b border-ink-200 bg-white px-6 py-4 text-center text-[13px] text-ink-500'
+                    : 'px-6 py-10 text-center text-[13px] text-ink-500'
+                }
               >
-                Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> to add 2 weeks.
+                {state.people.length === 0 && (
+                  <div>
+                    Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> in the header to add a person.
+                  </div>
+                )}
+                {state.iterations.length === 0 && (
+                  <div className={state.people.length === 0 ? 'mt-2' : undefined}>
+                    Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> to add 2 weeks.
+                  </div>
+                )}
               </td>
             </tr>
           )}
