@@ -18,3 +18,9 @@ export function removedBufferMessage(label: string | undefined): string {
   const name = toastName(label, '');
   return name ? `Removed buffer "${name}"` : 'Removed buffer';
 }
+
+// Toast for a removed iteration, numbered like its Remove button (1-based position before removal).
+export function removedIterationMessage(iterations: readonly { id: string }[], iterationId: string): string {
+  const idx = iterations.findIndex(it => it.id === iterationId);
+  return idx < 0 ? 'Removed iteration' : `Removed iteration ${idx + 1}`;
+}

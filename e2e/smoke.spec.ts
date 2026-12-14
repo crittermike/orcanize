@@ -1271,6 +1271,7 @@ test('iteration header controls name their iteration in both orientations', asyn
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Remove iteration 2', exact: true }).click();
+  await expect(page.getByText('Removed iteration 2', { exact: true })).toBeVisible();
   await expect.poll(iterationCount).toBe(before - 1);
 });
 

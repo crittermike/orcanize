@@ -34,7 +34,7 @@ import {
 import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
-import { canUndoToast, removedBufferMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
+import { canUndoToast, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
@@ -926,7 +926,7 @@ function PlanView({
   };
   const removeIteration = (iterationId: ID) => {
     pushUndo();
-    showUndoToast('Removed iteration');
+    showUndoToast(removedIterationMessage(stateRef.current.iterations, iterationId));
     setState(s => {
       const weekIds = new Set([`${iterationId}:0`, `${iterationId}:1`]);
       let weekNotes = s.weekNotes;
