@@ -14,7 +14,7 @@ import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv } from './exportCsv';
 import { isFlagOn } from './featureFlags';
-import { FR_ID, PTO_ID, UNAVAILABLE_ID, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList, sortByPriority } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -26,6 +26,7 @@ import {
   workAfterShip as findWorkAfterShip,
   removeMilestone as removeMilestoneFromState,
   projectLabel,
+  filterPickerProjects,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
   withAssignmentAdded,
@@ -35,11 +36,11 @@ import {
 import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
-import { canUndoToast, removedBufferMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
+import { canUndoToast, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
-import { completeDateInput, currentWeekId as findCurrentWeekId } from './weeks';
+import { completeDateInput, currentWeekId as findCurrentWeekId, withIterationStart } from './weeks';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
@@ -48,6 +49,8 @@ import { useModalFocus } from './useModalFocus';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
+import { parseSlugInput } from './slugInput';
+import { personLabel } from './personLabel';
 import {
   DEFAULT_PANEL,
   PANEL_KEY_STEP,
@@ -408,6 +411,7 @@ function UnlockPrompt({
           <span className="sr-only">Password</span>
           <input
             type="password"
+            autoComplete="current-password"
             autoFocus
             value={pw}
             onChange={e => setPw(e.target.value)}
@@ -468,7 +472,8 @@ function PlanView({
 }) {
   // Set page title to plan name
   useEffect(() => {
-    document.title = state.title ? `${state.title} — Allocation Planner` : 'Allocation Planner';
+    const name = state.title.trim();
+    document.title = name ? `${name} — Allocation Planner` : 'Allocation Planner';
     return () => { document.title = 'Allocation Planner'; };
   }, [state.title]);
 
@@ -611,6 +616,17 @@ function PlanView({
     textEntryRef.current = null;
     if (entry && textEditChanged(entry.before, entry.after)) pushEntry(entry);
   }, [pushEntry]);
+  // A plan name left blank goes back to the name it had on focus, with no undo step.
+  const onTitleBlur = useCallback(() => {
+    const entry = textEntryRef.current;
+    if (!entry || stateRef.current.title.trim()) {
+      onTextBlur();
+      return;
+    }
+    textEntryRef.current = null;
+    const title = entry.before.title;
+    setPlanState(s => (s.title === title ? s : { ...s, title }));
+  }, [onTextBlur, setPlanState]);
 
   // For number fields: one undo step per focused edit, started before its first change
   const numberEditRef = useRef<{ active: boolean; entry: UndoEntry | null }>({ active: false, entry: null });
@@ -769,6 +785,7 @@ function PlanView({
     setState(s => removeMilestoneFromState(s, projectId, milestoneId));
   };
   const setAssignmentMilestone = (assignmentId: ID, milestoneId: ID | undefined) => {
+    if (setAssignmentMilestoneInState(stateRef.current, assignmentId, milestoneId) === stateRef.current) return;
     pushUndo();
     setState(s => setAssignmentMilestoneInState(s, assignmentId, milestoneId));
   };
@@ -789,7 +806,7 @@ function PlanView({
   const moveProjectToIndex = (id: ID, targetIndex: number) => {
     pushUndo();
     setState(s => {
-      const active = sortByPriority(s.projects.filter(p => !p.descoped), s.projects);
+      const active = activeProjects(s.projects);
       const fromIdx = active.findIndex(p => p.id === id);
       if (fromIdx === -1) return s;
       let toIdx = Math.max(0, Math.min(active.length - 1, targetIndex));
@@ -902,23 +919,17 @@ function PlanView({
     });
   };
   const setIterationStart = (id: ID, isoDate: string) => {
+    const current = stateRef.current.iterations;
+    if (withIterationStart(current, id, isoDate) === current) return;
     pushUndo();
     setState(s => {
-      const d = parseISODate(isoDate);
-      if (isNaN(d.getTime())) return s;
-      const anchor = mondayOf(d);
-      const anchorIdx = s.iterations.findIndex(i => i.id === id);
-      if (anchorIdx === -1) return s;
-      const next = s.iterations.map((iter, idx) => ({
-        ...iter,
-        startDate: toISODate(addDays(anchor, (idx - anchorIdx) * 14)),
-      }));
-      return { ...s, iterations: next };
+      const iterations = withIterationStart(s.iterations, id, isoDate);
+      return iterations === s.iterations ? s : { ...s, iterations };
     });
   };
   const removeIteration = (iterationId: ID) => {
     pushUndo();
-    showUndoToast('Removed iteration');
+    showUndoToast(removedIterationMessage(stateRef.current.iterations, iterationId));
     setState(s => {
       const weekIds = new Set([`${iterationId}:0`, `${iterationId}:1`]);
       let weekNotes = s.weekNotes;
@@ -999,6 +1010,7 @@ function PlanView({
     setState(s => ({ ...s, assignments: s.assignments.filter(a => a.id !== id) }));
   };
   const clearAssignments = () => {
+    if (stateRef.current.assignments.length === 0) return;
     pushUndo();
     showUndoToast('Cleared chart');
     setState(s => ({ ...s, assignments: [] }));
@@ -1111,7 +1123,7 @@ function PlanView({
   };
 
   const activeInitiatives = useMemo(
-    () => sortByPriority(state.projects.filter(p => !p.descoped), state.projects),
+    () => activeProjects(state.projects),
     [state.projects],
   );
   const descopedInitiatives = useMemo(
@@ -1188,12 +1200,13 @@ function PlanView({
     }
   }, [state]);
   const changeUrl = useCallback(async () => {
-    const newSlug = window.prompt(
+    const input = window.prompt(
       'Change this plan’s URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):',
       slug,
     );
-    if (newSlug === null || newSlug === slug) return;
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug) || newSlug.length > 80) {
+    if (input === null || input.trim().toLowerCase() === slug) return;
+    const newSlug = parseSlugInput(input);
+    if (newSlug === null) {
       window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
       return;
     }
@@ -1234,7 +1247,10 @@ function PlanView({
     if (transposed) {
       const header = scroller.querySelector('thead')?.getBoundingClientRect();
       if (!header) return;
-      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + t.top - header.bottom) });
+      // The no-people hint sticks below the header, so start the iteration below it too.
+      const hint = scroller.querySelector('[data-sticky-hint]')?.getBoundingClientRect();
+      const top = hint ? header.bottom + hint.height : header.bottom;
+      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + t.top - top) });
     } else {
       const corner = scroller.querySelector('thead th')?.getBoundingClientRect();
       if (!corner) return;
@@ -1322,11 +1338,12 @@ function PlanView({
         <input
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
           aria-label="Plan name"
+          placeholder="Plan name"
           value={state.title}
           maxLength={MAX_PLAN_NAME_LENGTH}
           onChange={e => setTitle(e.target.value)}
           onFocus={onTextFocus}
-          onBlur={onTextBlur}
+          onBlur={onTitleBlur}
         />
         {copiedMd && (
           <span className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 text-[11px] font-medium text-emerald-700">
@@ -1967,6 +1984,7 @@ function PasswordDialog(props: {
             <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">Current password</span>
             <input
               type="password"
+              autoComplete="current-password"
               ref={firstFieldRef}
               value={currentPw}
               onChange={e => setCurrentPw(e.target.value)}
@@ -1982,6 +2000,7 @@ function PasswordDialog(props: {
               <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">New password</span>
               <input
                 type="password"
+                autoComplete="new-password"
                 ref={hasPassword ? undefined : firstFieldRef}
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
@@ -1993,6 +2012,7 @@ function PasswordDialog(props: {
               <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">Confirm new password</span>
               <input
                 type="password"
+                autoComplete="new-password"
                 value={confirmPw}
                 onChange={e => setConfirmPw(e.target.value)}
                 {...errProps('confirm')}
@@ -2598,7 +2618,7 @@ function Chart(props: {
                       disabled={rowIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move up"
-                      aria-label={`Move ${person.name || 'person'} up`}
+                      aria-label={`Move ${personLabel(person)} up`}
                     >▲</button>
                     <button
                       type="button"
@@ -2606,13 +2626,13 @@ function Chart(props: {
                       disabled={rowIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move down"
-                      aria-label={`Move ${person.name || 'person'} down`}
+                      aria-label={`Move ${personLabel(person)} down`}
                     >▼</button>
                   </div>
                   <IconButton
                     danger
                     title="Remove person"
-                    ariaLabel={`Remove ${person.name || 'person'}`}
+                    ariaLabel={`Remove ${personLabel(person)}`}
                     className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -2633,7 +2653,7 @@ function Chart(props: {
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
                       assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
-                      personName={person.name}
+                      personName={personLabel(person)}
                     />
                   );
                 }
@@ -2656,7 +2676,7 @@ function Chart(props: {
                       key={w.id}
                       rowAlt={rowIdx % 2 === 1}
                       personId={person.id}
-                      personName={person.name}
+                      personName={personLabel(person)}
                       weekId={w.id}
                       weekLabel={w.label}
                       assignments={cellAssigns}
@@ -2743,7 +2763,7 @@ function Chart(props: {
       {picker && (
         <ProjectPicker
           rect={picker.rect}
-          projects={state.projects.filter(p => !p.descoped)}
+          projects={activeProjects(state.projects)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -2777,7 +2797,7 @@ function CollapsedIterationCell(props: {
   const tooltipLines = summary
     .map(s => {
       const project = lookupProject(props.projectsById, s.projectId);
-      const name = project?.name ?? 'Unknown';
+      const name = project ? projectLabel(project) : 'Unknown';
       const milestones = s.milestoneIds
         .map(id => milestoneOf(project, id))
         .filter((m): m is Milestone => !!m)
@@ -3465,7 +3485,7 @@ function ChartTransposed(props: {
                       disabled={colIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move left"
-                      aria-label={`Move ${person.name || 'person'} left`}
+                      aria-label={`Move ${personLabel(person)} left`}
                     >◀</button>
                     <button
                       type="button"
@@ -3473,13 +3493,13 @@ function ChartTransposed(props: {
                       disabled={colIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move right"
-                      aria-label={`Move ${person.name || 'person'} right`}
+                      aria-label={`Move ${personLabel(person)} right`}
                     >▶</button>
                   </div>
                   <IconButton
                     danger
                     title="Remove person"
-                    ariaLabel={`Remove ${person.name || 'person'}`}
+                    ariaLabel={`Remove ${personLabel(person)}`}
                     className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
                     onClick={() => {
                       props.removePerson(person.id);
@@ -3509,13 +3529,27 @@ function ChartTransposed(props: {
           </tr>
         </thead>
         <tbody>
-          {state.iterations.length === 0 && (
+          {(state.people.length === 0 || state.iterations.length === 0) && (
             <tr>
               <td
                 colSpan={4 + state.people.length}
-                className="px-6 py-10 text-center text-[13px] text-ink-500"
+                data-sticky-hint={state.iterations.length > 0 ? '' : undefined}
+                className={
+                  state.iterations.length > 0
+                    ? 'sticky top-9 z-[15] border-b border-ink-200 bg-white px-6 py-4 text-center text-[13px] text-ink-500'
+                    : 'px-6 py-10 text-center text-[13px] text-ink-500'
+                }
               >
-                Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> to add 2 weeks.
+                {state.people.length === 0 && (
+                  <div>
+                    Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> in the header to add a person.
+                  </div>
+                )}
+                {state.iterations.length === 0 && (
+                  <div className={state.people.length === 0 ? 'mt-2' : undefined}>
+                    Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> to add 2 weeks.
+                  </div>
+                )}
               </td>
             </tr>
           )}
@@ -3695,7 +3729,7 @@ function ChartTransposed(props: {
                       onExpand={() => props.toggleIterationCollapsed(iter.id)}
                       assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
-                      personName={person.name}
+                      personName={personLabel(person)}
                     />
                   ))}
                   <td className={'border-b border-r border-ink-200 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
@@ -3755,7 +3789,7 @@ function ChartTransposed(props: {
                         key={person.id}
                         rowAlt={colIdx % 2 === 1}
                         personId={person.id}
-                        personName={person.name}
+                        personName={personLabel(person)}
                         weekId={w.id}
                         weekLabel={w.label}
                         assignments={cellAssigns}
@@ -3827,7 +3861,7 @@ function ChartTransposed(props: {
       {picker && (
         <ProjectPicker
           rect={picker.rect}
-          projects={state.projects.filter(p => !p.descoped)}
+          projects={activeProjects(state.projects)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -3868,7 +3902,7 @@ function Cell(props: {
   const [hover, setHover] = useState(false);
   const [milestoneMenu, setMilestoneMenu] = useState<{ assignmentId: ID; rect: DOMRect } | null>(null);
   const cellRef = useRef<HTMLTableCellElement>(null);
-  const cellWhere = `${props.personName || 'unnamed person'}, week of ${props.weekLabel}`;
+  const cellWhere = `${props.personName}, week of ${props.weekLabel}`;
 
   const onDragOver = (e: React.DragEvent) => {
     if (
@@ -4434,13 +4468,7 @@ function ProjectPicker(props: {
     };
   }, [props]);
 
-  const needle = q.trim().toLowerCase();
-  const filtered = props.projects.flatMap(p => {
-    const milestones = p.milestones ?? [];
-    if (p.name.toLowerCase().includes(needle)) return [{ project: p, milestones }];
-    const matching = milestones.filter(m => m.name.toLowerCase().includes(needle));
-    return matching.length ? [{ project: p, milestones: matching }] : [];
-  });
+  const filtered = filterPickerProjects(props.projects, q);
 
   const w = 280;
   const h = 340;
@@ -4464,8 +4492,8 @@ function ProjectPicker(props: {
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Enter' && filtered[0]) {
-              const { project, milestones } = filtered[0];
-              props.onPick(project.id, project.name.toLowerCase().includes(needle) ? undefined : milestones[0]?.id);
+              const { project, milestones, projectMatched } = filtered[0];
+              props.onPick(project.id, projectMatched ? undefined : milestones[0]?.id);
             }
           }}
           className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[13px] outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"

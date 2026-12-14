@@ -16,6 +16,10 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Project estimates in engineering-months, compared with what's planned
 - Quarter capacity planning: engineers, weeks, first-responder weeks and buffers give capacity vs. estimated demand, with a "show what fits" view
 - Scope tracking for projects linked to GitHub issues: milestones, scope creep, and finish forecasts (optional; needs a GitHub token)
+- Per-week notes (with markdown) and a goal for each iteration
+- Undo / redo (Ctrl/Cmd+Z) of this tab's own edits, keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone, iteration or Quarter setup buffer, descoping a project, or clearing the chart
+- Copy markdown: a stakeholder summary of the plan (capacity, quarter setup, committed, milestones and descoped projects)
+- Start next quarter: a new plan with the same people, projects and quarter setup, an empty chart, and iterations starting the Monday after the current plan's last one ends
 - Shareable project links: while a project is open, the address bar links to it (`/<plan>/p/<project-id>`)
 - No accounts: anyone with the link can view and edit, unless the plan has an optional password
 
@@ -43,9 +47,23 @@ npm run build       # compiles TS, builds frontend into ./dist
 npm start           # serves dist + API + WS on $PORT (default 8787)
 ```
 
+## Tests
+
+```bash
+npm test                          # unit and server tests (node --test test/*.test.ts)
+
+npx playwright install chromium   # once, before the first smoke test
+npm run build                     # the smoke test runs against the built app
+npm run test:e2e                  # Playwright smoke test (Chromium)
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the build, `npm test` and the smoke test on every push to `main` and on every pull request.
+
 ## Deploy to Fly.io
 
 A `Dockerfile` and `fly.toml` are included. SQLite lives on a Fly volume mounted at `/data`.
+
+`main` deploys automatically once CI passes: the `deploy` job in `.github/workflows/ci.yml` runs `flyctl deploy --remote-only` with the `FLY_API_TOKEN` repository secret. A run whose commit is no longer the latest on `main` skips the deploy, since the newer commit's run deploys instead. To set it up, add a Fly API token (`fly tokens create deploy`) as that secret. To set up the app, or to deploy by hand:
 
 ```bash
 # 1. Install flyctl: https://fly.io/docs/flyctl/install/
@@ -69,6 +87,7 @@ When a project's URL is a GitHub issue that the server can read, the project edi
 
 History comes from GitHub's record of sub-issues being added, removed, closed, and reopened, so a newly linked issue shows its full history right away. Counting rules:
 
+- Scope is measured in points: each issue's `Points` field on any GitHub project board it's on. An issue without a positive numeric `Points` value counts as 3.
 - Only sub-issues without sub-issues of their own count, so parent issues aren't counted twice.
 - Closed as completed counts as finished. Closed as not planned or duplicate, or removed, reduces scope instead.
 - Work starts when the first issue is finished. New issues before that are planning, not creep. Splits and moves between milestones aren't creep either.
@@ -77,7 +96,7 @@ To turn it on, give the server a GitHub token:
 
 | Variable | Purpose |
 |---|---|
-| `GITHUB_TOKEN` | Fine-grained personal access token with read-only **Issues** access to the repos you track. Without it, the feature is off. |
+| `GITHUB_TOKEN` | Fine-grained personal access token with read-only **Issues** access to the repos you track, plus read access to the organization's **Projects** so issues' `Points` can be read. Without Projects access, scope still loads but every issue counts as 3 points, and the scope view shows a warning. Without a token, the feature is off. |
 | `GITHUB_SCOPE_REPOS` | Optional comma-separated allowlist, e.g. `github/security-products-enablement`. Issues in other repos are ignored. |
 
 Locally, put them in `.env` at the repo root (it's gitignored) and restart `npm run dev`. On Fly.io, use `fly secrets set GITHUB_TOKEN=… GITHUB_SCOPE_REPOS=…`.

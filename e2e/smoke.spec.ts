@@ -170,6 +170,51 @@ test('add and remove person buttons have accessible names in both orientations',
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
 });
 
+test('a plan with no people shows an add-person hint in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty team' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+
+  await page.goto(`/${slug}`);
+  await expect(names.first()).toHaveValue('Person 1');
+  for (let i = await names.count(); i > 0; i--) {
+    await page.getByRole('button', { name: `Remove ${await names.first().inputValue()}`, exact: true }).click();
+    await expect(names).toHaveCount(i - 1);
+  }
+  await expect(page.getByText('Add a person above to get started.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(page.getByText('in the header to add a person.')).toBeInViewport();
+  await expect(page.getByText('to add 2 weeks.')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add person', exact: true }).click();
+  await expect(names).toHaveCount(1);
+  await expect(page.getByText('in the header to add a person.')).toHaveCount(0);
+});
+
+test('weeks-as-rows scrolls the current iteration below the no-people hint', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const iterations = Array.from({ length: 30 }, (_, i) => ({
+    id: `i${i}`,
+    startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + (i - 10) * 14)),
+  }));
+  const state = { title: 'No team', people: [], projects: [], iterations, assignments: [] };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'No team', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const hint = page.getByText('in the header to add a person.');
+  await expect(hint).toBeInViewport();
+  const current = page.locator('[data-iter-id="i10"]').first();
+  await expect(current).toBeInViewport();
+  const hintBox = (await page.locator('[data-sticky-hint]').boundingBox())!;
+  const currentBox = (await current.boundingBox())!;
+  expect(currentBox.y).toBeGreaterThanOrEqual(hintBox.y + hintBox.height - 1);
+});
+
 test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
 
@@ -319,6 +364,45 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await expect.poll(savedMilestone).toBe('m2');
 });
 
+test('re-choosing a chip’s current milestone records no undo step in either orientation', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Same milestone',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }, { id: 'm2', name: 'GA' }] }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Same milestone', state } })).json();
+  const savedMilestone = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments[0].milestoneId;
+
+  await page.goto(`/${slug}`);
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const change = (name: string) => page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – ${name} for Ada, `) });
+  const choose = async (current: string, next: string) => {
+    await change(current).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitemradio', { name: next }).click();
+    await expect(page.getByRole('menu')).toBeHidden();
+  };
+
+  await choose('Beta', 'Beta');
+  await expect(undo).toBeDisabled();
+  await choose('Beta', 'GA');
+  await expect.poll(savedMilestone).toBe('m2');
+  await undo.click();
+  await expect.poll(savedMilestone).toBe('m1');
+  await expect(undo).toBeDisabled();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await choose('Beta', 'Beta');
+  await expect(undo).toBeDisabled();
+});
+
 test('week note editors name their week in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Notes' } })).json();
   const notes = page.getByRole('button', { name: /^Note for week of / });
@@ -448,6 +532,35 @@ test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   expect((await request.get('/api/plans/renamed-plan')).status()).toBe(200);
 });
 
+test('Change URL trims and lowercases the typed slug', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Trim URL' } })).json();
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'alert') { alerts.push(dialog.message()); void dialog.accept(); }
+  });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const openChangeUrl = async (value: string) => {
+    await page.getByRole('button', { name: 'More options' }).click();
+    page.once('dialog', dialog => dialog.accept(value));
+    await page.getByRole('button', { name: 'Change URL' }).click();
+  };
+
+  await openChangeUrl(`${slug} `);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  expect(alerts).toEqual([]);
+
+  await openChangeUrl(' Trimmed-Plan ');
+  await expect(page).toHaveURL(/\/trimmed-plan$/);
+  expect((await request.get('/api/plans/trimmed-plan')).status()).toBe(200);
+  expect(alerts).toEqual([]);
+
+  await openChangeUrl('bad_slug');
+  await expect.poll(() => alerts.length).toBe(1);
+  await expect(page).toHaveURL(/\/trimmed-plan$/);
+});
+
 test('other open tabs follow a renamed plan to its new URL', async ({ page, context, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Shared rename' } })).json();
   const other = await context.newPage();
@@ -518,6 +631,7 @@ test('an edit carried over a rename keeps changes others saved while it waited t
   })).json();
   await expect(other).toHaveURL(/\/carried-rebase-renamed$/);
   await expect(other.locator('input[type="password"]')).toBeVisible();
+  await expect(other.locator('input[type="password"]')).toHaveAttribute('autocomplete', 'current-password');
 
   await page.addInitScript(value => localStorage.setItem('plan-token:carried-rebase-renamed', value), renamed.token);
   await page.goto('/carried-rebase-renamed');
@@ -790,6 +904,57 @@ test('the overflow menu exposes its open state and Escape returns focus to it', 
   await expect(trigger).toBeFocused();
 });
 
+test('a plan name left blank goes back to its name without an undo step', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Q1 plan' } })).json();
+  const titleOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.title;
+
+  await page.goto(`/${slug}`);
+  const name = page.getByRole('textbox', { name: 'Plan name' });
+  await expect(name).toHaveValue('Q1 plan');
+  await expect(page).toHaveTitle('Q1 plan — Allocation Planner');
+
+  await name.fill('   ');
+  await expect(page).toHaveTitle('Allocation Planner');
+  await name.fill('');
+  await expect(name).toHaveAttribute('placeholder', 'Plan name');
+  await name.press('Tab');
+  await expect(name).toHaveValue('Q1 plan');
+  await expect(page).toHaveTitle('Q1 plan — Allocation Planner');
+  await expect.poll(titleOf).toBe('Q1 plan');
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+  await name.fill('Q2 plan');
+  await name.press('Tab');
+  await expect.poll(titleOf).toBe('Q2 plan');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(name).toHaveValue('Q1 plan');
+  await expect.poll(titleOf).toBe('Q1 plan');
+});
+
+test('clear chart on an empty chart does nothing', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty clear' } })).json();
+  const titleOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.title;
+
+  await page.goto(`/${slug}`);
+  const name = page.getByRole('textbox', { name: 'Plan name' });
+  await expect(name).toHaveValue('Empty clear');
+  await name.fill('Renamed');
+  await name.press('Tab');
+  await expect.poll(titleOf).toBe('Renamed');
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const redo = page.getByRole('button', { name: 'Redo' });
+  await undo.click();
+  await expect(name).toHaveValue('Empty clear');
+  await expect(redo).toBeEnabled();
+  await expect(undo).toBeDisabled();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Clear chart' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cleared chart' })).toHaveCount(0);
+  await expect(redo).toBeEnabled();
+  await expect(undo).toBeDisabled();
+});
+
 test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo notes' } })).json();
   const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
@@ -850,6 +1015,38 @@ test('quarter setup number fields add one undo step per edit, not per keystroke'
   expect((await quarterOf()).buffers).toHaveLength(1);
 });
 
+test('a quarter setup buffer percent can sit empty mid-edit without saving', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Buffer pct' } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
+  const start = (await quarterOf()).buffers[0].pct;
+  const pct = dialog.getByRole('spinbutton', { name: 'Percent for Buffer', exact: true });
+  await expect(pct).toHaveValue(String(start));
+
+  await pct.click();
+  await pct.press('End');
+  for (const _ of String(start)) await pct.press('Backspace');
+  await expect(pct).toHaveValue('');
+  await pct.pressSequentially('12');
+  await expect(pct).toHaveValue('12');
+  await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(12);
+
+  await pct.fill('');
+  await expect(pct).toHaveValue('');
+  expect((await quarterOf()).buffers[0].pct).toBe(12);
+  await pct.blur();
+  await expect(pct).toHaveValue('0');
+  await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(0);
+});
+
 test('typing an iteration start date applies it once, on Enter or blur, in both orientations', async ({ page, request }) => {
   const original = ['2026-12-07', '2026-12-21', '2027-01-04'];
   const state = {
@@ -904,6 +1101,36 @@ test('typing an iteration start date applies it once, on Enter or blur, in both 
   }
 });
 
+test('picking a start date in the same week records no undo step', async ({ page, request }) => {
+  const original = ['2026-12-07', '2026-12-21'];
+  const state = {
+    title: 'Same week',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: original.map((startDate, i) => ({ id: `i${i}`, startDate })),
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Same week', state } })).json();
+  const starts = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.map((i: { startDate: string }) => i.startDate);
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const field = page.getByLabel('Iteration 2 start date', { exact: true });
+
+  await field.fill('2026-12-23');
+  await page.waitForTimeout(300);
+  await expect(undo).toBeDisabled();
+  expect(await starts()).toEqual(original);
+
+  await field.fill('2026-12-30');
+  await expect.poll(starts).toEqual(['2026-12-14', '2026-12-28']);
+  await undo.click();
+  await expect.poll(starts).toEqual(original);
+  await expect(undo).toBeDisabled();
+});
+
 test('unsafe project and milestone links never become hrefs or opened URLs', async ({ page, request }) => {
   const state = {
     title: 'Links',
@@ -938,9 +1165,9 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
 
   const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened.splice(0));
   const clickChips = async () => {
-    await page.getByTitle(/^Badlink/).click();
+    await page.getByTitle(/^Badlink(?! — click to edit)/).click();
     expect(await opened()).toEqual([]);
-    await page.getByTitle(/^Goodlink/).click();
+    await page.getByTitle(/^Goodlink(?! — click to edit)/).click();
     expect(await opened()).toEqual(['https://example.com/good']);
     await page.getByTitle(/^Milestoned · /).click();
     expect(await opened()).toEqual(['https://example.com/project']);
@@ -1002,6 +1229,8 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   const dialog = page.getByRole('dialog', { name: 'Set a password' });
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
   await expect(dialog.getByLabel('New password', { exact: true })).toBeFocused();
+  await expect(dialog.getByLabel('New password', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
+  await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
 
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
@@ -1098,6 +1327,7 @@ test('iteration header controls name their iteration in both orientations', asyn
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Remove iteration 2', exact: true }).click();
+  await expect(page.getByText('Removed iteration 2', { exact: true })).toBeVisible();
   await expect.poll(iterationCount).toBe(before - 1);
 });
 
@@ -1123,6 +1353,31 @@ test('the estimated EM picker names its chips and marks the selected one', async
 
   await group.getByRole('button', { name: 'Clear estimate' }).click();
   await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('malformed custom EM input puts back the saved estimate', async ({ page, request }) => {
+  const state = {
+    title: 'Estimate',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', estimateEM: 7 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Estimate', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const custom = page.getByRole('group', { name: 'Estimated EM' }).getByRole('spinbutton', { name: 'Custom estimate in EM' });
+  await expect(custom).toHaveValue('7');
+  await custom.click();
+  await custom.press('ControlOrMeta+a');
+  await custom.pressSequentially('1e');
+  await custom.press('Enter');
+  await expect(custom).toHaveValue('7');
+
+  await custom.fill('');
+  await custom.press('Enter');
+  await expect(custom).toHaveValue('');
+  await expect(page.getByRole('group', { name: 'Estimated EM' }).getByRole('button', { name: 'Clear estimate' })).toHaveCount(0);
 });
 
 test('week header releases name their kind and ship date in both orientations', async ({ page, request }) => {
@@ -1268,7 +1523,7 @@ test('project editor changes are their own undo steps', async ({ page, request }
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo', state } })).json();
   const cells = page.locator('td[data-cell]');
-  const editAlpha = page.getByRole('button', { name: /Alpha|Gamma/ }).and(page.getByTitle('Edit project'));
+  const editAlpha = page.getByRole('button', { name: /Alpha|Gamma/ }).and(page.getByTitle(/^(Alpha|Gamma) — click to edit$/));
   const dialog = page.getByRole('dialog');
   const undo = async () => {
     await page.locator('body').click({ position: { x: 1, y: 1 } });
@@ -1276,6 +1531,7 @@ test('project editor changes are their own undo steps', async ({ page, request }
   };
 
   await page.goto(`/${slug}`);
+  await expect(editAlpha).toHaveAttribute('title', 'Alpha — click to edit');
   await cells.first().click();
   await page.getByTitle('Mark this week as PTO (not a project)').click();
   await expect(cells.first()).toContainText('PTO');
@@ -1496,4 +1752,57 @@ test('the projects panel resizes from the keyboard and its toggle reports whethe
   await grabber.focus();
   await page.keyboard.press('ArrowDown');
   await expect(grabber).toHaveAttribute('aria-valuenow', '256');
+});
+
+test('a whitespace-only person name reads "Unnamed person" in both orientations', async ({ page, request }) => {
+  // A past iteration renders collapsed; the current one stays open.
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Blank name',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: '  ' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i0', startDate: '2020-01-06' }, { id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p2', weekId: 'i0:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Blank name', state } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    const [back, forward] = orientation === 'people' ? ['up', 'down'] : ['left', 'right'];
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.getByRole('textbox', { name: 'Person name' }).nth(1)).toHaveValue('  ');
+    await expect(page.getByRole('button', { name: 'Remove Unnamed person', exact: true })).toBeAttached();
+    await expect(page.locator(`button[aria-label="Move Unnamed person ${back}"]`)).toHaveCount(1);
+    await expect(page.locator(`button[aria-label="Move Unnamed person ${forward}"]`)).toHaveCount(1);
+    await expect(page.locator('button[aria-label^="Move   "]')).toHaveCount(0);
+    await expect(page.locator('[aria-label^="Add a project for Unnamed person, week of "]').first()).toBeAttached();
+    await expect(page.locator('[aria-label^="Add a project for  "]')).toHaveCount(0);
+    await expect(page.locator('td[title^="Unnamed person: Exports · 1 wk"]')).toHaveCount(1);
+  }
+});
+
+test('a collapsed iteration tooltip names a blank project "Untitled project" in both orientations', async ({ page, request }) => {
+  // A past iteration renders collapsed.
+  const state = {
+    title: 'Blank project',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: ' ', color: 'blue' }],
+    iterations: [{ id: 'i0', startDate: '2020-01-06' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i0:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Blank project', state } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.locator('td[title^="Ada: Untitled project · 1 wk"]')).toHaveCount(1);
+  }
 });

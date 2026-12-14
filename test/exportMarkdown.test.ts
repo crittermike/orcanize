@@ -70,6 +70,21 @@ test('configured quarter lists setup, first-responder weeks only when > 0, and b
   assert.ok(!noFR.includes('- Buffers:'));
 });
 
+test('buffers use the Quarter setup row names: blank labels fall back, padding is trimmed', () => {
+  const quarter = {
+    engineers: 4,
+    weeksInQuarter: 12,
+    firstResponderWeeks: 0,
+    weeksPerEM: WEEKS_PER_EM,
+    buffers: [
+      { id: 'b1', label: '', pct: 5 },
+      { id: 'b2', label: '  On-call ', pct: 10, note: 'x' },
+    ],
+  };
+  const md = exportOf(state({ quarter }));
+  assert.match(md, /- Buffers:\n {2}- buffer 1: 5%\n {2}- On-call: 10% — x\n/);
+});
+
 test('a multi-line engineers note stays nested under the Engineers bullet', () => {
   const quarter = { engineers: 4, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] };
   const md = exportOf(state({ quarter: { ...quarter, engineersNote: 'Changes:\r\n- Sofia ramp 0.75\n\n  \n# Steve off-team\n' } }));

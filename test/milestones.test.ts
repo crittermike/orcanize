@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addCalendarDays, milestoneLabel, milestoneOf, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
+  addCalendarDays, filterPickerProjects, milestoneLabel, milestoneOf, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
   setAssignmentMilestone, syncGitHubMilestones, workAfterShip, describeWorkAfterShip, withAssignmentAdded, withAssignmentMoved,
 } from '../src/milestones.ts';
 import type { Assignment, PlanState, Project } from '../src/types.ts';
@@ -262,4 +262,19 @@ test('moving an assignment onto the same slot merges it', () => {
     ],
   } as unknown as PlanState;
   assert.deepEqual(withAssignmentMoved(s, 'a1', 'u2', 'w:0').assignments.map(a => a.id), ['a2']);
+});
+
+test('picker filter matches the "Untitled …" labels of blank names', () => {
+  const blank: Project = { id: 'p1', name: '  ', color: 'c' };
+  const named: Project = {
+    id: 'p2', name: 'Billing', color: 'c',
+    milestones: [{ id: 'm1', name: '' }, { id: 'm2', name: 'Launch' }],
+  };
+  const pick = (q: string) => filterPickerProjects([blank, named], q)
+    .map(r => [r.project.id, r.projectMatched, r.milestones.map(m => m.id)]);
+  assert.deepEqual(pick('untitled'), [['p1', true, []], ['p2', false, ['m1']]]);
+  assert.deepEqual(pick('untitled m'), [['p2', false, ['m1']]]);
+  assert.deepEqual(pick('bill'), [['p2', true, ['m1', 'm2']]]);
+  assert.deepEqual(pick('launch'), [['p2', false, ['m2']]]);
+  assert.deepEqual(pick(''), [['p1', true, []], ['p2', true, ['m1', 'm2']]]);
 });

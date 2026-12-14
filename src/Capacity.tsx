@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker, WorkAfterShipMarker } from './ProjectModal';
 import type { WorkAfterShip } from './milestones';
@@ -527,17 +527,12 @@ export function QuarterModal({
                           />
                         </td>
                         <td className="px-3 py-1.5 text-right">
-                          <input
-                            type="number"
-                            step={0.5}
-                            min={0}
-                            max={100}
-                            aria-label={`Percent for ${rowName}`}
+                          <BufferPctInput
+                            label={`Percent for ${rowName}`}
                             value={b.pct}
-                            onChange={e => updateBuffer(b.id, { pct: numberInputValue(e.target.value, 0, 100) ?? 0 })}
+                            onChange={n => updateBuffer(b.id, { pct: n })}
                             onFocus={onNumberFocus}
                             onBlur={onNumberBlur}
-                            className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                           />
                           <span className="ml-0.5 text-[11px] text-ink-400">%</span>
                         </td>
@@ -916,7 +911,7 @@ function InitiativeRow({
           <button
             type="button"
             onClick={onEdit}
-            title="Edit project"
+            title={`${label} — click to edit`}
             className="inline-flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left"
           >
             <span
@@ -1124,6 +1119,77 @@ export function DescopedDrawer({
 /* Number field                                                  */
 /* ============================================================ */
 
+/**
+ * Props for a number input that keeps its own text, so it can sit empty mid-edit
+ * without saving a value; blurring an empty or invalid field saves the clamped 0.
+ */
+function useNumberText({
+  value,
+  onChange,
+  onBlur,
+  min,
+  max,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  onBlur?: () => void;
+  min?: number;
+  max?: number;
+}) {
+  const shown = Number.isFinite(value) ? value : 0;
+  const [text, setText] = useState(String(shown));
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setText(t => {
+      if (t.trim() === '') return document.activeElement === ref.current ? t : String(shown);
+      return Number(t) === shown ? t : String(shown);
+    });
+  }, [shown]);
+  return {
+    ref,
+    value: text,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      const n = numberInputValue(e.target.value, min, max);
+      setText(n != null && n !== Number(e.target.value) ? String(n) : e.target.value);
+      if (n != null) onChange(n);
+    },
+    onBlur: () => {
+      const n = numberInputValue(text, min, max) ?? clampToRange(0, min, max);
+      setText(String(n));
+      if (n !== shown) onChange(n);
+      onBlur?.();
+    },
+  };
+}
+
+function BufferPctInput({
+  label,
+  value,
+  onChange,
+  onFocus,
+  onBlur,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+}) {
+  const field = useNumberText({ value, onChange, onBlur, min: 0, max: 100 });
+  return (
+    <input
+      type="number"
+      step={0.5}
+      min={0}
+      max={100}
+      aria-label={label}
+      {...field}
+      onFocus={onFocus}
+      className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+    />
+  );
+}
+
 function NumberField({
   label,
   value,
@@ -1150,16 +1216,7 @@ function NumberField({
   onHintClick?: () => void;
 }) {
   const hintColor = hintTone === 'warn' ? 'text-amber-700' : 'text-ink-400';
-  const shown = Number.isFinite(value) ? value : 0;
-  // Local text lets the field sit empty mid-edit without saving a value below `min`.
-  const [text, setText] = useState(String(shown));
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    setText(t => {
-      if (t.trim() === '') return document.activeElement === inputRef.current ? t : String(shown);
-      return Number(t) === shown ? t : String(shown);
-    });
-  }, [shown]);
+  const field = useNumberText({ value, onChange, onBlur, min, max });
   const inputId = useId();
   const hintId = useId();
   return (
@@ -1174,19 +1231,7 @@ function NumberField({
         step={step}
         min={min}
         max={max}
-        ref={inputRef}
-        value={text}
-        onChange={e => {
-          const n = numberInputValue(e.target.value, min, max);
-          setText(n != null && n !== Number(e.target.value) ? String(n) : e.target.value);
-          if (n != null) onChange(n);
-        }}
-        onBlur={() => {
-          const n = numberInputValue(text, min, max) ?? clampToRange(0, min, max);
-          setText(String(n));
-          if (n !== shown) onChange(n);
-          onBlur?.();
-        }}
+        {...field}
         onFocus={onFocus}
         className="block w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-[14px] tabular-nums text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
       />

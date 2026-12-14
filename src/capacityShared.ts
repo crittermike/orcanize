@@ -216,6 +216,11 @@ export function sortByPriority(active: Project[], allProjects: Project[]): Proje
   });
 }
 
+/** Non-descoped projects in the Projects panel's priority order. */
+export function activeProjects(projects: Project[]): Project[] {
+  return sortByPriority(projects.filter(p => !p.descoped), projects);
+}
+
 /** The priority for a project joining the bottom of the active list. */
 export function nextActivePriority(projects: Project[]): number {
   return projects

@@ -300,3 +300,16 @@ export function withAssignmentMoved(s: PlanState, assignmentId: ID, personId: ID
     assignments: s.assignments.map(x => (x.id === assignmentId ? { ...x, personId, weekId } : x)),
   };
 }
+
+export type PickerMatch = { project: Project; milestones: Milestone[]; projectMatched: boolean };
+
+/** Project picker filter: matches the labels the picker shows, so blank names match "Untitled …". */
+export function filterPickerProjects(projects: Project[], query: string): PickerMatch[] {
+  const needle = query.trim().toLowerCase();
+  return projects.flatMap((project): PickerMatch[] => {
+    const milestones = project.milestones ?? [];
+    if (projectLabel(project).toLowerCase().includes(needle)) return [{ project, milestones, projectMatched: true }];
+    const matching = milestones.filter(m => milestoneLabel(m).toLowerCase().includes(needle));
+    return matching.length ? [{ project, milestones: matching, projectMatched: false }] : [];
+  });
+}
