@@ -11,8 +11,7 @@ import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { commitCustomEm, customEmText } from './emCustom';
 
-/** Chip-style EM values offered in the picker. Must stay in sync with the
- *  EM_CHIPS used in Capacity.tsx (the picker logic mirrors what's there). */
+/** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 
 const fmtWk = (n: number): string => `${Math.round(n * 10) / 10}`;
