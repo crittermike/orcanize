@@ -1243,7 +1243,10 @@ function PlanView({
     if (transposed) {
       const header = scroller.querySelector('thead')?.getBoundingClientRect();
       if (!header) return;
-      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + t.top - header.bottom) });
+      // The no-people hint sticks below the header, so start the iteration below it too.
+      const hint = scroller.querySelector('[data-sticky-hint]')?.getBoundingClientRect();
+      const top = hint ? header.bottom + hint.height : header.bottom;
+      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + t.top - top) });
     } else {
       const corner = scroller.querySelector('thead th')?.getBoundingClientRect();
       if (!corner) return;
@@ -3520,13 +3523,27 @@ function ChartTransposed(props: {
           </tr>
         </thead>
         <tbody>
-          {state.iterations.length === 0 && (
+          {(state.people.length === 0 || state.iterations.length === 0) && (
             <tr>
               <td
                 colSpan={4 + state.people.length}
-                className="px-6 py-10 text-center text-[13px] text-ink-500"
+                data-sticky-hint={state.iterations.length > 0 ? '' : undefined}
+                className={
+                  state.iterations.length > 0
+                    ? 'sticky top-9 z-[15] border-b border-ink-200 bg-white px-6 py-4 text-center text-[13px] text-ink-500'
+                    : 'px-6 py-10 text-center text-[13px] text-ink-500'
+                }
               >
-                Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> to add 2 weeks.
+                {state.people.length === 0 && (
+                  <div>
+                    Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> in the header to add a person.
+                  </div>
+                )}
+                {state.iterations.length === 0 && (
+                  <div className={state.people.length === 0 ? 'mt-2' : undefined}>
+                    Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> to add 2 weeks.
+                  </div>
+                )}
               </td>
             </tr>
           )}
