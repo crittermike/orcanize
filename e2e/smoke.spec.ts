@@ -961,6 +961,36 @@ test('typing an iteration start date applies it once, on Enter or blur, in both 
   }
 });
 
+test('picking a start date in the same week records no undo step', async ({ page, request }) => {
+  const original = ['2026-12-07', '2026-12-21'];
+  const state = {
+    title: 'Same week',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: original.map((startDate, i) => ({ id: `i${i}`, startDate })),
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Same week', state } })).json();
+  const starts = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.map((i: { startDate: string }) => i.startDate);
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const field = page.getByLabel('Iteration 2 start date', { exact: true });
+
+  await field.fill('2026-12-23');
+  await page.waitForTimeout(300);
+  await expect(undo).toBeDisabled();
+  expect(await starts()).toEqual(original);
+
+  await field.fill('2026-12-30');
+  await expect.poll(starts).toEqual(['2026-12-14', '2026-12-28']);
+  await undo.click();
+  await expect.poll(starts).toEqual(original);
+  await expect(undo).toBeDisabled();
+});
+
 test('unsafe project and milestone links never become hrefs or opened URLs', async ({ page, request }) => {
   const state = {
     title: 'Links',

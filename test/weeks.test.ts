@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeDateInput, currentWeekId } from '../src/weeks.ts';
+import { completeDateInput, currentWeekId, withIterationStart } from '../src/weeks.ts';
 
 const weeks = [
   { id: 'it0:0', startDate: '2026-10-12' },
@@ -26,4 +26,28 @@ test('completeDateInput accepts whole dates and rejects ones still being typed',
   for (const partial of ['', '0002-03-02', '0020-03-02', '0202-03-02', '2027-02-30', '2027-3-2']) {
     assert.equal(completeDateInput(partial), null, partial);
   }
+});
+
+const iterations = [
+  { id: 'a', startDate: '2026-11-30' },
+  { id: 'b', startDate: '2026-12-14' },
+];
+
+test('withIterationStart returns the same iterations for a day in the current start week', () => {
+  for (const day of ['2026-12-14', '2026-12-16', '2026-12-20']) {
+    assert.equal(withIterationStart(iterations, 'b', day), iterations, day);
+  }
+  assert.equal(withIterationStart(iterations, 'b', ''), iterations);
+  assert.equal(withIterationStart(iterations, 'missing', '2027-01-06'), iterations);
+});
+
+test('withIterationStart moves every iteration when the week changes', () => {
+  assert.deepEqual(withIterationStart(iterations, 'b', '2026-12-23'), [
+    { id: 'a', startDate: '2026-12-07' },
+    { id: 'b', startDate: '2026-12-21' },
+  ]);
+  assert.deepEqual(withIterationStart(iterations, 'a', '2027-03-28'), [
+    { id: 'a', startDate: '2027-03-22' },
+    { id: 'b', startDate: '2027-04-05' },
+  ]);
 });
