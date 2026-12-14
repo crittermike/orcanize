@@ -43,9 +43,23 @@ npm run build       # compiles TS, builds frontend into ./dist
 npm start           # serves dist + API + WS on $PORT (default 8787)
 ```
 
+## Tests
+
+```bash
+npm test                          # unit and server tests (node --test test/*.test.ts)
+
+npx playwright install chromium   # once, before the first smoke test
+npm run build                     # the smoke test runs against the built app
+npm run test:e2e                  # Playwright smoke test (Chromium)
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the build, `npm test` and the smoke test on every push to `main` and on every pull request.
+
 ## Deploy to Fly.io
 
 A `Dockerfile` and `fly.toml` are included. SQLite lives on a Fly volume mounted at `/data`.
+
+Every push to `main` deploys automatically once CI passes: the `deploy` job in `.github/workflows/ci.yml` runs `flyctl deploy --remote-only` with the `FLY_API_TOKEN` repository secret. To set it up, add a Fly API token (`fly tokens create deploy`) as that secret. To set up the app, or to deploy by hand:
 
 ```bash
 # 1. Install flyctl: https://fly.io/docs/flyctl/install/
