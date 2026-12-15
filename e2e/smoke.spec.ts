@@ -635,6 +635,36 @@ test('Copy markdown announces Copied! and a second copy restarts its timer', asy
   await expect(status).toHaveCount(0, { timeout: 3000 });
 });
 
+test('Copy markdown without a clipboard shows the full Markdown selected in a dialog', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'No clipboard' } })).json();
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  page.on('dialog', d => { throw new Error(`unexpected ${d.type()}: ${d.message()}`); });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const more = page.getByRole('button', { name: 'More options' });
+  await more.click();
+  await page.getByRole('button', { name: 'Copy markdown' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Copy plan markdown' });
+  const text = dialog.getByRole('textbox', { name: 'Plan markdown' });
+  await expect(text).toBeFocused();
+  const value = await text.inputValue();
+  expect(value.split('\n').length).toBeGreaterThan(3);
+  expect(value).toContain('No clipboard');
+  const selected = await text.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]);
+  expect(selected).toEqual([0, value.length]);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  await more.click();
+  await page.getByRole('button', { name: 'Copy markdown' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 test('Change URL trims and lowercases the typed slug', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Trim URL' } })).json();
   const alerts: string[] = [];
