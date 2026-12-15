@@ -1826,7 +1826,18 @@ test('a plan name left blank goes back to its name without an undo step', async 
   await expect(name).toHaveValue('Q1 plan');
   await expect.poll(titleOf).toBe('Q1 plan');
 
-  await page.getByRole('button', { name: '← Plans' }).click();
+  const plansLink = page.getByRole('link', { name: '← Plans' });
+  await expect(plansLink).toHaveAttribute('href', '/');
+  const [plansTab] = await Promise.all([
+    page.context().waitForEvent('page'),
+    plansLink.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await expect(plansTab).toHaveURL(/\/$/);
+  await plansTab.close();
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(name).toHaveValue('Q1 plan');
+
+  await plansLink.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page).toHaveTitle('Orcanize');
 });
