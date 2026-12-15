@@ -438,7 +438,7 @@ export function QuarterModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-400 transition hover:bg-ink-100 hover:text-ink-700"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-500 transition hover:bg-ink-100 hover:text-ink-700"
           >
             ×
           </button>
@@ -593,7 +593,7 @@ export function QuarterModal({
                             }}
                             title="Remove buffer"
                             aria-label={`Remove buffer ${rowName}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
                           >
                             ×
                           </button>
@@ -936,7 +936,7 @@ function InitiativeRow({
                 e.dataTransfer.effectAllowed = 'move';
                 onDragStart();
               }}
-              className="cursor-grab print:hidden text-ink-300 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
+              className="cursor-grab print:hidden text-ink-500 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
             >
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden>
                 <g fill="currentColor">
@@ -1041,7 +1041,7 @@ function InitiativeRow({
                 rel="noopener noreferrer"
                 title={`Open link: ${project.url}`}
                 aria-label={`Open link for ${label}`}
-                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 onClick={e => e.stopPropagation()}
               >
                 <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -1072,7 +1072,7 @@ function InitiativeRow({
               data-delete-project
               title="Delete project and its chart assignments"
               aria-label={`Delete ${label}`}
-              className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-700"
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-700"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 4.5h10" />
@@ -1131,8 +1131,8 @@ export function DescopedDrawer({
                 style={{ background: p.color }}
                 aria-hidden
               />
-              <span className="flex min-w-0 flex-1 items-baseline gap-2 opacity-70" title={descopedTitle(p)}>
-                <span className="min-w-0 truncate text-[13px] text-ink-700 line-through">{projectLabel(p)}</span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-2" title={descopedTitle(p)}>
+                <span className="min-w-0 truncate text-[13px] text-ink-600 line-through">{projectLabel(p)}</span>
                 {p.estimateEM != null && (
                   <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM)} EM</span>
                 )}
@@ -1152,7 +1152,7 @@ export function DescopedDrawer({
                 data-delete-descoped
                 title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
-                className="print:hidden inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
+                className="print:hidden inline-flex h-6 w-6 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 ×
               </button>

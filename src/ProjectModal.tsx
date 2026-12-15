@@ -377,7 +377,7 @@ function MilestonesSection(props: {
                     rel="noopener noreferrer"
                     title={`Open ${m.url}`}
                     aria-label={isGitHubUrl(href) ? `Open ${label} on GitHub` : `Open ${label} link`}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                   >
                     <span aria-hidden>↗</span>
                   </a>
@@ -393,7 +393,7 @@ function MilestonesSection(props: {
                   }}
                   title="Remove milestone"
                   aria-label={`Remove milestone ${label}`}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
                 >
                   ×
                 </button>

@@ -1397,6 +1397,37 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`descoped drawer rows are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Descoped contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'x', name: 'Exports', color: 'blue', priority: 1 },
+        { id: 'y', name: 'Imports', color: 'green', priority: 2, estimateEM: 3, descoped: true },
+      ],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    await page.locator('[data-descoped-drawer] > button').click();
+    const row = page.locator('[data-descoped-drawer] li').filter({ hasText: 'Imports' });
+    for (const el of [row.getByText('Imports', { exact: true }), row.getByText('3 EM', { exact: true })]) {
+      await expect(el).toBeVisible();
+      // Ancestor opacity would fade the text without changing its computed color.
+      expect(await el.evaluate(n => {
+        let o = 1;
+        for (let e: Element | null = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+        return o;
+      })).toBe(1);
+      await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+  });
+}
+
+for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Link hover contrast',
