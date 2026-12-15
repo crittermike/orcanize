@@ -1116,6 +1116,10 @@ function PlanView({
   // set up capacity, they probably want to see the over/under-capacity cut line.
   const [showWhatFits, setShowWhatFits] = useState<boolean>(() => !!state.quarter);
   const [copiedMd, setCopiedMd] = useState(false);
+  const copiedMdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copiedMdTimer.current) clearTimeout(copiedMdTimer.current);
+  }, []);
 
   const editProject = (id: ID) => {
     setIsAddingProject(false);
@@ -1141,7 +1145,11 @@ function PlanView({
     try {
       await navigator.clipboard.writeText(md);
       setCopiedMd(true);
-      setTimeout(() => setCopiedMd(false), 1800);
+      if (copiedMdTimer.current) clearTimeout(copiedMdTimer.current);
+      copiedMdTimer.current = setTimeout(() => {
+        copiedMdTimer.current = null;
+        setCopiedMd(false);
+      }, 1800);
     } catch {
       // Fallback: open prompt with text selected
       window.prompt('Copy plan markdown:', md);
@@ -1347,8 +1355,9 @@ function PlanView({
           onFocus={onTextFocus}
           onBlur={onTitleBlur}
         />
+        <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
         {copiedMd && (
-          <span className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 text-[11px] font-medium text-emerald-700">
+          <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 text-[11px] font-medium text-emerald-700">
             Copied!
           </span>
         )}

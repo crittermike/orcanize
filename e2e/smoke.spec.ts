@@ -532,6 +532,28 @@ test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   expect((await request.get('/api/plans/renamed-plan')).status()).toBe(200);
 });
 
+test('Copy markdown announces Copied! and a second copy restarts its timer', async ({ page, context, request }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Copy markdown' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const status = page.getByRole('status').filter({ hasText: 'Copied!' });
+  const copy = async () => {
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'Copy markdown' }).click();
+  };
+
+  await copy();
+  await expect(status).toHaveCount(1);
+  await page.waitForTimeout(1000);
+  await copy();
+  await page.waitForTimeout(1200);
+  // 2.2 s after the first copy: the first copy's timer would have hidden it.
+  await expect(status).toHaveCount(1);
+  await expect(status).toHaveCount(0, { timeout: 3000 });
+});
+
 test('Change URL trims and lowercases the typed slug', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Trim URL' } })).json();
   const alerts: string[] = [];
