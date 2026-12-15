@@ -345,20 +345,17 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
   }
 
   return (
-    <>
-      <PlanView
-        slug={slug}
-        initialProjectId={projectId}
-        state={liveState}
-        setState={setLiveState}
-        conn={conn}
-        peers={peers}
-        hasPassword={hasPassword}
-        changePassword={changePassword}
-        renameSlug={renameSlug}
-      />
-      <OfflineBanner conn={conn} />
-    </>
+    <PlanView
+      slug={slug}
+      initialProjectId={projectId}
+      state={liveState}
+      setState={setLiveState}
+      conn={conn}
+      peers={peers}
+      hasPassword={hasPassword}
+      changePassword={changePassword}
+      renameSlug={renameSlug}
+    />
   );
 }
 
@@ -1670,14 +1667,18 @@ function PlanView({
     {markdownToCopy !== null && (
       <CopyMarkdownDialog markdown={markdownToCopy} onClose={closeCopyMarkdown} />
     )}
-    {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
-      <UndoToast
-        id={undoToast.id}
-        message={undoToast.message}
-        onUndo={undoFromToast}
-        onDismiss={dismissUndoToast}
-      />
-    )}
+    {/* One bottom-center stack, so the undo toast sits above the offline banner instead of covering it. */}
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
+      {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
+        <UndoToast
+          id={undoToast.id}
+          message={undoToast.message}
+          onUndo={undoFromToast}
+          onDismiss={dismissUndoToast}
+        />
+      )}
+      <OfflineBanner conn={conn} />
+    </div>
     </>
   );
 }
