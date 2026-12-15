@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
-import { focusAfterRemoval } from './focusAfterRemoval';
 import { COLLAPSED_ITERATIONS_KEY } from './collapsedIterations';
 import { createPortal } from 'react-dom';
 import { navigate, replaceSlug } from './router';
@@ -1146,7 +1145,7 @@ function PlanView({
     if (!removed) return;
     removedProjectRow.current = null;
     focusAfterRemoval(projectListRef.current, removed.selector, removed.index, addProjectRef.current);
-  }, [activeInitiatives.length]);
+  }, [activeInitiatives]);
   const unrankedCount = activeInitiatives.filter(p => p.priority == null).length;
   const fitMarkerIndex = useMemo(
     () => fitCutoffIndex(activeInitiatives, p => p.estimateEM ?? 0, cap.capacityEM, cap.hasConfiguredQuarter),
@@ -1673,6 +1672,8 @@ function PlanView({
         onRemove={() => {
           // The editor's focus-return target (the row's name button) goes with the row.
           markProjectRowRemoved(editingProject.id, 'button[data-edit-project]');
+          // A collapsed panel renders no rows or Add project button to move focus to.
+          if (panel.collapsed) setPanel(p => ({ ...p, collapsed: false }));
           removeProject(editingProject.id);
         }}
         onClose={() => {

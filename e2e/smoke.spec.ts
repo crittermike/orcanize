@@ -158,6 +158,26 @@ test('descoping or deleting a project by keyboard keeps focus in the projects li
   await focused('+ Add project');
 });
 
+test('deleting a project from its link with the Projects panel collapsed keeps focus in the list', async ({ page, request }) => {
+  const state = {
+    title: 'Collapsed removal',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['Apple', 'Banana'].map((name, i) => ({ id: `pr${i}`, name, color: 'blue', driId: null, priority: i + 1 })),
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Collapsed removal', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-panel-v1', JSON.stringify({ collapsed: true, height: 300 })));
+
+  await page.goto(`/${slug}/p/pr0`);
+  const editor = page.getByRole('dialog');
+  await editor.getByRole('button', { name: 'Delete project', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Banana', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Toggle projects panel' })).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
