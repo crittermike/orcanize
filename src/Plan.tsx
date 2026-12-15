@@ -55,7 +55,7 @@ import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from '
 import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
-import { movedMessage } from './moveAnnouncement';
+import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
@@ -729,7 +729,8 @@ function PlanView({
     const people = stateRef.current.people;
     const from = people.findIndex(p => p.id === id);
     if (from !== -1 && from + dir >= 0 && from + dir < people.length) {
-      setPersonMoveStatus(movedMessage(personLabel(people[from]), from + dir, people.length));
+      const message = movedMessage(personLabel(people[from]), from + dir, people.length);
+      setPersonMoveStatus(prev => repeatSafeStatus(prev, message));
     }
     pushUndo();
     setState(s => {

@@ -235,6 +235,15 @@ test('person reorder buttons show on keyboard focus and name their action in bot
   await page.keyboard.press('Enter');
   await expect(names.first()).toHaveValue('Person 2');
   await expect(page.getByRole('status').filter({ hasText: 'moved to' })).toHaveText('Person 1 moved to 2 of 3');
+  const status = page.getByRole('status').filter({ hasText: 'moved to' });
+  const firstText = await status.textContent();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(names.first()).toHaveValue('Person 1');
+  await down.focus();
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveValue('Person 2');
+  await expect(status).toHaveText('Person 1 moved to 2 of 3');
+  expect(await status.textContent()).not.toBe(firstText);
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();

@@ -6,7 +6,7 @@ import { inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
-import { movedMessage } from './moveAnnouncement';
+import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
@@ -766,7 +766,8 @@ export function PrioritizationTable({
               const target = idx + delta;
               if (target < 0 || target >= initiatives.length) return false;
               moveProjectToIndex(p.id, target);
-              setMoveStatus(movedMessage(projectLabel(p), target, initiatives.length));
+              const message = movedMessage(projectLabel(p), target, initiatives.length);
+              setMoveStatus(prev => repeatSafeStatus(prev, message));
               return true;
             }}
             onDragOverRow={pos => {
