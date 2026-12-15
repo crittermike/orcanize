@@ -1199,6 +1199,25 @@ test('a tab that misses the delete close shows the plan is gone instead of recon
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
 });
 
+test('"Back to plans" on the Plan not found screen is a link that opens in a new tab', async ({ page }) => {
+  await page.goto('/no-such-plan-xyz');
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  const back = page.getByRole('link', { name: '← Back to plans' });
+  await expect(back).toHaveAttribute('href', '/');
+
+  const [plansTab] = await Promise.all([
+    page.context().waitForEvent('page'),
+    back.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await expect(plansTab).toHaveURL(/\/$/);
+  await plansTab.close();
+  await expect(page).toHaveURL(/\/no-such-plan-xyz$/);
+
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle('Orcanize');
+});
+
 test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Flaky' } })).json();
 
