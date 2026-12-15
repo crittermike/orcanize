@@ -2346,7 +2346,7 @@ function useRunLayout(
 }
 
 const ITER_REVEAL =
-  'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
+  'opacity-0 group-hover/iter:opacity-100 group-focus-within/iter:opacity-100 [@media(hover:none)]:opacity-100';
 
 // The start-date input is invisible (stretched over the calendar icon), so its
 // label draws the keyboard focus ring.

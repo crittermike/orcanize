@@ -420,6 +420,31 @@ test('add and remove person buttons have accessible names in both orientations',
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
 });
 
+test('iteration header controls show at full opacity once the header is hovered, in both orientations and on touch screens', async ({ page, request, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration reveal' } })).json();
+  const duplicate = page.getByRole('button', { name: 'Duplicate iteration 1', exact: true });
+  const header = duplicate.locator('xpath=ancestor::*[contains(@class, "group/iter")][1]');
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.mouse.move(0, 0);
+    await expect(duplicate).toHaveCSS('opacity', '0');
+    await header.hover({ position: { x: 2, y: 2 } });
+    await expect(duplicate).toHaveCSS('opacity', '1');
+    await expect(header.getByRole('button', { name: 'Remove iteration 1', exact: true })).toHaveCSS('opacity', '1');
+  }
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  await expect(touchPage.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).first()).toHaveCSS('opacity', '1');
+  await touch.close();
+});
+
 test('add person focuses the new name so typing renames it in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Add focus' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
