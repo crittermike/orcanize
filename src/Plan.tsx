@@ -1160,6 +1160,27 @@ function PlanView({
     focusAfterRemoval(projectListRef.current, removed.selector, removed.index, addProjectRef.current);
   }, [activeInitiatives]);
   const unrankedCount = activeInitiatives.filter(p => p.priority == null).length;
+  /** A descoped project just restored or deleted from the Descoped drawer, so focus can move to what took its place. */
+  const descopedRemoval = useRef<{ index: number; action: 'restore' | 'delete'; id: ID } | null>(null);
+  useEffect(() => {
+    const removal = descopedRemoval.current;
+    if (!removal) return;
+    descopedRemoval.current = null;
+    const fallback = removal.action === 'restore'
+      ? document.querySelector<HTMLElement>(`[data-descope-project="${CSS.escape(removal.id)}"]`)
+      : addProjectRef.current;
+    focusAfterRemoval(
+      document.querySelector('[data-descoped-drawer]'),
+      removal.action === 'restore' ? 'button[data-restore-descoped]' : 'button[data-delete-descoped]',
+      removal.index,
+      fallback,
+    );
+  }, [descopedInitiatives.length]);
+  const removeDescoped = (action: 'restore' | 'delete', id: ID) => {
+    descopedRemoval.current = { index: descopedInitiatives.findIndex(p => p.id === id), action, id };
+    if (action === 'restore') restoreProject(id);
+    else removeProject(id);
+  };
   const fitMarkerIndex = useMemo(
     () => fitCutoffIndex(activeInitiatives, p => p.estimateEM ?? 0, cap.capacityEM, cap.hasConfiguredQuarter),
     [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter],
@@ -1642,8 +1663,8 @@ function PlanView({
               {descopedInitiatives.length > 0 && (
                 <DescopedDrawer
                   descoped={descopedInitiatives}
-                  restoreInitiative={restoreProject}
-                  removeInitiative={removeProject}
+                  restoreInitiative={id => removeDescoped('restore', id)}
+                  removeInitiative={id => removeDescoped('delete', id)}
                 />
               )}
             </div>
