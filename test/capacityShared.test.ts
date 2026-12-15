@@ -98,6 +98,18 @@ test('a person-week marked N/A credits none of its hidden project work', () => {
   assert.deepEqual(capacity.plannedByProject, { a: 2 });
 });
 
+test('first-responder duty hidden under N/A is not counted as marked in plan', () => {
+  const capacity = deriveCapacity(state({
+    assignments: [
+      { id: 'fr1', personId: 'p1', weekId: 'w1', projectId: '__fr__' },
+      { id: 'na1', personId: 'p1', weekId: 'w1', projectId: '__unavailable__' },
+      { id: 'fr2', personId: 'p1', weekId: 'w2', projectId: '__fr__' },
+    ],
+  }));
+
+  assert.equal(capacity.frWeeksInPlan, 1);
+});
+
 test('milestone slots of one project share a week as a single project', () => {
   const capacity = deriveCapacity(state({
     assignments: [
