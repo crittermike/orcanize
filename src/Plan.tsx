@@ -1154,6 +1154,10 @@ function PlanView({
       planUrl: `${window.location.origin}/${slug}`,
       projects: state.projects,
     });
+    if (ics === null) {
+      window.alert('No project or milestone has a ship date yet. Set one in a project’s editor, then download the calendar.');
+      return;
+    }
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;

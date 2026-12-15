@@ -79,3 +79,10 @@ test('long lines fold at 75 octets without splitting characters', () => {
   for (const part of parts) assert.ok(new TextEncoder().encode(part).length <= 75);
   assert.equal(parts.map((p, i) => (i ? p.slice(1) : p)).join(''), line);
 });
+
+test('returns null when no active project or milestone has a ship date', () => {
+  assert.equal(ics([]), null);
+  assert.equal(ics([project('a'), project('b', { milestones: [{ id: 'm', name: 'M1' }] })]), null);
+  assert.equal(ics([project('a', { descoped: true, releaseDate: '2026-12-10', milestones: [{ id: 'm', name: 'M1', releaseDate: '2026-12-11' }] })]), null);
+  assert.equal(events(ics([project('a', { releaseDate: '2026-12-10' })]) ?? '').length, 1);
+});
