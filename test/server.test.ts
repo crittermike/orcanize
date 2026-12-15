@@ -315,6 +315,13 @@ test('caps plan names at 200 characters on create', async () => {
   assert.equal(body.state.title, created.name);
 });
 
+test('caps plan names without cutting an emoji in half', async () => {
+  const { body: created } = await api('POST', '/api/plans', { name: 'a'.repeat(199) + '😀' });
+  assert.equal(created.name, 'a'.repeat(199));
+  const { body } = await api('GET', `/api/plans/${created.slug}`);
+  assert.equal(body.name, 'a'.repeat(199));
+});
+
 test('syncs updates between clients and saves them', async () => {
   const slug = await createPlan('Sync');
   const a = await connect(slug);

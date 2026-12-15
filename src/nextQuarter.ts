@@ -1,11 +1,11 @@
 import type { ID, PlanState } from './types';
-import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
+import { cutName, MAX_PLAN_NAME_LENGTH } from './planName.ts';
 
 const NEXT_SUFFIX = ' (next)';
 
 /** The next quarter plan's name: `title` (or "Plan") plus " (next)", shortening the title so the suffix always fits. */
 export function nextQuarterName(title: string): string {
-  const base = (title.trim() || 'Plan').slice(0, MAX_PLAN_NAME_LENGTH - NEXT_SUFFIX.length).trimEnd();
+  const base = cutName(title.trim() || 'Plan', MAX_PLAN_NAME_LENGTH - NEXT_SUFFIX.length).trimEnd();
   return `${base}${NEXT_SUFFIX}`;
 }
 
