@@ -64,6 +64,45 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await expect(toast).not.toContainText('"');
 });
 
+test('removing a milestone or buffer by keyboard keeps focus in its list', async ({ page, request }) => {
+  const state = {
+    title: 'Removals',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{
+      id: 'pr', name: 'Proj', color: 'blue', driId: null,
+      milestones: [{ id: 'm1', name: 'Alpha' }, { id: 'm2', name: 'Beta' }, { id: 'm3', name: 'Gamma' }],
+    }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+    quarter: {
+      engineers: 1, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4,
+      buffers: [{ id: 'b1', label: 'One', pct: 5 }, { id: 'b2', label: 'Two', pct: 5 }],
+    },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Removals', state } })).json();
+  const focused = (name: string) => expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+
+  await page.goto(`/${slug}/p/pr`);
+  const editor = page.getByRole('dialog');
+  await editor.getByRole('button', { name: 'Remove milestone Beta', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove milestone Gamma');
+  await page.keyboard.press('Enter');
+  await focused('Remove milestone Alpha');
+  await page.keyboard.press('Enter');
+  await focused('+ Add milestone');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await dialog.getByRole('button', { name: 'Remove buffer One', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove buffer Two');
+  await page.keyboard.press('Enter');
+  await focused('+ Buffer');
+});
+
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
   await page.goto('/');
   const planName = page.getByRole('textbox', { name: 'Create a new plan' });

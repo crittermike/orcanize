@@ -11,6 +11,7 @@ import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { commitCustomEm, customEmText } from './emCustom';
 import { placePopover } from './popoverPosition';
+import { focusAfterRemoval } from './focusAfterRemoval';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
@@ -283,8 +284,16 @@ function MilestonesSection(props: {
   const { project } = props;
   const milestones = project.milestones ?? [];
   const listRef = useRef<HTMLUListElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
   const focusNew = useRef(false);
+  /** Index of a milestone just removed by its Remove button, so focus can move to the row that took its place. */
+  const removedAt = useRef<number | null>(null);
   useEffect(() => {
+    if (removedAt.current !== null) {
+      const i = removedAt.current;
+      removedAt.current = null;
+      focusAfterRemoval(listRef.current, 'button[data-remove-milestone]', i, addRef.current);
+    }
     if (!focusNew.current) return;
     focusNew.current = false;
     const inputs = listRef.current?.querySelectorAll<HTMLInputElement>('input[data-milestone-name]');
@@ -358,7 +367,11 @@ function MilestonesSection(props: {
                 )}
                 <button
                   type="button"
-                  onClick={() => props.onRemove(m.id)}
+                  data-remove-milestone
+                  onClick={() => {
+                    removedAt.current = i;
+                    props.onRemove(m.id);
+                  }}
                   title="Remove milestone"
                   aria-label={`Remove milestone ${label}`}
                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
@@ -372,6 +385,7 @@ function MilestonesSection(props: {
         </ul>
       )}
       <button
+        ref={addRef}
         type="button"
         onClick={() => {
           focusNew.current = true;
