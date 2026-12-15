@@ -178,6 +178,27 @@ test('deleting a project from its link with the Projects panel collapsed keeps f
   await expect(page.getByRole('button', { name: 'Toggle projects panel' })).toHaveAttribute('aria-expanded', 'true');
 });
 
+test('deleting a descoped project from its link moves focus to Add project', async ({ page, request }) => {
+  const state = {
+    title: 'Descoped removal',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pr0', name: 'Apple', color: 'blue', driId: null, priority: 1 },
+      { id: 'pr1', name: 'Banana', color: 'blue', driId: null, priority: 2, descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped removal', state } })).json();
+
+  await page.goto(`/${slug}/p/pr1`);
+  const editor = page.getByRole('dialog');
+  await editor.getByRole('button', { name: 'Delete project', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('button', { name: '+ Add project', exact: true })).toBeFocused();
+});
+
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
@@ -314,6 +335,40 @@ test('add and remove person buttons have accessible names in both orientations',
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
   await expect(page.getByRole('button', { name: 'Add person', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
+});
+
+test('add person focuses the new name so typing renames it in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Add focus' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  const add = page.getByRole('button', { name: 'Add person', exact: true });
+
+  await page.goto(`/${slug}`);
+  await expect(names.first()).toHaveValue('Person 1');
+  const count = await names.count();
+  await add.click();
+  await expect(names).toHaveCount(count + 1);
+  await expect(names.last()).toBeFocused();
+  await page.keyboard.type('Ada');
+  await expect(names.last()).toHaveValue('Ada');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await add.focus();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(count + 2);
+  await expect(names.last()).toBeFocused();
+  await page.keyboard.type('Grace');
+  await expect(names.last()).toHaveValue('Grace');
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people.map((p: { name: string }) => p.name).slice(-2))
+    .toEqual(['Ada', 'Grace']);
+
+  await names.last().blur();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(names.last()).toHaveValue('New person');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(names).toHaveCount(count + 1);
+  await expect(names.last()).toHaveValue('Ada');
 });
 
 test('removing a person by keyboard keeps focus in the chart in both orientations', async ({ page, request }) => {
@@ -2879,4 +2934,27 @@ test('capacity bars open Quarter setup from the keyboard and name every segment'
 
   await page.keyboard.press(' ');
   await expect(dialog).toBeVisible();
+});
+
+test('an Enter that confirms an IME composition keeps the project editor open', async ({ page, request }) => {
+  const state = {
+    title: 'IME',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'IME', state } })).json();
+  const dialog = page.getByRole('dialog');
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /Alpha/ }).and(page.getByTitle('Alpha — click to edit')).click();
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('開発');
+  await name.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
+  await name.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true });
+  await expect(dialog).toHaveCount(1);
+
+  await name.press('Enter');
+  await expect(dialog).toHaveCount(0);
 });

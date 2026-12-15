@@ -55,6 +55,7 @@ import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { placePopover } from './popoverPosition';
+import { isImeEnter } from './ime';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
@@ -706,10 +707,22 @@ function PlanView({
     });
 
   // Discrete mutations — push undo before each
+  const focusPersonRef = useRef<ID | null>(null);
   const addPerson = (name = 'New person') => {
     pushUndo();
-    setState(s => ({ ...s, people: [...s.people, { id: uid(), name }] }));
+    const id = uid();
+    focusPersonRef.current = id;
+    setState(s => ({ ...s, people: [...s.people, { id, name }] }));
   };
+  // Move focus to a just-added person's name, selected so typing replaces it.
+  useEffect(() => {
+    const id = focusPersonRef.current;
+    if (!id) return;
+    focusPersonRef.current = null;
+    const input = document.querySelector<HTMLInputElement>(`input[data-person-id="${CSS.escape(id)}"]`);
+    input?.focus();
+    input?.select();
+  }, [state.people]);
   const movePerson = (id: ID, dir: -1 | 1) => {
     pushUndo();
     setState(s => {
@@ -1137,8 +1150,8 @@ function PlanView({
   /** A project row just descoped or deleted, so focus can move to the same button on the row that took its place. */
   const removedProjectRow = useRef<{ index: number; selector: string } | null>(null);
   const markProjectRowRemoved = (id: ID, selector: string) => {
-    const index = activeInitiatives.findIndex(p => p.id === id);
-    removedProjectRow.current = index === -1 ? null : { index, selector };
+    // A descoped project (opened from its link) has no row; -1 sends focus to Add project.
+    removedProjectRow.current = { index: activeInitiatives.findIndex(p => p.id === id), selector };
   };
   useEffect(() => {
     const removed = removedProjectRow.current;
@@ -2195,7 +2208,7 @@ function IterationGoal(props: {
         onFocus={props.onTextFocus}
         onBlur={commit}
         onKeyDown={e => {
-          if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+          if (e.key === 'Enter' && !isImeEnter(e)) (e.currentTarget as HTMLInputElement).blur();
           if (e.key === 'Escape') {
             cancelledRef.current = true;
             (e.currentTarget as HTMLInputElement).blur();
@@ -2704,6 +2717,7 @@ function Chart(props: {
                 <div className="flex items-center gap-1">
                   <input
                     aria-label="Person name"
+                    data-person-id={person.id}
                     value={person.name}
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onFocus={props.onTextFocus}
@@ -3604,6 +3618,7 @@ function ChartTransposed(props: {
                 <div className="flex items-center gap-1">
                   <input
                     aria-label="Person name"
+                    data-person-id={person.id}
                     value={person.name}
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onFocus={props.onTextFocus}
@@ -4639,7 +4654,7 @@ function ProjectPicker(props: {
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter' && filtered[0]) {
+            if (e.key === 'Enter' && !isImeEnter(e) && filtered[0]) {
               const { project, milestones, projectMatched } = filtered[0];
               props.onPick(project.id, projectMatched ? undefined : milestones[0]?.id);
             }
