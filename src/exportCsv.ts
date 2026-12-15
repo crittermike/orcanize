@@ -1,5 +1,5 @@
 import { FR_ID, PTO_ID, UNAVAILABLE_ID } from './capacityShared.ts';
-import { addCalendarDays, milestoneLabel } from './milestones.ts';
+import { addCalendarDays, milestoneLabel, projectLabel } from './milestones.ts';
 import { personLabel } from './personLabel.ts';
 import type { PlanState } from './types.ts';
 
@@ -31,7 +31,7 @@ export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects'
     if (Object.prototype.hasOwnProperty.call(SENTINEL_LABELS, projectId)) return SENTINEL_LABELS[projectId];
     const project = projectsById.get(projectId);
     if (!project) return null;
-    const name = project.name.trim() || 'Untitled project';
+    const name = projectLabel(project);
     const milestone = milestoneId ? project.milestones?.find(m => m.id === milestoneId) : undefined;
     return milestone ? `${name} – ${milestoneLabel(milestone)}` : name;
   };

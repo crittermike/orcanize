@@ -1,4 +1,4 @@
-import { addCalendarDays, milestoneLabel, scheduledReleases } from './milestones.ts';
+import { addCalendarDays, milestoneLabel, projectLabel, scheduledReleases } from './milestones.ts';
 import { safeHref } from './safeHref.ts';
 import type { Project } from './types.ts';
 
@@ -65,7 +65,7 @@ export function exportReleasesIcs(opts: {
     `X-WR-CALNAME:${escapeIcsText(`${opts.title.trim() || opts.slug} releases`)}`,
   ];
   for (const r of releases) {
-    const name = r.project.name.trim() || 'Untitled project';
+    const name = projectLabel(r.project);
     const summary = r.milestone ? `${name} — ${milestoneLabel(r.milestone)} ships` : `${name} ships`;
     const link = safeHref(r.milestone?.url) ?? safeHref(r.project.url);
     const description = [`Plan: ${opts.planUrl}`, ...(link ? [`Link: ${link}`] : [])].join('\n');

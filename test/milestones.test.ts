@@ -63,6 +63,12 @@ test('hides a project release when one of its milestones ships the same day', ()
   assert.deepEqual(scheduledReleases([project('2026-11-30')]).map(r => r.key), ['p:m1', 'p:m2', 'p']);
 });
 
+test('orders same-day releases by display name, so a blank name sorts as "Untitled project"', () => {
+  const project = (id: string, name: string) => ({ id, name, color: '#fff', driId: null, releaseDate: '2027-01-06' });
+  const releases = scheduledReleases([project('a', 'Alpha'), project('b', '  '), project('z', 'Zeta')]);
+  assert.deepEqual(releases.map(r => r.key), ['a', 'b', 'z']);
+});
+
 test('releasesByWeek attaches each release card forecast by key', () => {
   const project = {
     id: 'p', name: 'P', color: '#fff', driId: null, releaseDate: '2026-11-30',

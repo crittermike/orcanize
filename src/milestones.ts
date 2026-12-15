@@ -191,7 +191,7 @@ export function scheduledReleases(projects: Project[]): ScheduledRelease[] {
   const order = (r: ScheduledRelease) => (r.milestone ? (r.project.milestones ?? []).indexOf(r.milestone) : Infinity);
   return out.sort((a, b) =>
     a.releaseDate.localeCompare(b.releaseDate)
-    || a.project.name.localeCompare(b.project.name)
+    || projectLabel(a.project).localeCompare(projectLabel(b.project))
     || (a.project.id === b.project.id ? order(a) - order(b) : a.project.id.localeCompare(b.project.id)));
 }
 
