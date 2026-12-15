@@ -1208,7 +1208,7 @@ function NumberField({
   hintTone?: 'warn';
   onHintClick?: () => void;
 }) {
-  const hintColor = hintTone === 'warn' ? 'text-amber-700' : 'text-ink-400';
+  const hintColor = hintTone === 'warn' ? 'text-amber-700' : 'text-ink-500';
   const field = useNumberText({ value, onChange, onBlur, min, max });
   const inputId = useId();
   const hintId = useId();

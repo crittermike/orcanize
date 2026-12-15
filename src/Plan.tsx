@@ -1833,7 +1833,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
             if (item.divider) return <div key={i} className="my-1 border-t border-ink-100" />;
             if (item.sectionLabel) {
               return (
-                <div key={i} className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-400">
+                <div key={i} className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">
                   {item.sectionLabel}
                 </div>
               );
