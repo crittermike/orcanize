@@ -286,6 +286,15 @@ test('negative buffers and first-responder weeks do not inflate capacity', () =>
   assert.equal(deriveCapacity(state({ quarter: { ...quarter, buffers: [{ id: 'b', label: 'x', pct: 150 }] } })).capacityEM, 0);
 });
 
+test('negative engineers or weeks in quarter give zero capacity', () => {
+  const quarter = { engineers: 5, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] };
+  const both = deriveCapacity(state({ quarter: { ...quarter, engineers: -5, weeksInQuarter: -13 } }));
+  assert.equal(both.teamWeeks, 0);
+  assert.equal(both.capacityEM, 0);
+  assert.equal(deriveCapacity(state({ quarter: { ...quarter, engineers: -5 } })).capacityEM, 0);
+  assert.equal(deriveCapacity(state({ quarter: { ...quarter, weeksInQuarter: -13 } })).capacityEM, 0);
+});
+
 test('clampToRange clamps to min and max', () => {
   assert.equal(clampToRange(-4, 0), 0);
   assert.equal(clampToRange(150, 0, 100), 100);
