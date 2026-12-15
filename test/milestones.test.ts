@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addCalendarDays, filterPickerProjects, milestoneLabel, milestoneOf, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
+  addCalendarDays, filterPickerProjects, milestoneLabel, milestoneOf, noReleasesMessage, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
   setAssignmentMilestone, syncGitHubMilestones, withAssignmentAdded, withAssignmentMoved,
 } from '../src/milestones.ts';
 import type { Assignment, PlanState, Project } from '../src/types.ts';
@@ -245,4 +245,13 @@ test('picker filter matches the "Untitled …" labels of blank names', () => {
   assert.deepEqual(pick('bill'), [['p2', true, ['m1', 'm2']]]);
   assert.deepEqual(pick('launch'), [['p2', false, ['m2']]]);
   assert.deepEqual(pick(''), [['p1', true, []], ['p2', true, ['m1', 'm2']]]);
+});
+
+test('noReleasesMessage explains when only descoped projects have ship dates', () => {
+  const base = { color: '#000' };
+  const none = noReleasesMessage([{ ...base, id: 'a', name: 'A' }]);
+  assert.match(none, /has a ship date yet/);
+  assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true }]), /has a ship date yet/);
+  assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, releaseDate: '2026-12-01' }]), /Descoped projects aren’t included/);
+  assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, milestones: [{ id: 'm', name: 'M', releaseDate: '2026-12-01' }] }]), /Descoped projects aren’t included/);
 });
