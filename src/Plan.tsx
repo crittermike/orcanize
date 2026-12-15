@@ -3167,7 +3167,7 @@ function WeekNoteTextarea(props: {
 }) {
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const buttonRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const refocusButton = useRef(false);
   const contentId = useId();
   const name = `Note for week of ${props.weekLabel}`;
@@ -3226,32 +3226,33 @@ function WeekNoteTextarea(props: {
   }
 
   const hasValue = props.value.trim().length > 0;
+  // The edit button sits under the note's text rather than wrapping it, so the note's links stay
+  // links of their own (a button's children are presentational to screen readers). The text lets
+  // clicks fall through to the button; only its links take the pointer.
   return (
     <div
-      ref={buttonRef}
-      role="button"
-      tabIndex={0}
-      onClick={e => {
-        if ((e.target as HTMLElement).closest('a')) return;
-        setEditing(true);
-      }}
-      onKeyDown={e => {
-        if ((e.target as HTMLElement).closest('a')) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          setEditing(true);
-        }
-      }}
-      title={props.title}
-      aria-label={name}
-      aria-describedby={hasValue ? contentId : undefined}
       style={{ minHeight: minH }}
       className={
-        'group/note block w-full cursor-text break-words rounded-lg border border-transparent px-2.5 py-2 text-[13px] leading-relaxed transition hover:border-ink-200 hover:bg-white hover:shadow-sm ' +
+        'group/note relative block w-full break-words px-2.5 py-2 text-[13px] leading-relaxed ' +
         (props.muted ? 'text-ink-500' : 'text-ink-700')
       }
     >
-      {hasValue ? <div id={contentId}><MarkdownText text={props.value} /></div> : <span className="text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-focus-visible/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>}
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setEditing(true)}
+        title={props.title}
+        aria-label={name}
+        aria-describedby={hasValue ? contentId : undefined}
+        className="absolute inset-0 block w-full cursor-text rounded-lg border border-transparent transition group-hover/note:border-ink-200 group-hover/note:bg-white group-hover/note:shadow-sm"
+      />
+      {hasValue ? (
+        <div id={contentId} className="pointer-events-none relative [&_a]:pointer-events-auto">
+          <MarkdownText text={props.value} />
+        </div>
+      ) : (
+        <span aria-hidden="true" className="pointer-events-none relative text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
+      )}
     </div>
   );
 }
