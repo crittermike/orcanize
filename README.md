@@ -9,11 +9,16 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Multiple plans, each at its own slug-based URL (`/q4-big-orca-plan`)
 - Real-time sync across browsers via WebSockets (last-write-wins per update)
 - People, projects, and DRI (lead) marking
-- Project release dates with an inline date picker and color-coded weekly release markers
+- Project and milestone release dates, listed under each week's date like calendar events (past three, the rest fold into "+N more"); a release turns amber when its scope forecast is at risk, or red with the forecast finish when it's late
 - Two-week iterations with auto-computed working-week labels
+- Collapse an iteration to a narrow column that summarizes each person's projects for it
+- People as rows or weeks as rows: swap the chart's orientation from the ⋯ menu
+- Dark mode
 - Drag-and-drop or click-to-pick assignment, to a whole project or one of its milestones
 - Project milestones with their own ship dates, synced from a GitHub epic's Batch sub-issues
 - Project estimates in engineering-months, compared with what's planned
+- Reorder projects by priority, by dragging or with the keyboard (arrow keys on the drag handle)
+- Projects whose linked GitHub issue closed as completed are marked Done
 - Quarter capacity planning: engineers, weeks, first-responder weeks and buffers give capacity vs. estimated demand, with a "show what fits" view
 - Scope tracking for projects linked to GitHub issues: milestones, scope creep, and finish forecasts (optional; needs a GitHub token)
 - Per-week notes (with markdown) and a goal for each iteration
@@ -22,6 +27,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Download release calendar (.ics): project and milestone ship dates as all-day calendar events
 - Download allocation (.csv): who works on what each week as a spreadsheet, one row per person and one column per week
 - Start next quarter: a new plan with the same people, projects and quarter setup, an empty chart, and iterations starting the Monday after the current plan's last one ends
+- Change URL: rename the plan's slug; open tabs follow it to the new address
 - Shareable project links: while a project is open, the address bar links to it (`/<plan>/p/<project-id>`)
 - No accounts: anyone with the link can view and edit, unless the plan has an optional password
 
