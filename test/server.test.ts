@@ -285,6 +285,11 @@ test('answers a bare JSON 500, never HTML or a stack, when an API route throws',
   assert.doesNotMatch(text, /SyntaxError|server[\\/]/);
 });
 
+test('folds accents in plan slugs', async () => {
+  const { body } = await api('POST', '/api/plans', { name: 'Café Roadmap' });
+  assert.match(body.slug, /^cafe-roadmap(?:-\d+)?$/);
+});
+
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
   const { body } = await api('POST', '/api/plans', { name: 'a'.repeat(79) + ' b' });
   assert.equal(body.slug, 'a'.repeat(79));
