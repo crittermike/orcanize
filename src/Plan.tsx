@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
+import { focusAfterRemoval } from './focusAfterRemoval';
 import { COLLAPSED_ITERATIONS_KEY } from './collapsedIterations';
 import { createPortal } from 'react-dom';
 import { navigate, replaceSlug } from './router';
@@ -1131,6 +1132,20 @@ function PlanView({
     () => state.projects.filter(p => p.descoped),
     [state.projects],
   );
+  const projectListRef = useRef<HTMLDivElement>(null);
+  const addProjectRef = useRef<HTMLButtonElement>(null);
+  /** A project row just descoped or deleted, so focus can move to the same button on the row that took its place. */
+  const removedProjectRow = useRef<{ index: number; selector: string } | null>(null);
+  const markProjectRowRemoved = (id: ID, selector: string) => {
+    const index = activeInitiatives.findIndex(p => p.id === id);
+    removedProjectRow.current = index === -1 ? null : { index, selector };
+  };
+  useEffect(() => {
+    const removed = removedProjectRow.current;
+    if (!removed) return;
+    removedProjectRow.current = null;
+    focusAfterRemoval(projectListRef.current, removed.selector, removed.index, addProjectRef.current);
+  }, [activeInitiatives.length]);
   const unrankedCount = activeInitiatives.filter(p => p.priority == null).length;
   const fitMarkerIndex = useMemo(
     () => fitCutoffIndex(activeInitiatives, p => p.estimateEM ?? 0, cap.capacityEM, cap.hasConfiguredQuarter),
@@ -1554,6 +1569,7 @@ function PlanView({
                   Show what fits
                 </label>
                 <button
+                  ref={addProjectRef}
                   type="button"
                   onClick={() => {
                     const id = addProject();
@@ -1579,7 +1595,7 @@ function PlanView({
             </div>
           )}
           {!panel.collapsed && (
-            <div className="flex-1 overflow-auto">
+            <div ref={projectListRef} className="flex-1 overflow-auto">
               <PrioritizationTable
                 initiatives={activeInitiatives}
                 people={state.people}
@@ -1595,8 +1611,14 @@ function PlanView({
                   setEditingProjectId(id);
                 }}
                 updateProject={updateProject}
-                descopeInitiative={descopeProject}
-                removeInitiative={removeProject}
+                descopeInitiative={id => {
+                  markProjectRowRemoved(id, 'button[data-descope-project]');
+                  descopeProject(id);
+                }}
+                removeInitiative={id => {
+                  markProjectRowRemoved(id, 'button[data-delete-project]');
+                  removeProject(id);
+                }}
                 moveProjectToIndex={moveProjectToIndex}
                 plannedEMByProject={cap.plannedEMByProject}
                 doneProjectIds={doneProjectIds}
@@ -1647,7 +1669,11 @@ function PlanView({
         onUpdateMilestone={(milestoneId, patch) => updateMilestone(editingProject.id, milestoneId, patch)}
         onRemoveMilestone={milestoneId => removeMilestone(editingProject.id, milestoneId)}
         assignedByMilestone={assignedByMilestone}
-        onRemove={() => removeProject(editingProject.id)}
+        onRemove={() => {
+          // The editor's focus-return target (the row's name button) goes with the row.
+          markProjectRowRemoved(editingProject.id, 'button[data-edit-project]');
+          removeProject(editingProject.id);
+        }}
         onClose={() => {
           // Unmounting the focused field fires no blur, so record its pending text edit now.
           onTextBlur();

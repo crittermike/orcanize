@@ -124,6 +124,40 @@ test('removing a milestone or buffer by keyboard keeps focus in its list', async
   await focused('+ Buffer');
 });
 
+test('descoping or deleting a project by keyboard keeps focus in the projects list', async ({ page, request }) => {
+  const state = {
+    title: 'Project removals',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['Apple', 'Banana', 'Cherry', 'Date'].map((name, i) => ({
+      id: `pr${i}`, name, color: 'blue', driId: null, priority: i + 1,
+    })),
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Project removals', state } })).json();
+  const focused = (name: string) => expect(page.getByRole('button', { name, exact: true }).first()).toBeFocused();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Descope Banana', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Descope Cherry');
+  await page.getByRole('button', { name: 'Delete Date', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Delete Cherry');
+
+  await page.getByRole('button', { name: 'Apple', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const editor = page.getByRole('dialog');
+  await editor.getByRole('button', { name: 'Delete project', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeHidden();
+  await focused('Cherry');
+
+  await page.getByRole('button', { name: 'Delete Cherry', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('+ Add project');
+});
+
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
