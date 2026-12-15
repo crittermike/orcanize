@@ -2181,7 +2181,7 @@ function IterationGoal(props: {
     <button
       type="button"
       onClick={e => { e.stopPropagation(); setEditing(true); }}
-      title={props.goal ? `Edit iteration ${props.iterationNumber} goal` : `Add a goal for iteration ${props.iterationNumber}`}
+      title={props.goal ? `${props.goal}\nClick to edit iteration ${props.iterationNumber} goal` : `Add a goal for iteration ${props.iterationNumber}`}
       aria-label={props.goal ? `Edit iteration ${props.iterationNumber} goal: ${props.goal}` : `Add a goal for iteration ${props.iterationNumber}`}
       className={
         'min-w-0 truncate rounded px-1.5 py-px text-left text-[10.5px] font-medium tracking-normal normal-case transition hover:bg-white/50 ' +

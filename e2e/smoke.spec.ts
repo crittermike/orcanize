@@ -124,7 +124,10 @@ test('the new plan, project filter and iteration goal inputs have accessible nam
   await page.keyboard.type('Ship exports');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toHaveText('Ship exports');
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' }))
+    .toHaveAttribute('title', 'Ship exports\nClick to edit iteration 2 goal');
   await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toHaveText('+ goal');
+  await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toHaveAttribute('title', 'Add a goal for iteration 1');
 });
 
 test('Escape in an iteration goal discards the edit in both orientations', async ({ page, request }) => {
