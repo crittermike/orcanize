@@ -1048,7 +1048,7 @@ function InitiativeRow({
             <button
               type="button"
               onClick={onDescope}
-              data-descope-project
+              data-descope-project={project.id}
               title="Descope (hides from chart, recoverable)"
               aria-label={`Descope ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-amber-50 hover:text-amber-700"
@@ -1099,7 +1099,7 @@ export function DescopedDrawer({
   const [open, setOpen] = useState(false);
   const totalEM = descoped.reduce((s, p) => s + (p.estimateEM ?? 0), 0);
   return (
-    <section className="border-t border-ink-200 bg-white">
+    <section className="border-t border-ink-200 bg-white" data-descoped-drawer>
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -1134,6 +1134,7 @@ export function DescopedDrawer({
               <button
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
+                data-restore-descoped
                 aria-label={`Restore ${projectLabel(p)}`}
                 className="inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
               >
@@ -1142,6 +1143,7 @@ export function DescopedDrawer({
               <button
                 type="button"
                 onClick={() => removeInitiative(p.id)}
+                data-delete-descoped
                 title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
