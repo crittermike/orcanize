@@ -51,6 +51,7 @@ import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { placePopover } from './popoverPosition';
+import { browserPlatform, isApplePlatform, undoShortcuts } from './shortcuts';
 import {
   DEFAULT_PANEL,
   PANEL_KEY_STEP,
@@ -1383,8 +1384,8 @@ function PlanView({
         )}
         <Presence conn={conn} peers={peers} />
         <div className="mx-1 h-5 w-px bg-ink-200" aria-hidden />
-        <IconToolbarButton disabled={undoLen === 0} onClick={undo} title="Undo (⌘Z)" label="Undo"><IconUndo /></IconToolbarButton>
-        <IconToolbarButton disabled={redoLen === 0} onClick={redo} title="Redo (⇧⌘Z)" label="Redo"><IconRedo /></IconToolbarButton>
+        <IconToolbarButton disabled={undoLen === 0} onClick={undo} title={UNDO_SHORTCUTS.undoTitle} keyShortcuts={UNDO_SHORTCUTS.undoKeys} label="Undo"><IconUndo /></IconToolbarButton>
+        <IconToolbarButton disabled={redoLen === 0} onClick={redo} title={UNDO_SHORTCUTS.redoTitle} keyShortcuts={UNDO_SHORTCUTS.redoKeys} label="Redo"><IconRedo /></IconToolbarButton>
         <OverflowMenu
           items={[
             { sectionLabel: 'Add' },
@@ -1721,12 +1722,15 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
+const UNDO_SHORTCUTS = undoShortcuts(isApplePlatform(browserPlatform()));
+
 function IconToolbarButton(props: {
   children: React.ReactNode;
   onClick?: () => void;
   title?: string;
   disabled?: boolean;
   label?: string;
+  keyShortcuts?: string;
 }) {
   return (
     <button
@@ -1735,6 +1739,7 @@ function IconToolbarButton(props: {
       title={props.title}
       disabled={props.disabled}
       aria-label={props.label}
+      aria-keyshortcuts={props.keyShortcuts}
       className={
         'inline-flex h-7 w-7 items-center justify-center rounded-md text-[14px] leading-none transition active:scale-[0.92] ' +
         (props.disabled
