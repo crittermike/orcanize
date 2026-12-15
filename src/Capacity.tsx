@@ -1027,7 +1027,7 @@ function InitiativeRow({
                 rel="noopener noreferrer"
                 title={`Open link: ${project.url}`}
                 aria-label={`Open link for ${label}`}
-                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-brand-50 hover:text-brand-600"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 onClick={e => e.stopPropagation()}
               >
                 <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">

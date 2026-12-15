@@ -376,7 +376,7 @@ function MilestonesSection(props: {
                     rel="noopener noreferrer"
                     title={`Open ${m.url}`}
                     aria-label={isGitHubUrl(href) ? `Open ${label} on GitHub` : `Open ${label} link`}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-brand-50 hover:text-brand-600"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                   >
                     <span aria-hidden>↗</span>
                   </a>
@@ -657,7 +657,7 @@ export function ProjectEditModal(props: {
                   rel="noopener noreferrer"
                   title={`Open ${project.url}`}
                   aria-label="Open project URL"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-ink-200 bg-white text-ink-500 transition hover:bg-brand-50 hover:text-brand-600"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-ink-200 bg-white text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 >
                   ↗
                 </a>
