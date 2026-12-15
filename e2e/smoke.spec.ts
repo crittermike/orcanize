@@ -1008,6 +1008,26 @@ test('the overflow menu exposes its open state and Escape returns focus to it', 
   await expect(trigger).toBeFocused();
 });
 
+test('the overflow menu closes when keyboard focus leaves it', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Overflow focus' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const trigger = page.getByRole('button', { name: 'More options' });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const last = page.getByRole('button', { name: 'Clear chart' });
+  const items = await page.locator('div.anim-pop-in', { has: last }).getByRole('button').count();
+  for (let i = 0; i < items; i++) await page.keyboard.press('Tab');
+  await expect(last).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(last).toBeHidden();
+  await expect(trigger).not.toBeFocused();
+  await expect(page.locator(':focus')).toHaveCount(1);
+});
+
 test('the release calendar says so instead of downloading when nothing has a ship date', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'No releases' } })).json();
 
@@ -1592,6 +1612,33 @@ test('week header releases name their kind and ship date in both orientations', 
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
   await expect(releases.getByRole('button', { name: `Exports, Release ${shipDay}`, exact: true })).toBeVisible();
   await expect(releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true })).toBeVisible();
+});
+
+test('the +N more releases popover closes when keyboard focus leaves it', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Many releases',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['A', 'B', 'C', 'D'].map((n, i) => ({ id: `x${i}`, name: `Project ${n}`, color: 'blue', releaseDate: friday })),
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Many releases', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const more = page.getByRole('button', { name: '+2 more' });
+  const popover = page.getByRole('dialog', { name: 'Releases' });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(popover.getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(popover).toBeHidden();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(more).not.toBeFocused();
+  await expect(page.locator(':focus')).toHaveCount(1);
 });
 
 test('the project color picker names its swatches and works from the keyboard', async ({ page, request }) => {

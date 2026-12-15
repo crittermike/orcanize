@@ -1822,11 +1822,19 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
       if (popRef.current?.contains(document.activeElement)) btnRef.current?.focus();
       setOpen(false);
     };
+    // Keyboard focus moving elsewhere closes the menu and stays where it went.
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target as Node;
+      if (popRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      setOpen(false);
+    };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', onFocusIn);
     return () => {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocusIn);
     };
   }, [open]);
 
@@ -3013,13 +3021,21 @@ function ReleasesPopover(props: {
       onClose(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(true); };
+    // Keyboard focus moving elsewhere closes the popover and stays where it went.
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || trigger.current?.contains(t)) return;
+      onClose(false);
+    };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', onFocusIn);
     return () => {
       document.removeEventListener('mousedown', onDoc);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocusIn);
     };
-  }, [onClose]);
+  }, [onClose, trigger]);
   const w = 280;
   let left = props.rect.left - 8;
   if (left + w > window.innerWidth) left = window.innerWidth - w - 8;
