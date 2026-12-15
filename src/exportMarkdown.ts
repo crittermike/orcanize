@@ -24,9 +24,12 @@ export function exportPlanMarkdown(
   const title = state.title?.trim() || 'Quarter plan';
   lines.push(`# ${title}`);
   lines.push('');
+  // Without a quarter, capacity is unknown rather than zero, so there's no gap to report.
   lines.push(
-    `**Capacity:** ${fmtNum(capacityEM, 1)} EM  ·  **Committed:** ${fmtNum(demandEM, 1)} EM  ·  ` +
-      `**Gap:** ${gap >= 0 ? '+' : ''}${fmtNum(gap, 1)} EM`,
+    hasConfiguredQuarter
+      ? `**Capacity:** ${fmtNum(capacityEM, 1)} EM  ·  **Committed:** ${fmtNum(demandEM, 1)} EM  ·  ` +
+          `**Gap:** ${gap >= 0 ? '+' : ''}${fmtNum(gap, 1)} EM`
+      : `**Capacity:** not set up  ·  **Committed:** ${fmtNum(demandEM, 1)} EM`,
   );
   lines.push('');
 
