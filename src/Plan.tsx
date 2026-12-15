@@ -48,6 +48,7 @@ import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
+import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
@@ -2320,6 +2321,28 @@ function movePersonKeepingFocus(
   if (landsOnEdge && other) requestAnimationFrame(() => other.focus());
 }
 
+/**
+ * Removes an iteration from its header's Remove button and, once it's gone,
+ * moves focus to the Remove button that took its place, else the previous one,
+ * else Add iteration, so keyboard users aren't dropped to the page.
+ */
+function useIterationRemovalFocus(iterationCount: number, remove: (id: ID) => void) {
+  const addIterationRef = useRef<HTMLButtonElement>(null);
+  const removedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (removedAt.current === null) return;
+    const i = removedAt.current;
+    removedAt.current = null;
+    const add = addIterationRef.current;
+    focusAfterRemoval(add?.closest('table') ?? null, 'button[data-remove-iteration]', i, add);
+  }, [iterationCount]);
+  const removeIteration = (id: ID, index: number) => {
+    removedAt.current = index;
+    remove(id);
+  };
+  return { addIterationRef, removeIteration };
+}
+
 function Chart(props: {
   state: State;
   allWeeks: WeekInfo[];
@@ -2351,6 +2374,7 @@ function Chart(props: {
 }) {
   const { state, allWeeks, projectsById } = props;
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
+  const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -2540,9 +2564,8 @@ function Chart(props: {
                       <DuplicateIcon />
                     </button>
                     <button
-                      onClick={() => {
-                        props.removeIteration(iter.id);
-                      }}
+                      onClick={() => removeIteration(iter.id, idx)}
+                      data-remove-iteration
                       title="Remove iteration"
                       aria-label={`Remove iteration ${idx + 1}`}
                       className={'ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
@@ -2567,6 +2590,7 @@ function Chart(props: {
             <th rowSpan={2} className="sticky top-0 z-20 w-10 border-b border-ink-200 bg-ink-50 px-2 align-middle">
               <button
                 type="button"
+                ref={addIterationRef}
                 onClick={props.addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
@@ -3450,6 +3474,7 @@ function ChartTransposed(props: {
 }) {
   const { state, allWeeks, projectsById } = props;
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
+  const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -3692,9 +3717,8 @@ function ChartTransposed(props: {
                     <DuplicateIcon />
                   </button>
                   <button
-                    onClick={() => {
-                      props.removeIteration(iter.id);
-                    }}
+                    onClick={() => removeIteration(iter.id, iterIdx)}
+                    data-remove-iteration
                     title="Remove iteration"
                     aria-label={`Remove iteration ${iterIdx + 1}`}
                     className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
@@ -3759,9 +3783,8 @@ function ChartTransposed(props: {
                   <DuplicateIcon />
                 </button>
                 <button
-                  onClick={() => {
-                    props.removeIteration(iter.id);
-                  }}
+                  onClick={() => removeIteration(iter.id, iterIdx)}
+                  data-remove-iteration
                   title="Remove iteration"
                   aria-label={`Remove iteration ${iterIdx + 1}`}
                   className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
@@ -3924,6 +3947,7 @@ function ChartTransposed(props: {
             >
               <button
                 type="button"
+                ref={addIterationRef}
                 onClick={props.addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
