@@ -62,7 +62,8 @@ export function Home() {
   }, [missingVisited]);
 
   const trimmedName = name.trim();
-  const slugPreview = trimmedName ? previewSlug(trimmedName) : '';
+  const takenSlugs = useMemo(() => new Set(plans?.map(p => p.slug)), [plans]);
+  const slugPreview = trimmedName ? previewSlug(trimmedName, takenSlugs) : '';
 
   const create = async () => {
     if (!name.trim() || submitting) return;
