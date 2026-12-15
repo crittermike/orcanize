@@ -485,7 +485,7 @@ export function ProjectEditModal(props: {
 
   const ink = inkFor(project.color);
   const est = project.estimateEM;
-  let badgeClass = 'bg-ink-100 text-ink-500 border-ink-200';
+  let badgeClass = 'bg-ink-100 text-ink-600 border-ink-200';
   let badgeText = fmtWk(plannedEM);
   if (est != null && est > 0) {
     badgeText = `${fmtWk(plannedEM)} / ${fmtWk(est)}`;
@@ -493,7 +493,7 @@ export function ProjectEditModal(props: {
     else if (Math.abs(plannedEM - est) <= 0.01) badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold';
     else badgeClass = 'bg-ink-100 text-ink-700 border-ink-200';
   } else if (plannedEM === 0) {
-    badgeClass = 'bg-transparent text-ink-400 border-transparent';
+    badgeClass = 'bg-transparent text-ink-500 border-transparent';
   }
   // Projects linked to a GitHub issue the planner can read get scope tracking automatically.
   const tracked = props.slug ? scopeSourceFor(project.url, scopeConfig) : null;

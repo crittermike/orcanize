@@ -1372,6 +1372,30 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`the project editor's Planned badge is readable without an estimate in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Planned badge contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'idle', name: 'Idle', color: 'blue' }, { id: 'busy', name: 'Busy', color: 'green' }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'busy' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Planned badge contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    // No planned work (the zero state), then planned work with no estimate.
+    for (const id of ['idle', 'busy']) {
+      await page.goto(`/${slug}/p/${id}`);
+      const badge = page.locator('span[title="Planned EM across all assignments"]');
+      await expect(badge).toBeVisible();
+      for (const el of [badge, badge.locator('span', { hasText: 'EM' })]) {
+        await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+      }
+    }
+  });
+}
+
+for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Link hover contrast',
