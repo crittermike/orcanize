@@ -3,16 +3,8 @@ import { isPlainLeftClick, navigate } from './router';
 import type { PlanSummary } from './types';
 import { forgetVisit, getVisited } from './visited';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
+import { previewSlug } from './slugPreview';
 import { CREATE_PLAN_FALLBACK, CreatePlanError, createPlanErrorMessage } from './createPlanError';
-
-const slugifyClient = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 80)
-    .replace(/^-+|-+$/g, '') || 'plan';
 
 // Matches the server's cap on `GET /api/plans?slugs=`.
 const MAX_CHECKED_SLUGS = 100;
@@ -81,7 +73,7 @@ export function Home() {
   }, [missingVisited]);
 
   const trimmedName = name.trim();
-  const slugPreview = trimmedName ? slugifyClient(trimmedName) : '';
+  const slugPreview = trimmedName ? previewSlug(trimmedName) : '';
 
   const create = async () => {
     if (!name.trim() || submitting) return;
