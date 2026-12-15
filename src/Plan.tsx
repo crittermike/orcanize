@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
 import { COLLAPSED_ITERATIONS_KEY } from './collapsedIterations';
 import { createPortal } from 'react-dom';
-import { navigate, replaceSlug } from './router';
+import { isPlainLeftClick, navigate, replaceSlug } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
 import {
   CapacityBars,
@@ -58,7 +58,7 @@ import { personLabel } from './personLabel';
 import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
-import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
+import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import { watchPrintFit } from './printFit';
 import {
@@ -657,8 +657,7 @@ function PlanView({
   // Keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (isTextEntryTarget(e.target as HTMLInputElement | null)) return;
       // Shift or Caps Lock report an uppercase key; non-Latin layouts use the physical key.
       const key = shortcutKey(e);
       if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
@@ -1407,13 +1406,18 @@ function PlanView({
       {/* Toolbar */}
       <header className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
         <h1 className="sr-only">{planLabel(state.title)}</h1>
-        <button
-          onClick={() => navigate('/')}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            navigate('/');
+          }}
           className="mr-1 print:hidden inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
           title="Back to all plans"
         >
           ← Plans
-        </button>
+        </a>
         <input
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
           aria-label="Plan name"
@@ -4639,7 +4643,7 @@ function MilestoneMenu(props: {
           m.id,
           milestoneLabel(m),
           m.releaseDate ? (
-            <span className="ml-auto shrink-0 pl-2 text-[10.5px] font-normal tabular-nums text-ink-400">
+            <span className="ml-auto shrink-0 pl-2 text-[10.5px] font-normal tabular-nums text-ink-500">
               {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
             </span>
           ) : null,
@@ -4763,7 +4767,7 @@ function ProjectPicker(props: {
                 />
                 <span className="truncate">{milestoneLabel(m)}</span>
                 {m.releaseDate && (
-                  <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-ink-400">
+                  <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-ink-500">
                     {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </span>
                 )}

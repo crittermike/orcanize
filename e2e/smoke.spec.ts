@@ -63,6 +63,7 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).fill('');
+  await expect(dialog.getByRole('columnheader')).toHaveText(['Label', '%', 'Note', 'Remove']);
   for (const row of ['On-call', 'buffer 2']) {
     await expect(dialog.getByRole('spinbutton', { name: `Percent for ${row}`, exact: true })).toBeVisible();
     await expect(dialog.getByRole('textbox', { name: `Note for ${row}`, exact: true })).toBeVisible();
@@ -1350,6 +1351,52 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`the project editor's Clear estimate button is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Clear estimate contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: 'blue', estimateEM: 2 }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Clear estimate contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}/p/x`);
+    const clear = page.getByRole('button', { name: 'Clear estimate' });
+    await expect(clear).toBeVisible();
+    // The modal's colors settle after its open transition.
+    await expect.poll(async () => (await clear.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    await clear.hover();
+    await expect.poll(async () => (await clear.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+  });
+}
+
+for (const dark of [false, true]) {
+  test(`the project editor's Planned badge is readable without an estimate in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Planned badge contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'idle', name: 'Idle', color: 'blue' }, { id: 'busy', name: 'Busy', color: 'green' }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'busy' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Planned badge contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    // No planned work (the zero state), then planned work with no estimate.
+    for (const id of ['idle', 'busy']) {
+      await page.goto(`/${slug}/p/${id}`);
+      const badge = page.locator('span[title="Planned EM across all assignments"]');
+      await expect(badge).toBeVisible();
+      for (const el of [badge, badge.locator('span', { hasText: 'EM' })]) {
+        await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+      }
+    }
+  });
+}
+
+for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Link hover contrast',
@@ -1779,7 +1826,18 @@ test('a plan name left blank goes back to its name without an undo step', async 
   await expect(name).toHaveValue('Q1 plan');
   await expect.poll(titleOf).toBe('Q1 plan');
 
-  await page.getByRole('button', { name: '← Plans' }).click();
+  const plansLink = page.getByRole('link', { name: '← Plans' });
+  await expect(plansLink).toHaveAttribute('href', '/');
+  const [plansTab] = await Promise.all([
+    page.context().waitForEvent('page'),
+    plansLink.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await expect(plansTab).toHaveURL(/\/$/);
+  await plansTab.close();
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(name).toHaveValue('Q1 plan');
+
+  await plansLink.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page).toHaveTitle('Orcanize');
 });
@@ -1881,6 +1939,26 @@ test('undo and redo shortcuts work on a non-Latin keyboard layout', async ({ pag
   await expect.poll(buffersOf).toBe(0);
   await press('н', 'KeyY');
   await expect.poll(buffersOf).toBe(1);
+});
+
+test('undo shortcut works while the Show what fits checkbox has focus', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Checkbox undo' } })).json();
+  const buffersOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(buffersOf).toBe(1);
+
+  const fits = page.getByRole('checkbox', { name: 'Show what fits' });
+  await fits.click();
+  await expect(fits).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(buffersOf).toBe(0);
 });
 
 test('quarter setup number fields add one undo step per edit, not per keystroke', async ({ page, request }) => {

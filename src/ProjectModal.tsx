@@ -72,7 +72,7 @@ export function ReleaseDatePicker({ value, name, onChange, title = "The date you
         {value ? (
           <span className="truncate">{fmtReleaseDate(value)}</span>
         ) : (
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="text-ink-300" aria-hidden>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="text-ink-500" aria-hidden>
             <rect x="2" y="3" width="12" height="11" rx="1.5" />
             <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" strokeLinecap="round" />
           </svg>
@@ -269,7 +269,7 @@ function EmPicker({
             }}
             title="Clear estimate"
             aria-label="Clear estimate"
-            className="ml-1 inline-flex h-7 items-center rounded border border-transparent px-1.5 text-[11px] text-ink-400 hover:border-ink-200 hover:text-ink-700"
+            className="ml-1 inline-flex h-7 items-center rounded border border-transparent px-1.5 text-[11px] text-ink-500 hover:border-ink-200 hover:text-ink-800"
           >
             clear
           </button>
@@ -363,7 +363,7 @@ function MilestonesSection(props: {
                   />
                 </div>
                 <span
-                  className={'w-9 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums ' + (weeks ? 'text-ink-500' : 'text-ink-300')}
+                  className="w-9 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums text-ink-500"
                   title={`${weeksText} this milestone`}
                 >
                   <span aria-hidden>{weeks} wk</span>
@@ -485,7 +485,7 @@ export function ProjectEditModal(props: {
 
   const ink = inkFor(project.color);
   const est = project.estimateEM;
-  let badgeClass = 'bg-ink-100 text-ink-500 border-ink-200';
+  let badgeClass = 'bg-ink-100 text-ink-600 border-ink-200';
   let badgeText = fmtWk(plannedEM);
   if (est != null && est > 0) {
     badgeText = `${fmtWk(plannedEM)} / ${fmtWk(est)}`;
@@ -493,7 +493,7 @@ export function ProjectEditModal(props: {
     else if (Math.abs(plannedEM - est) <= 0.01) badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold';
     else badgeClass = 'bg-ink-100 text-ink-700 border-ink-200';
   } else if (plannedEM === 0) {
-    badgeClass = 'bg-transparent text-ink-400 border-transparent';
+    badgeClass = 'bg-transparent text-ink-500 border-transparent';
   }
   // Projects linked to a GitHub issue the planner can read get scope tracking automatically.
   const tracked = props.slug ? scopeSourceFor(project.url, scopeConfig) : null;
@@ -593,7 +593,7 @@ export function ProjectEditModal(props: {
                   className={'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-[2px] text-[11.5px] tabular-nums ' + badgeClass}
                   title={est != null && est > 0 ? `${fmtWk(plannedEM)} planned / ${fmtWk(est)} estimated EM` : 'Planned EM across all assignments'}
                 >
-                  {badgeText} <span className="text-[10px] opacity-70">EM</span>
+                  {badgeText} <span className="text-[10px]">EM</span>
                 </span>
               </div>
             </div>

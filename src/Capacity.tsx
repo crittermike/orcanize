@@ -542,7 +542,9 @@ export function QuarterModal({
                       <th className="px-3 py-1.5 text-left">Label</th>
                       <th className="w-[80px] px-3 py-1.5 text-right">%</th>
                       <th className="px-3 py-1.5 text-left">Note</th>
-                      <th className="w-[40px] px-3 py-1.5" />
+                      <th className="w-[40px] px-3 py-1.5">
+                        <span className="sr-only">Remove</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody ref={bufferListRef} className="divide-y divide-ink-100">
@@ -568,7 +570,7 @@ export function QuarterModal({
                             onFocus={onNumberFocus}
                             onBlur={onNumberBlur}
                           />
-                          <span className="ml-0.5 text-[11px] text-ink-400">%</span>
+                          <span className="ml-0.5 text-[11px] text-ink-500">%</span>
                         </td>
                         <td className="px-3 py-1.5">
                           <input
@@ -578,7 +580,7 @@ export function QuarterModal({
                             onFocus={onTextFocus}
                             onBlur={onTextBlur}
                             placeholder="optional note"
-                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-300 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
                         <td className="px-3 py-1.5">
@@ -861,7 +863,7 @@ function InitiativeRow({
   }, [index]);
 
   const est = project.estimateEM;
-  let emBadgeClass = 'border-transparent text-ink-300';
+  let emBadgeClass = 'border-transparent text-ink-500';
   let emBadgeText = '—';
   let emBadgeTitle = 'Click to set estimate';
   if (est != null) {
@@ -992,7 +994,7 @@ function InitiativeRow({
           >
             {dri
               ? <span className="truncate text-ink-700">{personLabel(dri)}</span>
-              : <span className="italic text-ink-300">—</span>}
+              : <span className="italic text-ink-500">—</span>}
           </button>
         </td>
         <td className="px-2 py-2 text-right align-middle">
@@ -1027,7 +1029,7 @@ function InitiativeRow({
           >
             {project.notes
               ? <span className="truncate">{project.notes}</span>
-              : <span className="italic text-ink-300">—</span>}
+              : <span className="italic text-ink-500">—</span>}
           </button>
         </td>
         <td className="px-2 py-2 text-right align-middle print:hidden">

@@ -34,3 +34,18 @@ export function shortcutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
   const m = /^Key([A-Z])$/.exec(e.code ?? '');
   return m ? m[1].toLowerCase() : key;
 }
+
+const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file', 'image']);
+
+type ShortcutTarget = { tagName?: string; type?: string; isContentEditable?: boolean } | null | undefined;
+
+// Whether a keydown target accepts text and so keeps its own native undo. Checkboxes,
+// sliders and buttons don't, so the plan's undo / redo shortcuts still work on them.
+export function isTextEntryTarget(target: ShortcutTarget): boolean {
+  if (!target) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName?.toUpperCase();
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'INPUT') return !NON_TEXT_INPUT_TYPES.has((target.type ?? 'text').toLowerCase());
+  return false;
+}
