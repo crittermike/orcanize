@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isApplePlatform, undoShortcuts } from '../src/shortcuts.ts';
+import { copyShortcut, isApplePlatform, undoShortcuts } from '../src/shortcuts.ts';
 
 test('isApplePlatform recognizes Apple platforms only', () => {
   for (const p of ['MacIntel', 'macOS', 'iPhone', 'iPad']) assert.equal(isApplePlatform(p), true, p);
@@ -16,4 +16,9 @@ test('undoShortcuts shows ⌘ on Apple and Ctrl elsewhere', () => {
   assert.deepEqual(undoShortcuts(false), {
     undoTitle: 'Undo (Ctrl+Z)', redoTitle: 'Redo (Ctrl+Y)', undoKeys: 'Control+Z', redoKeys: 'Control+Y Control+Shift+Z',
   });
+});
+
+test('copyShortcut shows ⌘C on Apple and Ctrl+C elsewhere', () => {
+  assert.equal(copyShortcut(true), '⌘C');
+  assert.equal(copyShortcut(false), 'Ctrl+C');
 });

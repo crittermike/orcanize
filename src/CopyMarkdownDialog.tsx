@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useModalFocus } from './useModalFocus';
+import { browserPlatform, copyShortcut, isApplePlatform } from './shortcuts';
+
+const COPY_SHORTCUT = copyShortcut(isApplePlatform(browserPlatform()));
 
 /** Shown when the clipboard can't be written: the plan's Markdown in a
  *  read-only textarea, selected so Ctrl/Cmd+C copies it with its line breaks. */
@@ -38,7 +41,7 @@ export function CopyMarkdownDialog({ markdown, onClose }: { markdown: string; on
       >
         <h2 id="copy-markdown-title" className="text-[16px] font-semibold text-ink-900">Copy plan markdown</h2>
         <p id="copy-markdown-hint" className="mt-1 text-[12.5px] text-ink-500">
-          Your browser didn’t allow copying automatically. The Markdown is selected — press Ctrl+C (⌘C on a Mac) to copy it.
+          Your browser didn’t allow copying automatically. The Markdown is selected — press {COPY_SHORTCUT} to copy it.
         </p>
         <textarea
           ref={textRef}
