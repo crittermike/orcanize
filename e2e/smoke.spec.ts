@@ -579,6 +579,31 @@ test('chart cells open the project picker from the keyboard in both orientations
   await expect(filter).toBeFocused();
 });
 
+test('an empty chart cell shows its + hint on hover and keyboard focus in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Hint' } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const index of [0, 1]) {
+    const cell = page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).nth(index);
+    const plus = cell.getByText('+', { exact: true });
+    await expect(plus).toHaveCSS('opacity', '0');
+    await cell.focus();
+    await expect(plus).toHaveCSS('opacity', '1');
+    await cell.blur();
+    await expect(plus).toHaveCSS('opacity', '0');
+    await cell.hover();
+    await expect(plus).toHaveCSS('opacity', '1');
+    await page.mouse.move(0, 0);
+    if (index === 0) {
+      // Use the keyboard so the next cell's programmatic focus still counts as keyboard focus.
+      await page.getByRole('button', { name: 'More options' }).focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: 'Weeks as rows' }).focus();
+      await page.keyboard.press('Enter');
+    }
+  }
+});
+
 test('assignment chips can be removed from the keyboard in both orientations', async ({ page, request }) => {
   // A past iteration renders collapsed, so start it this week.
   const monday = new Date();
