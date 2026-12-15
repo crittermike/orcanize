@@ -55,6 +55,7 @@ import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { placePopover } from './popoverPosition';
 import { browserPlatform, isApplePlatform, undoShortcuts } from './shortcuts';
+import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
   DEFAULT_PANEL,
   PANEL_KEY_STEP,
@@ -92,7 +93,6 @@ type State = {
 
 const PANEL_KEY = 'gantt-maker-panel-v1';
 const TRANSPOSED_KEY = 'gantt-maker-transposed-v1';
-const DARK_MODE_KEY = 'gantt-maker-dark-v1';
 
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1092,17 +1092,9 @@ function PlanView({
       return false;
     }
   });
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(DARK_MODE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [darkMode, setDarkMode] = useState<boolean>(() => readDarkMode());
   useEffect(() => {
-    const root = document.documentElement;
-    if (darkMode) root.classList.add('dark');
-    else root.classList.remove('dark');
+    applyDarkMode(document.documentElement, darkMode);
     try { localStorage.setItem(DARK_MODE_KEY, darkMode ? '1' : '0'); } catch {}
   }, [darkMode]);
   const [editingProjectId, setEditingProjectId] = useState<ID | null>(
