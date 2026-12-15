@@ -3019,16 +3019,11 @@ function ReleasesPopover(props: {
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const { onClose, trigger } = props;
-  const [top, setTop] = useState(props.rect.bottom + 6);
+  const [height, setHeight] = useState<number | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const h = el.offsetHeight;
-    const below = props.rect.bottom + 6;
-    if (below + h > window.innerHeight - 8) {
-      const above = props.rect.top - 6 - h;
-      setTop(above >= 8 ? above : Math.max(8, window.innerHeight - 8 - h));
-    }
+    setHeight(el.offsetHeight);
     el.querySelector('button')?.focus({ preventScroll: true });
   }, [props.rect]);
   useEffect(() => {
@@ -3053,10 +3048,11 @@ function ReleasesPopover(props: {
       document.removeEventListener('focusin', onFocusIn);
     };
   }, [onClose, trigger]);
-  const w = 280;
-  let left = props.rect.left - 8;
-  if (left + w > window.innerWidth) left = window.innerWidth - w - 8;
-  if (left < 8) left = 8;
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  // Before the first measurement, size to the viewport so the measured height is the one placePopover would allow.
+  const { top, left, width, maxHeight } = placePopover(
+    props.rect, { width: 280, height: height ?? viewport.height }, viewport, 6, -8,
+  );
   return createPortal(
     <div
       ref={ref}
@@ -3064,7 +3060,7 @@ function ReleasesPopover(props: {
       aria-label="Releases"
       onClick={e => e.stopPropagation()}
       className="anim-pop-in fixed z-50 flex flex-col gap-0.5 overflow-y-auto rounded-xl border border-ink-200 bg-white p-1.5 shadow-2xl"
-      style={{ top, left, width: w, maxHeight: 'calc(100vh - 16px)' }}
+      style={{ top, left, width, maxHeight }}
     >
       {props.releases.map(r => {
         const d = describeRelease(r);

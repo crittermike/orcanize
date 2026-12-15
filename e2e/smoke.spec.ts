@@ -1712,6 +1712,33 @@ test('the +N more releases popover closes when keyboard focus leaves it', async 
   await expect(page.locator(':focus')).toHaveCount(1);
 });
 
+test('the +N more releases popover fits a window narrower than itself', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Narrow releases',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['A', 'B', 'C', 'D'].map((n, i) => ({ id: `x${i}`, name: `Project ${n}`, color: 'blue', releaseDate: friday })),
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow releases', state } })).json();
+
+  await page.setViewportSize({ width: 260, height: 600 });
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: '+2 more' }).click();
+  const popover = page.getByRole('dialog', { name: 'Releases' });
+  await expect(popover).toBeVisible();
+  await popover.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  const box = (await popover.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(8);
+  expect(box.x + box.width).toBeLessThanOrEqual(260 - 8);
+  expect(box.y).toBeGreaterThanOrEqual(8);
+  expect(box.y + box.height).toBeLessThanOrEqual(600 - 8);
+});
+
 test('the project color picker names its swatches and works from the keyboard', async ({ page, request }) => {
   const state = {
     title: 'Colors',
