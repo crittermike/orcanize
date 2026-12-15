@@ -1,6 +1,6 @@
 import type { PlanState } from './types';
 import { isCalendarDay, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
-import { MAX_PLAN_NAME_LENGTH } from './planName.ts';
+import { cutName, MAX_PLAN_NAME_LENGTH } from './planName.ts';
 import { DEFAULT_QUARTER, isSentinel } from './capacityShared.ts';
 import { COLORS } from './palette.ts';
 
@@ -59,7 +59,7 @@ export function migrateState(raw: any): PlanState {
   const title = typeof raw.title !== 'string'
     ? ''
     : raw.title.length > MAX_PLAN_NAME_LENGTH
-      ? raw.title.slice(0, MAX_PLAN_NAME_LENGTH)
+      ? cutName(raw.title, MAX_PLAN_NAME_LENGTH)
       : raw.title;
   const iterations = Array.isArray(raw.iterations)
     ? raw.iterations.filter((it: any) => hasId(it) && isCalendarDay(it.startDate)).map((it: any) => {

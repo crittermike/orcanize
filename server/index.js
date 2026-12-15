@@ -114,6 +114,12 @@ const renamePlan = db.prepare('UPDATE plans SET slug = ?, updated_at = ? WHERE s
 // --- Password hashing (scrypt; encoded as scrypt$<saltHex>$<hashHex>). ---
 const SCRYPT_KEYLEN = 32;
 const MAX_NAME_LENGTH = 200; // MAX_PLAN_NAME_LENGTH in src/planName.ts
+// A trimmed plan name cut to MAX_NAME_LENGTH without splitting a surrogate pair (cutName in src/planName.ts).
+const cutName = (text) => {
+  const cut = text.trim().slice(0, MAX_NAME_LENGTH);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+};
 const hashPassword = (plaintext) => {
   const salt = crypto.randomBytes(16);
   const hash = crypto.scryptSync(plaintext, salt, SCRYPT_KEYLEN);
@@ -222,7 +228,7 @@ app.get('/api/plans', (req, res) => {
 
 app.post('/api/plans', (req, res) => {
   const raw = req.body?.name;
-  const name = typeof raw === 'string' ? raw.trim().slice(0, MAX_NAME_LENGTH) : '';
+  const name = typeof raw === 'string' ? cutName(raw) : '';
   if (!name) return res.status(400).json({ error: 'name required' });
   const base = slugify(name);
   const slug = uniqueSlug(base);
@@ -614,7 +620,7 @@ server.on('upgrade', (req, socket, head) => {
       const state = withoutMalformedIterations(msg.state);
       if (isPlanState(state)) {
         const title = state.title;
-        const name = typeof title === 'string' ? title.trim().slice(0, MAX_NAME_LENGTH) : '';
+        const name = typeof title === 'string' ? cutName(title) : '';
         const target = ws._slug;
         const { changes } = target
           ? updatePlan.run(JSON.stringify(state), name, Date.now(), target)

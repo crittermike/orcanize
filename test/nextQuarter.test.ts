@@ -62,6 +62,11 @@ test('keeps no iterations when the source plan has none', () => {
   assert.deepEqual(nextQuarterState(s, 'n', ids()).iterations, []);
 });
 
+test('nextQuarterName never cuts an emoji in half', () => {
+  assert.equal(nextQuarterName('a'.repeat(192) + '😀'), 'a'.repeat(192) + ' (next)');
+  assert.equal(nextQuarterName('a'.repeat(191) + '😀'), 'a'.repeat(191) + '😀 (next)');
+});
+
 test('nextQuarterName keeps the whole " (next)" suffix within the name limit', () => {
   assert.equal(nextQuarterName('  Q3 '), 'Q3 (next)');
   assert.equal(nextQuarterName(''), 'Plan (next)');
