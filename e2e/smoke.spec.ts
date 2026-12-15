@@ -3208,6 +3208,32 @@ test('a collapsed iteration tooltip names a blank project "Untitled project" in 
   }
 });
 
+test('a collapsed iteration cell tells screen readers which projects it hides, in both orientations', async ({ page, request }) => {
+  // A past iteration renders collapsed.
+  const state = {
+    title: 'Collapsed screen reader',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
+    projects: [{ id: 'b', name: 'Billing', color: 'blue', milestones: [{ id: 'm1', name: 'M1' }] }],
+    iterations: [{ id: 'i0', startDate: '2020-01-06' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i0:0', projectId: 'b', milestoneId: 'm1' },
+      { id: 'a2', personId: 'p1', weekId: 'i0:1', projectId: 'b', milestoneId: 'm1' },
+      { id: 'a3', personId: 'p1', weekId: 'i0:1', projectId: '__pto__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Collapsed screen reader', state } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.locator('td[title^="Ada: "]')).toHaveText('Iteration collapsed: Billing (M1), 2 weeks; PTO, 1 week');
+    await expect(page.locator('td[title="Iteration is collapsed. Click to expand."]')).toHaveText('Iteration collapsed, no assignments');
+  }
+});
+
 test('the current iteration’s Now badge has readable contrast in both orientations and themes', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Now badge' } })).json();
   const badge = page.getByTitle('Today is in this iteration');
