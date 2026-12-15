@@ -857,7 +857,7 @@ function InitiativeRow({
   }, [index]);
 
   const est = project.estimateEM;
-  let emBadgeClass = 'border-transparent text-ink-300';
+  let emBadgeClass = 'border-transparent text-ink-500';
   let emBadgeText = '—';
   let emBadgeTitle = 'Click to set estimate';
   if (est != null) {
@@ -988,7 +988,7 @@ function InitiativeRow({
           >
             {dri
               ? <span className="truncate text-ink-700">{personLabel(dri)}</span>
-              : <span className="italic text-ink-300">—</span>}
+              : <span className="italic text-ink-500">—</span>}
           </button>
         </td>
         <td className="px-2 py-2 text-right align-middle">
@@ -1023,7 +1023,7 @@ function InitiativeRow({
           >
             {project.notes
               ? <span className="truncate">{project.notes}</span>
-              : <span className="italic text-ink-300">—</span>}
+              : <span className="italic text-ink-500">—</span>}
           </button>
         </td>
         <td className="px-2 py-2 text-right align-middle">
