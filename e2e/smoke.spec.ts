@@ -2255,3 +2255,41 @@ test('modal backdrops dim the page in dark mode', async ({ page, request }) => {
   // The dialog shadow stays dark (low lightness) instead of becoming a light glow.
   expect(await dialog.evaluate(el => getComputedStyle(el).boxShadow)).toMatch(/oklab\(0\.[0-3]\d* [^)]*\/ 0\.3\)/);
 });
+
+test('the saved dark mode applies on every screen from the first paint', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark everywhere' } })).json();
+  const html = page.locator('html');
+
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
+  await expect(html).toHaveClass(/\bdark\b/);
+
+  // While the plan is still loading it is already dark, so it can't flash light.
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/api/plans/${slug}`, async route => { await held; await route.continue(); });
+  await page.goto(`/${slug}`);
+  await expect(html).toHaveClass(/\bdark\b/);
+  release();
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.unrouteAll();
+
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
+  await expect(html).toHaveClass(/\bdark\b/);
+});
+
+test('with dark mode off, Home stays light after leaving a plan', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Light everywhere' } })).json();
+  const html = page.locator('html');
+
+  await page.goto('/');
+  await expect(html).not.toHaveClass(/\bdark\b/);
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(html).not.toHaveClass(/\bdark\b/);
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
+  await expect(html).not.toHaveClass(/\bdark\b/);
+});
