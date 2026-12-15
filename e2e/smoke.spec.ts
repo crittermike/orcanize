@@ -425,6 +425,10 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('Enter');
   await expect(pick).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('menuitemradio', { name: 'Whole project' })).toBeFocused();
+  // Long names are truncated in the menu, so each item and the header show the full name on hover.
+  await expect(page.getByRole('menuitemradio', { name: 'Whole project' })).toHaveAttribute('title', 'Whole project');
+  await expect(page.getByRole('menuitemradio', { name: 'GA' })).toHaveAttribute('title', 'GA');
+  await expect(page.getByRole('menu').getByText('Exports', { exact: true })).toHaveAttribute('title', 'Exports');
   await page.keyboard.press('End');
   await expect(page.getByRole('menuitemradio', { name: 'GA' })).toBeFocused();
   await page.keyboard.press('ArrowDown');

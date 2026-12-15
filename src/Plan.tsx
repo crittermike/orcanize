@@ -4457,6 +4457,7 @@ function MilestoneMenu(props: {
         role="menuitemradio"
         aria-checked={selected}
         tabIndex={-1}
+        title={label}
         onClick={e => { e.stopPropagation(); props.onPick(id); }}
         className={
           'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition hover:bg-ink-100 ' +
@@ -4482,7 +4483,7 @@ function MilestoneMenu(props: {
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
-        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{projectLabel(props.project)}</span>
+        <span title={projectLabel(props.project)} className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{projectLabel(props.project)}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
         {option(undefined, 'Whole project')}
