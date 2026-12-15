@@ -402,6 +402,44 @@ test('add person focuses the new name so typing renames it in both orientations'
   await expect(names.last()).toHaveValue('Ada');
 });
 
+test('pasting a list of names into a person adds a person per line in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Paste team' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  const paste = (index: number, text: string) =>
+    names.nth(index).evaluate((input: HTMLInputElement, text) => {
+      input.focus();
+      input.select();
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', text);
+      return input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, text);
+  const values = () => names.evaluateAll((inputs: HTMLInputElement[]) => inputs.map(i => i.value));
+
+  await page.goto(`/${slug}`);
+  await expect(names.nth(2)).toHaveValue('Person 3');
+  await paste(0, 'Ada\nGrace\n\n  Linus\tEngineer\n');
+  await expect.poll(values).toEqual(['Ada', 'Grace', 'Linus', 'Person 2', 'Person 3']);
+  await expect(names.first()).toBeFocused();
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people.map((p: { name: string }) => p.name))
+    .toEqual(['Ada', 'Grace', 'Linus', 'Person 2', 'Person 3']);
+
+  await names.first().blur();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(values).toEqual(['Person 1', 'Person 2', 'Person 3']);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await paste(1, 'Ada\r\nGrace');
+  await expect.poll(values).toEqual(['Person 1', 'Ada', 'Grace', 'Person 3']);
+  await expect(names.nth(1)).toBeFocused();
+
+  // A single name isn't handled: the browser's own paste goes ahead.
+  expect(await paste(2, 'Margaret')).toBe(true);
+  await expect(names.nth(2)).toHaveValue('Grace');
+  await expect(names).toHaveCount(4);
+});
+
 test('removing a person by keyboard keeps focus in the chart in both orientations', async ({ page, request }) => {
   const people = ['Ada', 'Ben', 'Cy'];
   const state = {
