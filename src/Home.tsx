@@ -4,22 +4,11 @@ import type { PlanSummary } from './types';
 import { forgetVisit, getVisited } from './visited';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { previewSlug } from './slugPreview';
+import { editedLabel, editedTitle } from './editedTime';
 import { CREATE_PLAN_FALLBACK, CreatePlanError, createPlanErrorMessage } from './createPlanError';
 
 // Matches the server's cap on `GET /api/plans?slugs=`.
 const MAX_CHECKED_SLUGS = 100;
-
-const fmtTime = (ms: number) => {
-  const d = new Date(ms);
-  const now = Date.now();
-  const dayMs = 86400000;
-  const diff = now - ms;
-  if (diff < 60_000) return 'just now';
-  if (diff < 3600_000) return `${Math.floor(diff / 60_000)}m ago`;
-  if (diff < dayMs) return `${Math.floor(diff / 3600_000)}h ago`;
-  if (diff < 7 * dayMs) return `${Math.floor(diff / dayMs)}d ago`;
-  return d.toLocaleDateString();
-};
 
 export function Home() {
   const [name, setName] = useState('');
@@ -183,7 +172,9 @@ export function Home() {
                         <div className="truncate text-[14px] font-medium text-ink-900" title={p.name}>{p.name}</div>
                         <div className="truncate font-mono text-[11px] text-ink-500" title={'/' + p.slug}>/{p.slug}</div>
                       </div>
-                      <div className="shrink-0 text-[12px] text-ink-500">{fmtTime(p.updated_at)}</div>
+                      <div className="shrink-0 text-[12px] text-ink-500" title={editedTitle(p.updated_at)}>
+                        {editedLabel(p.updated_at)}
+                      </div>
                     </a>
                   </li>
                 ))}
