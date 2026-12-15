@@ -6,6 +6,7 @@ import { inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
+import { focusAfterRemoval } from './focusAfterRemoval';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
@@ -373,6 +374,17 @@ export function QuarterModal({
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, open);
 
+  const bufferListRef = useRef<HTMLTableSectionElement>(null);
+  const addBufferRef = useRef<HTMLButtonElement>(null);
+  /** Index of a buffer just removed by its Remove button, so focus can move to the row that took its place. */
+  const removedBufferAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (removedBufferAt.current === null) return;
+    const i = removedBufferAt.current;
+    removedBufferAt.current = null;
+    focusAfterRemoval(bufferListRef.current, 'button[data-remove-buffer]', i, addBufferRef.current);
+  }, [info.quarter.buffers.length]);
+
   if (!open) return null;
 
   const { quarter, minusFR, bufferPctSum, remainingPct, capacityEM, hasConfiguredQuarter } = info;
@@ -487,6 +499,7 @@ export function QuarterModal({
                 </button>
               )}
               <button
+                ref={addBufferRef}
                 type="button"
                 onClick={addBuffer}
                 className="inline-flex h-6 items-center gap-1 rounded-md bg-ink-100 px-2 text-[11px] font-medium text-ink-700 hover:bg-ink-200"
@@ -510,7 +523,7 @@ export function QuarterModal({
                       <th className="w-[40px] px-3 py-1.5" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-ink-100">
+                  <tbody ref={bufferListRef} className="divide-y divide-ink-100">
                     {quarter.buffers.map((b, i) => {
                       const rowName = bufferNames[i];
                       return (
@@ -549,7 +562,11 @@ export function QuarterModal({
                         <td className="px-3 py-1.5">
                           <button
                             type="button"
-                            onClick={() => removeBuffer(b.id)}
+                            data-remove-buffer
+                            onClick={() => {
+                              removedBufferAt.current = i;
+                              removeBuffer(b.id);
+                            }}
                             title="Remove buffer"
                             aria-label={`Remove buffer ${rowName}`}
                             className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
