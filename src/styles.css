@@ -240,6 +240,12 @@ body {
   [data-print-fit] { zoom: var(--print-scale, 1); }
   /* An input's default size would widen its column; let it fill the column instead. */
   [data-print-fit] input { width: 100%; }
+  /* Scrolling can't reveal a continued bar's label on paper, and a run may continue onto the next page,
+   * so every segment prints its label in place. */
+  [data-run-cont]:not([data-show-label]) > .run-label,
+  [data-run-cont] > .run-label { visibility: visible; position: static; }
+  /* The Projects table isn't scaled, so long names and notes wrap (long words too) instead of widening it past the page. */
+  [data-print-wrap] .truncate { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
   /* Keep a person's row (or a week's row, when weeks are rows) on one page. */
   tr { break-inside: avoid; }
 }

@@ -729,6 +729,7 @@ export function PrioritizationTable({
     <span role="status" className="sr-only">{moveStatus}</span>
     <table
       className="w-full"
+      data-print-wrap
       onMouseLeave={onHoverProject ? () => onHoverProject(null) : undefined}
       onDragEnd={clearDragState}
     >

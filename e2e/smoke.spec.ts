@@ -3135,7 +3135,9 @@ for (const transposed of [false, true]) {
       { id: 'pjd', name: 'Shelved', color: '#bfdbfe', descoped: true },
     ];
     projects[0] = { ...projects[0], releaseDate: '2026-10-01' } as typeof projects[0];
-    const assignments = [{ id: 'a1', personId: 'pp0', weekId: `${plan.iterations[0].id}:0`, projectId: 'pj0' }];
+    projects[1] = { ...projects[1], notes: `Long notes ${'x'.repeat(400)} ${'word '.repeat(60)}` } as typeof projects[1];
+    // A two-week run: its second week is a continued bar segment.
+    const assignments = [0, 1].map(h => ({ id: `a${h}`, personId: 'pp0', weekId: `${plan.iterations[0].id}:${h}`, projectId: 'pj0' }));
     const { slug: printSlug } = await (await request.post('/api/plans', {
       data: { name: 'Print', state: { ...plan, people, projects, assignments } },
     })).json();
@@ -3203,6 +3205,14 @@ for (const transposed of [false, true]) {
     expect(lastProjectBottom).toBeLessThanOrEqual(pageHeight);
     await expect(page.getByRole('textbox', { name: 'Person name' })).toHaveCount(30);
     await expect(page.getByText('Project 12', { exact: true })).toBeVisible();
+
+    // Long notes wrap instead of widening the (unscaled) Projects table past the page.
+    const projectsTableRight = await page.locator('table[data-print-wrap]').evaluate(el => el.getBoundingClientRect().right);
+    expect(projectsTableRight).toBeLessThanOrEqual(980 + 1);
+    // A continued bar segment keeps its label in print, where scrolling can't reveal it.
+    const contLabels = await page.evaluate(() => [...document.querySelectorAll('[data-run-cont] > .run-label')]
+      .map(el => [getComputedStyle(el).visibility, getComputedStyle(el).position]));
+    expect(contLabels).toEqual([['visible', 'static']]);
 
     // An open editor (here from a shared project link) doesn't cover the printout, backdrop included.
     await page.goto(`/${printSlug}/p/pj0`);
