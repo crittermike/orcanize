@@ -151,6 +151,29 @@ test('targetStatus: a passed target is late; nothing to compare is null', () => 
   assert.equal(targetStatus(summary({}), undefined), null);
 });
 
+const inZone = (zone: string, run: () => void) => {
+  const tz = process.env.TZ;
+  try {
+    process.env.TZ = zone;
+    run();
+  } finally {
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
+};
+
+test('targetStatus and maxCreepForTarget: the target ends at local midnight on DST-change days', () => {
+  inZone('America/New_York', () => {
+    // Nov 1, 2026 is a 25-hour day: 23:30 is still the target day.
+    const fallBack = summary({ asOf: new Date(2026, 10, 1, 23, 30).toISOString(), remaining: 0.001 });
+    assert.equal(targetStatus(fallBack, '2026-11-01'), 'on-track');
+    assert.notEqual(maxCreepForTarget(fallBack, '2026-11-01'), null);
+    // Mar 8, 2026 is a 23-hour day: at 00:30 on Mar 9 it has passed.
+    const springForward = summary({ asOf: new Date(2026, 2, 9, 0, 30).toISOString(), remaining: 0.001 });
+    assert.equal(maxCreepForTarget(springForward, '2026-03-08'), null);
+    assert.equal(targetStatus(springForward, '2026-03-08'), 'late');
+  });
+});
+
 test('projectFinish: null without a pace, a forecastable status, or remaining work', () => {
   assert.equal(projectFinish(summary({ pace: null }), 1), null);
   assert.equal(projectFinish(summary({ status: 'too-early' }), 1), null);

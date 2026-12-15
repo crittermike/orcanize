@@ -256,6 +256,12 @@ const parseDay = (s: string) => {
   return new Date(y, m - 1, d).getTime();
 };
 
+/** Local start of the calendar day after `s`, so a 23- or 25-hour DST day still ends at midnight. */
+const endOfDay = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d + 1).getTime();
+};
+
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -697,7 +703,7 @@ export function projectFinish(s: ScopeSummary, multiplier: number): FinishForeca
  *  or once the target has passed. */
 export function maxCreepForTarget(s: ScopeSummary, target: string): number | null {
   if (!s.pace || !canForecast(s.status) || s.status === 'not-started') return null;
-  const weeksLeft = (parseDay(target) + DAY - Date.parse(s.asOf)) / WEEK;
+  const weeksLeft = (endOfDay(target) - Date.parse(s.asOf)) / WEEK;
   if (weeksLeft <= 0) return null;
   return s.pace.completionRate - s.remaining / weeksLeft;
 }
@@ -717,7 +723,7 @@ const mondayOf = (ms: number) => {
  *  Null when there's nothing to compare. */
 export function targetStatus(s: ScopeSummary, target: string | undefined): TargetStatus | null {
   if (!target || s.status === 'done' || s.status === 'empty') return null;
-  if (parseDay(target) + DAY <= Date.parse(s.asOf)) return 'late';
+  if (endOfDay(target) <= Date.parse(s.asOf)) return 'late';
   if (s.status === 'not-started') return null;
   const f = projectFinish(s, 1);
   if (!f) return null;
