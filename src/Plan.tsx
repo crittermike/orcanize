@@ -4475,6 +4475,11 @@ function ProjectPicker(props: {
       ref={ref}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
       style={{ top, left, width, maxHeight }}
+      onBlur={e => {
+        // Close when keyboard focus moves outside; focus stays where the user put it.
+        const next = e.relatedTarget as Node | null;
+        if (next && !e.currentTarget.contains(next)) props.onClose();
+      }}
     >
       <div className="border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <input

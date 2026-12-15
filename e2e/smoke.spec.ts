@@ -228,6 +228,18 @@ test('chart cells open the project picker from the keyboard in both orientations
   await expect(filter).toBeHidden();
   await expect(cell).toBeFocused();
 
+  // Tabbing past the picker's last item closes it and leaves focus where Tab put it.
+  await page.keyboard.press('Enter');
+  await expect(filter).toBeFocused();
+  const pickerPanel = page.locator('div.fixed', { has: filter });
+  const pickerButtons = await pickerPanel.getByRole('button').count();
+  for (let i = 0; i < pickerButtons; i++) await page.keyboard.press('Tab');
+  await expect(pickerPanel.getByRole('button').last()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(filter).toBeHidden();
+  await expect(page.locator(':focus')).toHaveCount(1);
+  await cell.focus();
+
   await page.keyboard.press(' ');
   await expect(filter).toBeFocused();
   await page.getByTitle('Mark this week as PTO (not a project)').click();
@@ -1489,7 +1501,17 @@ test('the project color picker names its swatches and works from the keyboard', 
   await page.keyboard.press('Shift+Tab');
   await expect(swatches.getByRole('button', { name: 'cyan' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(dialog.getByRole('button', { name: 'Project color: cyan' })).toBeFocused();
+  const cyanTrigger = dialog.getByRole('button', { name: 'Project color: cyan' });
+  await expect(cyanTrigger).toBeFocused();
+
+  // Tabbing past the last swatch closes the popover without pulling focus back.
+  await page.keyboard.press('Enter');
+  await expect(swatches.getByRole('button', { name: 'cyan' })).toBeFocused();
+  await swatches.getByRole('button').last().focus();
+  await page.keyboard.press('Tab');
+  await expect(swatches).toBeHidden();
+  await expect(cyanTrigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
 });
 
 test('project modal milestone rows name their milestone', async ({ page, request }) => {
