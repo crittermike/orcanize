@@ -479,16 +479,20 @@ test('a plan with no people shows an add-person hint in both orientations', asyn
     await page.getByRole('button', { name: `Remove ${await names.first().inputValue()}`, exact: true }).click();
     await expect(names).toHaveCount(i - 1);
   }
-  await expect(page.getByText('Add a person above to get started.')).toBeVisible();
+  const hint = page.getByText('in the header to add a person.');
+  await expect(hint).toHaveText('Click + in the header to add a person.');
+  await expect(hint.getByText('+', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
-  await expect(page.getByText('in the header to add a person.')).toBeInViewport();
+  await expect(hint).toBeInViewport();
+  await expect(hint).toHaveText('Click + in the header to add a person.');
+  await expect(hint.getByText('+', { exact: true })).toBeVisible();
   await expect(page.getByText('to add 2 weeks.')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add person', exact: true }).click();
   await expect(names).toHaveCount(1);
-  await expect(page.getByText('in the header to add a person.')).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
 });
 
 test('weeks-as-rows scrolls the current iteration below the no-people hint', async ({ page, request }) => {
