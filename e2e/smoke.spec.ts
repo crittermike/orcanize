@@ -2069,6 +2069,37 @@ test('the extend preview of first responder work uses the dark mode amber', asyn
   await page.mouse.up();
 });
 
+test('in the weeks-as-rows chart the extend handle says drag down and extends downward', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Vertical extend',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Grace' }],
+    projects: [{ id: 'x', name: 'Atlas', color: '#3b82f6' }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Vertical extend', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-transposed-v1', '1'));
+
+  await page.goto(`/${slug}`);
+  const first = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]');
+  const below = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:1"]');
+  await expect(first.getByTitle('Drag right to extend across more weeks')).toHaveCount(0);
+  const handle = first.getByTitle('Drag down to extend across more weeks');
+  await expect(handle).toHaveCSS('cursor', 'row-resize');
+  await first.hover();
+  const from = await handle.boundingBox();
+  const to = await below.boundingBox();
+  if (!from || !to) throw new Error('missing cell geometry');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(below.getByText('Atlas')).toHaveCount(1);
+});
+
 test('the projects panel resizes from the keyboard and its toggle reports whether it is open', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Panel' } })).json();
 
