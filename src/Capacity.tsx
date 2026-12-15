@@ -570,7 +570,7 @@ export function QuarterModal({
                             onFocus={onNumberFocus}
                             onBlur={onNumberBlur}
                           />
-                          <span className="ml-0.5 text-[11px] text-ink-400">%</span>
+                          <span className="ml-0.5 text-[11px] text-ink-500">%</span>
                         </td>
                         <td className="px-3 py-1.5">
                           <input
@@ -580,7 +580,7 @@ export function QuarterModal({
                             onFocus={onTextFocus}
                             onBlur={onTextBlur}
                             placeholder="optional note"
-                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-300 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
                         <td className="px-3 py-1.5">
