@@ -609,9 +609,12 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   const startNext = page.getByRole('button', { name: 'Start next quarter' });
   await expect(startNext).toBeVisible();
 
-  page.once('dialog', dialog => dialog.accept());
+  let message = '';
+  page.once('dialog', dialog => { message = dialog.message(); void dialog.accept(); });
   await startNext.click();
   await expect(page).not.toHaveURL(new RegExp(`/${sourceSlug}$`));
+  expect(message).toContain('Create "Carryover (next)"');
+  expect(message).not.toContain('password');
 
   const nextSlug = new URL(page.url()).pathname.slice(1);
   const source = (await (await request.get(`/api/plans/${sourceSlug}`)).json()).state;
@@ -625,6 +628,21 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   expect(next.assignments).toEqual([]);
   expect(next.weekNotes).toBeUndefined();
   expect(next.iterations).toHaveLength(sourceState.iterations.length);
+});
+
+test('start next quarter warns that the password is not copied only on a locked plan', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Locked carryover' } })).json();
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [`plan-token:${slug}`, token]);
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  let message = '';
+  page.once('dialog', dialog => { message = dialog.message(); void dialog.dismiss(); });
+  await page.getByRole('button', { name: 'Start next quarter' }).click();
+  await expect.poll(() => message).toContain('The password is not copied');
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
 });
 
 test('changes a plan URL from the overflow menu', async ({ page, request }) => {

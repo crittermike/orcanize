@@ -1190,7 +1190,9 @@ function PlanView({
     const name = nextQuarterName(state.title);
     const ok = window.confirm(
       `Create "${name}" with this plan's people, projects and quarter setup?\n\n` +
-      'The chart and week notes start empty. The password is not copied, so anyone with the new plan\'s link can open it. This plan stays unchanged.',
+      'The chart and week notes start empty. ' +
+      (hasPassword ? 'The password is not copied, so anyone with the new plan\'s link can open it. ' : '') +
+      'This plan stays unchanged.',
     );
     if (!ok) return;
     try {
@@ -1208,7 +1210,7 @@ function PlanView({
       // Network failures and unreadable success bodies get the generic line.
       window.alert(e instanceof CreatePlanError && e.message ? e.message : NEXT_QUARTER_FALLBACK);
     }
-  }, [state]);
+  }, [state, hasPassword]);
   const changeUrl = useCallback(async () => {
     const input = window.prompt(
       'Change this plan’s URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):',
