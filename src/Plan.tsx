@@ -2700,7 +2700,7 @@ function Chart(props: {
                 aria-label="Add iteration"
                 className="inline-flex h-6 w-6 print:hidden items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
-                +
+                <span aria-hidden="true">+</span>
               </button>
             </th>
             {state.iterations.length === 0 && (
@@ -2932,7 +2932,7 @@ function Chart(props: {
                 colSpan={Math.max(1, 1 + timelineColumnCount)}
                 className="px-6 py-10 text-center text-[13px] text-ink-500"
               >
-                Add a person above to get started.
+                Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> in the header to add a person.
               </td>
             </tr>
           )}
@@ -4066,7 +4066,7 @@ function ChartTransposed(props: {
                 aria-label="Add iteration"
                 className="inline-flex h-6 w-6 print:hidden items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
-                +
+                <span aria-hidden="true">+</span>
               </button>
             </td>
             <td colSpan={2 + state.people.length} />
@@ -4193,7 +4193,7 @@ function Cell(props: {
           <div className="flex w-full items-center justify-center">
             <button
               type="button"
-              className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-400 transition hover:bg-white/60 hover:text-ink-600"
+              className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-600 transition hover:bg-white/60 hover:text-ink-800"
               title="Click to remove N/A status"
               aria-label={`Remove N/A status for ${cellWhere}`}
               onClick={e => {
