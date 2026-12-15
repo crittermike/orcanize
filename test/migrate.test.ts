@@ -160,6 +160,11 @@ test('caps an over-long title at the server plan-name length', () => {
   assert.equal(migrateState(base({ title: 'Short' })).title, 'Short');
 });
 
+test('caps an over-long title without cutting an emoji in half', () => {
+  assert.equal(migrateState(base({ title: 'a'.repeat(199) + '😀' })).title, 'a'.repeat(199));
+  assert.equal(migrateState(base({ title: 'a'.repeat(198) + '😀b' })).title, 'a'.repeat(198) + '😀');
+});
+
 test('replaces a title that is not a string with an empty one', () => {
   const s = migrateState(base({ title: 5 }));
   assert.equal(s.title, '');

@@ -32,3 +32,17 @@ test('previewSlug cuts at 80 characters without a trailing hyphen', () => {
   assert.equal(previewSlug('a'.repeat(79) + ' b'), 'a'.repeat(79));
   assert.equal(previewSlug('x'.repeat(77) + ' ' + 'y'.repeat(30)), 'x'.repeat(77) + '-yy');
 });
+
+test('previewSlug gives the next free -N slug when plans already use the name', () => {
+  assert.equal(previewSlug('Demo', new Set(['demo'])), 'demo-2');
+  assert.equal(previewSlug('Demo', new Set(['demo', 'demo-2'])), 'demo-3');
+  assert.equal(previewSlug('Demo', new Set(['demo-2'])), 'demo');
+  assert.equal(previewSlug('API', new Set(['api-2'])), 'api-3');
+});
+
+test('previewSlug cuts a long taken slug before its suffix', () => {
+  const long = 'a'.repeat(80);
+  assert.equal(previewSlug(long, new Set([long])), 'a'.repeat(78) + '-2');
+  const hyphen = 'x'.repeat(77) + '-yy';
+  assert.equal(previewSlug('x'.repeat(77) + ' yy', new Set([hyphen])), 'x'.repeat(77) + '-2');
+});

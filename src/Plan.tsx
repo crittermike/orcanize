@@ -345,20 +345,17 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
   }
 
   return (
-    <>
-      <PlanView
-        slug={slug}
-        initialProjectId={projectId}
-        state={liveState}
-        setState={setLiveState}
-        conn={conn}
-        peers={peers}
-        hasPassword={hasPassword}
-        changePassword={changePassword}
-        renameSlug={renameSlug}
-      />
-      <OfflineBanner conn={conn} />
-    </>
+    <PlanView
+      slug={slug}
+      initialProjectId={projectId}
+      state={liveState}
+      setState={setLiveState}
+      conn={conn}
+      peers={peers}
+      hasPassword={hasPassword}
+      changePassword={changePassword}
+      renameSlug={renameSlug}
+    />
   );
 }
 
@@ -1670,14 +1667,18 @@ function PlanView({
     {markdownToCopy !== null && (
       <CopyMarkdownDialog markdown={markdownToCopy} onClose={closeCopyMarkdown} />
     )}
-    {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
-      <UndoToast
-        id={undoToast.id}
-        message={undoToast.message}
-        onUndo={undoFromToast}
-        onDismiss={dismissUndoToast}
-      />
-    )}
+    {/* One bottom-center stack, so the undo toast sits above the offline banner instead of covering it. */}
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
+      {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
+        <UndoToast
+          id={undoToast.id}
+          message={undoToast.message}
+          onUndo={undoFromToast}
+          onDismiss={dismissUndoToast}
+        />
+      )}
+      <OfflineBanner conn={conn} />
+    </div>
     </>
   );
 }
@@ -1883,7 +1884,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
                 className={
                   'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition ' +
                   (item.danger
-                    ? 'text-rose-600 hover:bg-rose-50'
+                    ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50'
                     : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900')
                 }
               >
@@ -2100,7 +2101,7 @@ function IconButton(props: {
       className={
         'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-400 transition ' +
         (props.danger
-          ? 'hover:bg-rose-50 hover:text-rose-600'
+          ? 'hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400'
           : 'hover:bg-ink-100 hover:text-ink-800') +
         (props.className ? ' ' + props.className : '')
       }
@@ -2181,7 +2182,7 @@ function IterationGoal(props: {
     <button
       type="button"
       onClick={e => { e.stopPropagation(); setEditing(true); }}
-      title={props.goal ? `Edit iteration ${props.iterationNumber} goal` : `Add a goal for iteration ${props.iterationNumber}`}
+      title={props.goal ? `${props.goal}\nClick to edit iteration ${props.iterationNumber} goal` : `Add a goal for iteration ${props.iterationNumber}`}
       aria-label={props.goal ? `Edit iteration ${props.iterationNumber} goal: ${props.goal}` : `Add a goal for iteration ${props.iterationNumber}`}
       className={
         'min-w-0 truncate rounded px-1.5 py-px text-left text-[10.5px] font-medium tracking-normal normal-case transition hover:bg-white/50 ' +
@@ -2928,7 +2929,7 @@ function TodayDot() {
 const RELEASE_TEXT: Record<TargetStatus, string> = {
   'on-track': 'text-ink-600',
   'at-risk': 'text-amber-700',
-  late: 'text-rose-600',
+  late: 'text-rose-600 dark:text-rose-400',
 };
 
 function RocketIcon() {
@@ -4363,8 +4364,11 @@ function AssignChip(props: {
         }}
         onClick={e => e.stopPropagation()}
         onDragStart={e => e.preventDefault()}
-        title="Drag right to extend across more weeks"
-        className="absolute right-0 top-0 z-10 flex h-full w-2 cursor-col-resize items-center justify-center opacity-0 transition group-hover/chip:opacity-100"
+        title={vertical ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks'}
+        className={
+          'absolute right-0 top-0 z-10 flex h-full w-2 items-center justify-center opacity-0 transition group-hover/chip:opacity-100 ' +
+          (vertical ? 'cursor-row-resize' : 'cursor-col-resize')
+        }
       >
         <span
           className="block h-3 w-[2px] rounded-full bg-current opacity-60"

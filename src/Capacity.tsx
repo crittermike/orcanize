@@ -98,6 +98,12 @@ function BarRow({
     };
   }, [hovered]);
 
+  const breakdownId = useId();
+  const barLabel =
+    `${label}: ${fmtNum(total, 1)} EM` +
+    (hasConfiguredQuarter ? ` of ${fmtNum(capacity, 1)} EM capacity` : '') +
+    (onClick ? '. Edit the quarter' : '');
+
   const handleSegmentEnter = (id: ID) => {
     setLocalHoverId(id);
     onHoverProject?.(id);
@@ -113,9 +119,19 @@ function BarRow({
         {label}
       </div>
       <div
-        className={'relative h-9 flex-1 overflow-visible rounded-lg bg-ink-100' + (onClick ? ' cursor-pointer' : '')}
+        role={onClick ? 'button' : 'img'}
+        tabIndex={onClick ? 0 : undefined}
+        aria-label={barLabel}
+        aria-describedby={breakdownId}
+        className={'relative h-9 flex-1 overflow-visible rounded-lg bg-ink-100' + (onClick ? ' cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600' : '')}
         onMouseLeave={handleBarLeave}
         onClick={onClick}
+        onKeyDown={onClick ? e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+          }
+        } : undefined}
       >
         {segments.map(seg => {
           const isHovered = highlightedProjectId === seg.id;
@@ -191,6 +207,11 @@ function BarRow({
           </div>
         )}
       </div>
+      <span id={breakdownId} className="sr-only">
+        {segments.length === 0
+          ? emptyMessage
+          : segments.map(seg => `${seg.name}: ${fmtNum(seg.em)} EM${seg.overCapacity ? ', over capacity' : ''}`).join('; ')}
+      </span>
       {hovered && tooltipBox && (
         <div
           className="pointer-events-none fixed z-50 whitespace-nowrap rounded-md bg-ink-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg"
@@ -300,7 +321,7 @@ export function CapacityBars({
         capacityEM={capacityEM}
         capacityPct={capacityPct}
         hasConfiguredQuarter={hasConfiguredQuarter}
-        emptyMessage="Nothing planned yet. Drag projects onto the chart below."
+        emptyMessage="Nothing planned yet. Drag projects onto the chart above."
         total={totalPlanned}
         capacity={capacityEM}
         highlightedProjectId={highlightedProjectId}
@@ -569,7 +590,7 @@ export function QuarterModal({
                             }}
                             title="Remove buffer"
                             aria-label={`Remove buffer ${rowName}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
                           >
                             ×
                           </button>
@@ -873,7 +894,7 @@ function InitiativeRow({
     <>
       {isFitLine && showWhatFits && (
         <tr aria-hidden>
-          <td colSpan={7} className="border-t border-rose-200 px-3 pb-0.5 pt-1 text-[11px] font-medium text-rose-600">
+          <td colSpan={7} className="border-t border-rose-200 px-3 pb-0.5 pt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
             Over capacity
           </td>
         </tr>
@@ -1113,7 +1134,7 @@ export function DescopedDrawer({
                 onClick={() => removeInitiative(p.id)}
                 title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 ×
               </button>

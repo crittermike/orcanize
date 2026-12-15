@@ -62,7 +62,8 @@ export function Home() {
   }, [missingVisited]);
 
   const trimmedName = name.trim();
-  const slugPreview = trimmedName ? previewSlug(trimmedName) : '';
+  const takenSlugs = useMemo(() => new Set(plans?.map(p => p.slug)), [plans]);
+  const slugPreview = trimmedName ? previewSlug(trimmedName, takenSlugs) : '';
 
   const create = async () => {
     if (!name.trim() || submitting) return;
@@ -126,7 +127,7 @@ export function Home() {
             </div>
           )}
           {error && (
-            <div id="new-plan-error" role="alert" className="mt-2.5 text-[12px] text-rose-600">{error}</div>
+            <div id="new-plan-error" role="alert" className="mt-2.5 text-[12px] text-rose-600 dark:text-rose-400">{error}</div>
           )}
         </section>
 
@@ -136,7 +137,7 @@ export function Home() {
           </h2>
           <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-sm">
             {plans === null && loadFailed && (
-              <div className="flex items-center justify-center gap-3 px-5 py-6 text-[13px] text-rose-600">
+              <div className="flex items-center justify-center gap-3 px-5 py-6 text-[13px] text-rose-600 dark:text-rose-400">
                 Couldn't load plans.
                 <button
                   type="button"

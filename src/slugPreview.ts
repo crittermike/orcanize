@@ -17,9 +17,16 @@ export const slugify = (s: string) =>
     .slice(0, MAX_SLUG_LENGTH)
     .replace(/^-+|-+$/g, '') || 'plan';
 
-// The slug the server will give a new plan with this name, ignoring collisions with
-// existing plans (the client can't know every slug). Reserved slugs get "-2", like uniqueSlug.
-export const previewSlug = (name: string) => {
-  const slug = slugify(name);
-  return RESERVED_SLUGS.has(slug) ? `${slug}-2` : slug;
+// The slug the server will give a new plan with this name. Mirrors uniqueSlug: a reserved or
+// taken slug gets "-2", "-3", … (cut to fit 80 characters first). `taken` holds the slugs the
+// client knows exist; others can still collide, since the client can't know every slug.
+export const previewSlug = (name: string, taken: ReadonlySet<string> = new Set()) => {
+  const base = slugify(name);
+  const isTaken = (slug: string) => RESERVED_SLUGS.has(slug) || taken.has(slug);
+  if (!isTaken(base)) return base;
+  for (let i = 2; ; i++) {
+    const suffix = `-${i}`;
+    const cand = `${base.slice(0, MAX_SLUG_LENGTH - suffix.length).replace(/-+$/, '')}${suffix}`;
+    if (!isTaken(cand)) return cand;
+  }
 };
