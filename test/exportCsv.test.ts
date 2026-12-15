@@ -15,7 +15,10 @@ const state = (overrides: Partial<PlanState> = {}): PlanState => ({
   ...overrides,
 });
 
-const rows = (csv: string) => csv.split('\r\n');
+const rows = (csv: string | null) => {
+  assert.ok(csv !== null);
+  return csv.split('\r\n');
+};
 
 test('header lists each chart week start date in chart order, CRLF endings', () => {
   const csv = exportAllocationCsv(state());
@@ -80,6 +83,12 @@ test('project IDs named like Object properties resolve to their projects', () =>
     { id: '2', personId: 'p1', weekId: 'i1:1', projectId: 'toString' },
   ];
   assert.equal(rows(exportAllocationCsv(s))[1], 'Ada,Ctor,,,');
+});
+
+test('returns null when the plan has no people or no iterations', () => {
+  assert.equal(exportAllocationCsv(state({ people: [] })), null);
+  assert.equal(exportAllocationCsv(state({ iterations: [] })), null);
+  assert.equal(exportAllocationCsv(state({ people: [], iterations: [] })), null);
 });
 
 test('csvField quotes commas, quotes and newlines and defuses formulas', () => {
