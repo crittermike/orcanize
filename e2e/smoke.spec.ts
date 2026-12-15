@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 
 test('adds an assignment that survives a reload', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Smoke' } })).json();
@@ -1080,6 +1080,35 @@ for (const dark of [false, true]) {
     await page.goto(`/${slug}/p/x`);
     const add = await page.getByRole('button', { name: '+ Add milestone' }).evaluate(contrast);
     expect(add.ratio, add.label).toBeGreaterThan(4.5);
+  });
+}
+
+for (const dark of [false, true]) {
+  test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Link hover contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{
+        id: 'x', name: 'Exports', color: 'blue', url: 'https://example.com/exports',
+        milestones: [{ id: 'm1', name: 'Beta', url: 'https://example.com/beta' }],
+      }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Link hover contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    const hoverRatio = async (link: Locator) => {
+      await link.hover();
+      // The color fades in with a transition.
+      await expect.poll(async () => (await link.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    };
+
+    await page.goto(`/${slug}`);
+    await hoverRatio(page.getByRole('link', { name: 'Open link for Exports' }));
+
+    await page.goto(`/${slug}/p/x`);
+    await hoverRatio(page.getByRole('link', { name: 'Open project URL' }));
+    await hoverRatio(page.getByRole('link', { name: 'Open Beta link' }));
   });
 }
 
