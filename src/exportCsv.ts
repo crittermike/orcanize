@@ -18,7 +18,9 @@ export function csvField(value: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects' | 'iterations' | 'assignments'>): string {
+/** `null` when the plan has no people or no iterations, so there is no grid to export. */
+export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects' | 'iterations' | 'assignments'>): string | null {
+  if (state.people.length === 0 || state.iterations.length === 0) return null;
   const weeks = state.iterations.flatMap(it => [0, 1].map(i => ({
     id: `${it.id}:${i}`,
     startDate: addCalendarDays(it.startDate, i * 7),

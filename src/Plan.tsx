@@ -1178,6 +1178,10 @@ function PlanView({
   }, [state.title, state.projects, slug]);
   const downloadAllocationCsv = useCallback(() => {
     const csv = exportAllocationCsv(state);
+    if (csv === null) {
+      window.alert('This plan has no people or no iterations yet. Add both, then download the allocation.');
+      return;
+    }
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
