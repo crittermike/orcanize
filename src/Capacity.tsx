@@ -932,7 +932,7 @@ function InitiativeRow({
                 e.dataTransfer.effectAllowed = 'move';
                 onDragStart();
               }}
-              className="cursor-grab text-ink-300 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
+              className="cursor-grab text-ink-500 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
             >
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden>
                 <g fill="currentColor">
@@ -1037,7 +1037,7 @@ function InitiativeRow({
                 rel="noopener noreferrer"
                 title={`Open link: ${project.url}`}
                 aria-label={`Open link for ${label}`}
-                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 onClick={e => e.stopPropagation()}
               >
                 <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -1068,7 +1068,7 @@ function InitiativeRow({
               data-delete-project
               title="Delete project and its chart assignments"
               aria-label={`Delete ${label}`}
-              className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-700"
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-700"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 4.5h10" />
@@ -1148,7 +1148,7 @@ export function DescopedDrawer({
                 data-delete-descoped
                 title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 ×
               </button>
