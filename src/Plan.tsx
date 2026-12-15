@@ -1365,7 +1365,7 @@ function PlanView({
         />
         <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
         {copiedMd && (
-          <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 text-[11px] font-medium text-emerald-700">
+          <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
           </span>
         )}

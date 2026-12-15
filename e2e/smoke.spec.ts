@@ -1038,6 +1038,23 @@ const contrast = (el: Element) => {
 };
 
 for (const dark of [false, true]) {
+  test(`the Copied! confirmation is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, context, request }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Copied contrast' } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'Copy markdown' }).click();
+    const pill = page.locator('span[aria-hidden="true"]', { hasText: 'Copied!' });
+    await expect(pill).toBeVisible();
+    // The pill pops in with an animation.
+    await expect.poll(async () => (await pill.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+  });
+}
+
+for (const dark of [false, true]) {
   test(`violet text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const monday = new Date();
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
