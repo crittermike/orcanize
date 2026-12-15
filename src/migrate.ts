@@ -13,12 +13,12 @@ import { COLORS } from './palette.ts';
  *  (the UI would crash on them), drop a project `priority` that isn't a finite
  *  number (the project becomes unranked) and a `descoped` that isn't a boolean, drop iterations whose `startDate` isn't a real
  *  `YYYY-MM-DD` day (the planner's date math throws on it),
- *  drop assignments whose week belongs to no kept iteration,
+ *  drop assignments whose week belongs to no kept iteration or isn't the iteration's week `:0` or `:1`,
  *  drop assignments whose person isn't one of the plan's people or whose project is neither one of its projects
  *  nor a sentinel (the chart hides these and assignments for missing weeks, but capacity would still count them),
  *  and drop milestone references that no longer match a milestone of their project,
  *  replace a title that isn't a string with an empty one and cap the title at the server's plan-name length so it matches the plans list,
- *  drop week notes whose iteration was removed or whose text isn't a string,
+ *  drop week notes whose iteration was removed, whose week suffix isn't `:0` or `:1` or whose text isn't a string,
  *  repair the quarter so the server accepts later edits (see `repairQuarter`),
  *  and clear a DRI who is no longer one of the plan's people.
  *  Like the server's `isPlanState`, drop people, projects and iterations that aren't objects with a string `id`
@@ -74,7 +74,7 @@ export function migrateState(raw: any): PlanState {
   const keptAssignments = Array.isArray(raw.assignments)
     ? keepChanged(raw.assignments, raw.assignments.filter((a: any) =>
         hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])
-        && (!keptIterationIds || keptIterationIds.has(a.weekId.slice(0, a.weekId.lastIndexOf(':'))))
+        && (!keptIterationIds || keptIterationIds.has(weekIterationId(a.weekId)))
         && (!personIds || personIds.has(a.personId))
         && (!projectIds || projectIds.has(a.projectId) || isSentinel(a.projectId))))
     : raw.assignments;
@@ -87,6 +87,12 @@ export function migrateState(raw: any): PlanState {
   if (quarter === undefined) delete out.quarter;
   else out.quarter = quarter;
   return out as PlanState;
+}
+
+/** The iteration id of a chart week (`<iterationId>:0` or `:1`), or `null` for any other suffix, which no chart week has. */
+function weekIterationId(weekId: string): string | null {
+  const match = /^(.*):[01]$/s.exec(weekId);
+  return match ? match[1] : null;
 }
 
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -141,15 +147,15 @@ function repairQuarter(quarter: any): any {
   return changed ? fixed : quarter;
 }
 
-/** Replace a week notes value that isn't an object with `{}`, and drop notes that aren't strings or whose week (`<iterationId>:<n>`) belongs to
- *  an iteration that no longer exists. Returns the same object when nothing is dropped. */
+/** Replace a week notes value that isn't an object with `{}`, and drop notes that aren't strings or whose week isn't
+ *  `<iterationId>:0` or `:1` of an iteration that still exists. Returns the same object when nothing is dropped. */
 function pruneWeekNotes(weekNotes: any, iterations: any): any {
   if (weekNotes === undefined) return undefined;
   if (!isRecord(weekNotes)) return {};
   const ids = Array.isArray(iterations) ? new Set(iterations.filter(Boolean).map((i: any) => i.id)) : null;
   const keys = Object.keys(weekNotes);
   const kept = keys.filter(k =>
-    typeof weekNotes[k] === 'string' && (!ids || ids.has(k.slice(0, k.lastIndexOf(':')))));
+    typeof weekNotes[k] === 'string' && (!ids || ids.has(weekIterationId(k))));
   if (kept.length === keys.length) return weekNotes;
   return Object.fromEntries(kept.map(k => [k, weekNotes[k]]));
 }
