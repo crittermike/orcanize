@@ -1,0 +1,13 @@
+const DAY_MS = 86_400_000;
+
+// When a plan was last edited by anyone (`updated_at`), for the Home page's recent plans.
+export function editedLabel(ms: number, now = Date.now()): string {
+  const diff = now - ms;
+  if (diff < 60_000) return 'Edited just now';
+  if (diff < 3600_000) return `Edited ${Math.floor(diff / 60_000)}m ago`;
+  if (diff < DAY_MS) return `Edited ${Math.floor(diff / 3600_000)}h ago`;
+  if (diff < 7 * DAY_MS) return `Edited ${Math.floor(diff / DAY_MS)}d ago`;
+  return `Edited ${new Date(ms).toLocaleDateString()}`;
+}
+
+export const editedTitle = (ms: number) => `Last edited ${new Date(ms).toLocaleString()}`;
