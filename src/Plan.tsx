@@ -55,6 +55,7 @@ import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { placePopover } from './popoverPosition';
+import { isImeEnter } from './ime';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
@@ -2180,7 +2181,7 @@ function IterationGoal(props: {
         onFocus={props.onTextFocus}
         onBlur={commit}
         onKeyDown={e => {
-          if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+          if (e.key === 'Enter' && !isImeEnter(e)) (e.currentTarget as HTMLInputElement).blur();
           if (e.key === 'Escape') {
             cancelledRef.current = true;
             (e.currentTarget as HTMLInputElement).blur();
@@ -4626,7 +4627,7 @@ function ProjectPicker(props: {
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter' && filtered[0]) {
+            if (e.key === 'Enter' && !isImeEnter(e) && filtered[0]) {
               const { project, milestones, projectMatched } = filtered[0];
               props.onPick(project.id, projectMatched ? undefined : milestones[0]?.id);
             }
