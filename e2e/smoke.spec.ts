@@ -293,6 +293,40 @@ test('add and remove person buttons have accessible names in both orientations',
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
 });
 
+test('removing a person by keyboard keeps focus in the chart in both orientations', async ({ page, request }) => {
+  const people = ['Ada', 'Ben', 'Cy'];
+  const state = {
+    title: 'Person removals',
+    people: [...people, ...people.map(n => `${n} 2`)].map((name, i) => ({ id: `p${i}`, name })),
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Person removals', state } })).json();
+  const focused = (name: string) => expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Remove Ben', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove Cy');
+  await page.getByRole('button', { name: 'Remove Cy 2', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove Ben 2');
+  await page.getByRole('button', { name: 'Remove Ada', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove Cy');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'Remove Ada 2', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove Ben 2');
+  await page.keyboard.press('Enter');
+  await focused('Remove Cy');
+  await page.keyboard.press('Enter');
+  await focused('Add person');
+});
+
 test('a plan with no people shows an add-person hint in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty team' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
