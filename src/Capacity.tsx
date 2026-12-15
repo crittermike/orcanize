@@ -569,7 +569,7 @@ export function QuarterModal({
                             }}
                             title="Remove buffer"
                             aria-label={`Remove buffer ${rowName}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
                           >
                             ×
                           </button>
@@ -873,7 +873,7 @@ function InitiativeRow({
     <>
       {isFitLine && showWhatFits && (
         <tr aria-hidden>
-          <td colSpan={7} className="border-t border-rose-200 px-3 pb-0.5 pt-1 text-[11px] font-medium text-rose-600">
+          <td colSpan={7} className="border-t border-rose-200 px-3 pb-0.5 pt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
             Over capacity
           </td>
         </tr>
@@ -1113,7 +1113,7 @@ export function DescopedDrawer({
                 onClick={() => removeInitiative(p.id)}
                 title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 ×
               </button>
