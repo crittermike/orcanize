@@ -965,6 +965,56 @@ for (const dark of [false, true]) {
   });
 }
 
+for (const dark of [false, true]) {
+  test(`the danger menu item and Delete project text are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Danger contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Danger contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    const contrast = (el: Element) => {
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const parse = (c: string) => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = c;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        return [r, g, b, a / 255];
+      };
+      const luminance = (c: string) => {
+        const [r, g, b] = parse(c).slice(0, 3).map(v => {
+          const x = v / 255;
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      let bg = 'rgb(255, 255, 255)';
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const c = getComputedStyle(n).backgroundColor;
+        if (parse(c)[3] === 1) { bg = c; break; }
+      }
+      const text = getComputedStyle(el).color;
+      const [hi, lo] = [luminance(text), luminance(bg)].sort((a, b) => b - a);
+      return { ratio: (hi + 0.05) / (lo + 0.05), label: `${text} on ${bg}` };
+    };
+
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Ada"]')).toBeVisible();
+    await page.getByRole('button', { name: 'More options' }).click();
+    const clear = await page.getByRole('button', { name: 'Clear chart' }).evaluate(contrast);
+    expect(clear.ratio, clear.label).toBeGreaterThan(4.5);
+    await page.keyboard.press('Escape');
+
+    await page.goto(`/${slug}/p/x`);
+    const del = await page.getByRole('button', { name: 'Delete project' }).evaluate(contrast);
+    expect(del.ratio, del.label).toBeGreaterThan(4.5);
+  });
+}
+
 test('the URL preview matches the slug the server creates for a padded name', async ({ page, request }) => {
   const name = ` ${'a'.repeat(78)} b `;
   await page.goto('/');

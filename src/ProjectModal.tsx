@@ -392,7 +392,7 @@ function MilestonesSection(props: {
                   }}
                   title="Remove milestone"
                   aria-label={`Remove milestone ${label}`}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
                 >
                   ×
                 </button>
@@ -708,7 +708,7 @@ export function ProjectEditModal(props: {
                 props.onRemove();
                 props.onClose();
               }}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-rose-200 bg-white px-3 text-[12.5px] text-rose-600 transition hover:bg-rose-50"
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-rose-200 bg-white px-3 text-[12.5px] text-rose-600 dark:text-rose-400 transition hover:bg-rose-50"
             >
               Delete project
             </button>
