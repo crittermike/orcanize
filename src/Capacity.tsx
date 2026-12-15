@@ -733,7 +733,7 @@ export function PrioritizationTable({
           <th className="w-[180px] px-2 py-2 text-right">Estimate (Eng Months)</th>
           <th scope="col" className="w-[190px] whitespace-nowrap px-2 py-2 text-left" title="Communicated ship date">Release date</th>
           <th className="px-2 py-2 text-left">Notes</th>
-          <th className="w-[100px] px-2 py-2 text-right">Actions</th>
+          <th className="w-[100px] px-2 py-2 text-right print:hidden">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -1018,7 +1018,7 @@ function InitiativeRow({
               : <span className="italic text-ink-300">—</span>}
           </button>
         </td>
-        <td className="px-2 py-2 text-right align-middle">
+        <td className="px-2 py-2 text-right align-middle print:hidden">
           <div className="inline-flex items-center gap-0.5">
             {safeHref(project.url) && (
               <a

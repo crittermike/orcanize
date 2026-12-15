@@ -1357,12 +1357,12 @@ function PlanView({
 
   return (
     <>
-    <div className="flex h-screen w-screen flex-col">
+    <div className="flex h-screen w-screen flex-col print:h-auto print:w-auto">
       {/* Toolbar */}
       <div className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
         <button
           onClick={() => navigate('/')}
-          className="mr-1 inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
+          className="mr-1 print:hidden inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
           title="Back to all plans"
         >
           ← Plans
@@ -1388,7 +1388,7 @@ function PlanView({
             type="button"
             onClick={() => setPasswordDialog('change')}
             title="Password-protected — click to change or remove"
-            className="inline-flex h-6 items-center gap-1 rounded-md bg-amber-100 px-2 text-[11px] font-medium text-amber-800 transition hover:bg-amber-200 dark:hover:bg-amber-50"
+            className="print:hidden inline-flex h-6 items-center gap-1 rounded-md bg-amber-100 px-2 text-[11px] font-medium text-amber-800 transition hover:bg-amber-200 dark:hover:bg-amber-50"
           >
             <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden>
               <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
@@ -1397,6 +1397,7 @@ function PlanView({
             Locked
           </button>
         )}
+        <div className="contents print:hidden">
         <Presence conn={conn} peers={peers} />
         <div className="mx-1 h-5 w-px bg-ink-200" aria-hidden />
         <IconToolbarButton disabled={undoLen === 0} onClick={undo} title={UNDO_SHORTCUTS.undoTitle} keyShortcuts={UNDO_SHORTCUTS.undoKeys} label="Undo"><IconUndo /></IconToolbarButton>
@@ -1431,11 +1432,12 @@ function PlanView({
             { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, danger: true, title: 'Remove all assignments' },
           ]}
         />
+        </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col print:block">
         {/* Chart pane */}
-        <div ref={chartScrollRef} className="m-4 mb-6 min-h-0 min-w-0 flex-1 overflow-auto">
+        <div ref={chartScrollRef} className="m-4 mb-6 min-h-0 min-w-0 flex-1 overflow-auto print:overflow-visible">
           {transposed ? (
             <ChartTransposed
               state={state}
@@ -1502,7 +1504,7 @@ function PlanView({
         {/* Resize grabber (only when expanded) */}
         {!panel.collapsed && (
           <div
-            className="group relative h-2 cursor-row-resize border-y border-ink-200 bg-ink-50/60"
+            className="group relative h-2 cursor-row-resize print:hidden border-y border-ink-200 bg-ink-50/60"
             onMouseDown={onResizeStart}
             onKeyDown={onResizeKey}
             title="Drag to resize"
@@ -1520,12 +1522,12 @@ function PlanView({
 
         {/* Projects panel */}
         <div
-          className="flex flex-col overflow-hidden border-t border-ink-200 bg-white shadow-[0_-2px_24px_rgba(15,23,42,0.04)] transition-[height] duration-200 ease-out"
+          className="flex flex-col overflow-hidden border-t border-ink-200 bg-white shadow-[0_-2px_24px_rgba(15,23,42,0.04)] transition-[height] duration-200 ease-out print:!h-auto print:overflow-visible print:shadow-none"
           style={{ height: panel.collapsed ? 48 : panelHeight }}
         >
           <div className="flex shrink-0 flex-nowrap items-center gap-3 overflow-hidden border-b border-ink-200 bg-gradient-to-b from-ink-50/60 to-white px-5 py-2.5">
             <button
-              className="-ml-1 flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
+              className="-ml-1 flex h-7 w-7 items-center justify-center rounded-md print:hidden text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
               onClick={() => setPanel(p => ({ ...p, collapsed: !p.collapsed }))}
               title={panel.collapsed ? 'Expand projects' : 'Collapse projects'}
               aria-label="Toggle projects panel"
@@ -1557,7 +1559,7 @@ function PlanView({
             )}
             <span className="flex-1" />
             {!panel.collapsed && (
-              <>
+              <div className="contents print:hidden">
                 <label className="inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-ink-600 hover:bg-ink-100">
                   <input
                     type="checkbox"
@@ -1578,7 +1580,7 @@ function PlanView({
                 >
                   <span className="text-[14px] leading-none">+</span> Add project
                 </button>
-              </>
+              </div>
             )}
           </div>
           {!panel.collapsed && activeInitiatives.length > 0 && (
@@ -1593,7 +1595,7 @@ function PlanView({
             </div>
           )}
           {!panel.collapsed && (
-            <div className="flex-1 overflow-auto">
+            <div className="flex-1 overflow-auto print:overflow-visible">
               <PrioritizationTable
                 initiatives={activeInitiatives}
                 people={state.people}
@@ -1685,7 +1687,7 @@ function PlanView({
       <CopyMarkdownDialog markdown={markdownToCopy} onClose={closeCopyMarkdown} />
     )}
     {/* One bottom-center stack, so the undo toast sits above the offline banner instead of covering it. */}
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] print:hidden flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
       {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
         <UndoToast
           id={undoToast.id}
@@ -2520,7 +2522,7 @@ function Chart(props: {
                   data-add-person
                   title="Add person"
                   aria-label="Add person"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                  className="inline-flex h-6 w-6 print:hidden items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
                 >
                   <span aria-hidden="true">+</span>
                 </button>
@@ -2630,7 +2632,7 @@ function Chart(props: {
                 onClick={props.addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                className="inline-flex h-6 w-6 print:hidden items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
                 +
               </button>
@@ -3664,7 +3666,7 @@ function ChartTransposed(props: {
                 data-add-person
                 title="Add person"
                 aria-label="Add person"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                className="inline-flex h-6 w-6 print:hidden items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
                 <span aria-hidden="true">+</span>
               </button>
@@ -3995,7 +3997,7 @@ function ChartTransposed(props: {
                 onClick={props.addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                className="inline-flex h-6 w-6 print:hidden items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
                 +
               </button>

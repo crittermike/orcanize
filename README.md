@@ -28,6 +28,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Download allocation (.csv): who works on what each week as a spreadsheet, one row per person and one column per week
 - Start next quarter: a new plan with the same people, projects and quarter setup, an empty chart, and iterations starting the Monday after the current plan's last one ends
 - Change URL: rename the plan's slug; open tabs follow it to the new address
+- Print or save as PDF from the browser (Ctrl/Cmd+P): prints the whole chart and projects table in light colors, landscape, without the editing controls
 - Shareable project links: while a project is open, the address bar links to it (`/<plan>/p/<project-id>`)
 - No accounts: anyone with the link can view and edit, unless the plan has an optional password
 

@@ -1,6 +1,13 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* Dark mode is screen-only, so a printout is always light. */
+@custom-variant dark {
+  @media screen {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
@@ -45,7 +52,8 @@
 
 /* Dark mode: invert ink palette + swap white for dark surface.
  * bg-ink-*, text-ink-*, border-ink-*, and bg-white all flip automatically
- * via the underlying CSS variables. */
+ * via the underlying CSS variables. Screen-only, so printing stays light. */
+@media screen {
 .dark {
   --color-ink-50: #0b1220;
   --color-ink-100: #111827;
@@ -84,6 +92,7 @@
   --color-indigo-100: #2b2f52;
   --color-indigo-700: #a5b4fc;
 }
+}
 
 html, body, #root {
   height: 100%;
@@ -118,6 +127,7 @@ body {
   transition: background-color 200ms ease, color 200ms ease;
 }
 
+@media screen {
 .dark body {
   background-color: #050810;
   background-image:
@@ -125,6 +135,7 @@ body {
     radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
     radial-gradient(at 100% 100%, rgba(244, 114, 182, 0.10) 0px, transparent 50%);
   color-scheme: dark;
+}
 }
 
 ::selection { background: var(--color-brand-200); color: var(--color-ink-900); }
@@ -151,9 +162,11 @@ body {
   background-position: var(--col-person, 184px) 0;
 }
 
+@media screen {
 .dark .chart-card-bg {
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+}
 }
 
 /* Project chip tinting — uses --cc (light bg) and --cc-dark (dark bg)
@@ -164,10 +177,12 @@ body {
   color: #1e293b;
   border-color: color-mix(in srgb, var(--cc, #888) 30%, #e2e8f0);
 }
+@media screen {
 .dark .chip-tint {
   background: var(--cc-dark, #334155);
   color: #f1f5f9;
   border-color: color-mix(in srgb, var(--cc-dark, #334155) 70%, #f1f5f9);
+}
 }
 
 /* Diagonal-stripe patterns (PTO / unavailable / N/A) */
@@ -203,4 +218,24 @@ body {
 /* A continued bar segment shows its label only when the bar's start is scrolled out of view. */
 [data-run-cont]:not([data-show-label]) > .run-label {
   visibility: hidden;
+}
+
+/* Printing (Ctrl/Cmd+P or Save as PDF) prints the whole plan: the page and the
+ * chart and Projects panel grow to fit their content instead of scrolling, and
+ * interactive-only controls are hidden with print:hidden in the markup. */
+@media print {
+  @page { size: landscape; margin: 10mm; }
+  html, body, #root { height: auto; }
+  body {
+    background: #ffffff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  /* Print the final colors, not a dark-mode transition caught halfway. */
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  /* Keep a person's row (or a week's row, when weeks are rows) on one page. */
+  tr { break-inside: avoid; }
 }

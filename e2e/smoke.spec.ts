@@ -2914,3 +2914,45 @@ test('an Enter that confirms an IME composition keeps the project editor open', 
   await name.press('Enter');
   await expect(dialog).toHaveCount(0);
 });
+
+for (const transposed of [false, true]) {
+  test(`printing a dark-mode plan prints the whole chart in light colors without controls (${transposed ? 'weeks' : 'people'} as rows)`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Print' } })).json();
+    const plan = (await (await request.get(`/api/plans/${slug}`)).json()).state;
+    const people = Array.from({ length: 30 }, (_, i) => ({ id: `pp${i}`, name: `Person ${i + 1}` }));
+    const projects = Array.from({ length: 12 }, (_, i) => ({ id: `pj${i}`, name: `Project ${i + 1}`, color: '#bfdbfe' }));
+    const { slug: printSlug } = await (await request.post('/api/plans', {
+      data: { name: 'Print', state: { ...plan, people, projects, assignments: [] } },
+    })).json();
+    await page.addInitScript((t) => {
+      localStorage.setItem('gantt-maker-dark-v1', '1');
+      localStorage.setItem('gantt-maker-transposed-v1', t ? '1' : '0');
+    }, transposed);
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto(`/${printSlug}`);
+    await expect(page.getByRole('textbox', { name: 'Person name' }).last()).toHaveValue('Person 30');
+
+    await page.emulateMedia({ media: 'print' });
+
+    // Light colors, even though dark mode is on.
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-white').trim())).toBe('#fff');
+
+    // Interactive-only controls are hidden.
+    for (const name of ['Undo', 'Redo', 'Add person', 'Add iteration', 'Toggle projects panel', 'Resize projects panel']) {
+      await expect(page.getByRole('button', { name, exact: true }).or(page.getByRole('separator', { name }))).toHaveCount(0);
+    }
+    await expect(page.getByRole('button', { name: /Add project/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Delete Project 1' })).toBeHidden();
+
+    // Nothing scrolls inside the page, so every person and every project is printed.
+    const clipped = await page.evaluate(() => [...document.querySelectorAll('#root *')]
+      .filter(el => el.clientHeight > 100 && el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll', 'hidden'].includes(getComputedStyle(el).overflowY))
+      .map(el => el.className.toString().slice(0, 60)));
+    expect(clipped).toEqual([]);
+    const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    expect(pageHeight).toBeGreaterThan(1200);
+    await expect(page.getByRole('textbox', { name: 'Person name' })).toHaveCount(30);
+    await expect(page.getByText('Project 12', { exact: true })).toBeVisible();
+  });
+}
