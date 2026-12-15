@@ -26,6 +26,7 @@ import {
   removeMilestone as removeMilestoneFromState,
   projectLabel,
   filterPickerProjects,
+  noReleasesMessage,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
   withAssignmentAdded,
@@ -1159,7 +1160,7 @@ function PlanView({
       projects: state.projects,
     });
     if (ics === null) {
-      window.alert('No project or milestone has a ship date yet. Set one in a project’s editor, then download the calendar.');
+      window.alert(noReleasesMessage(state.projects));
       return;
     }
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
