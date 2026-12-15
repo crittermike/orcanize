@@ -46,7 +46,7 @@ import { useToday } from './useToday';
 import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
-import { MAX_PLAN_NAME_LENGTH } from './planName';
+import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
 import { useModalFocus } from './useModalFocus';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
@@ -1402,7 +1402,8 @@ function PlanView({
     <>
     <div className="flex h-screen w-screen flex-col">
       {/* Toolbar */}
-      <div className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
+      <header className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
+        <h1 className="sr-only">{planLabel(state.title)}</h1>
         <button
           onClick={() => navigate('/')}
           className="mr-1 inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
@@ -1475,9 +1476,9 @@ function PlanView({
             { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, danger: true, title: 'Remove all assignments' },
           ]}
         />
-      </div>
+      </header>
 
-      <div className="flex min-h-0 flex-1 flex-col">
+      <main className="flex min-h-0 flex-1 flex-col">
         {/* Chart pane */}
         <div ref={chartScrollRef} className="m-4 mb-6 min-h-0 min-w-0 flex-1 overflow-auto">
           {transposed ? (
@@ -1679,7 +1680,7 @@ function PlanView({
             </div>
           )}
         </div>
-      </div>
+      </main>
     </div>
     {quarterModalOpen && (
       <QuarterModal
