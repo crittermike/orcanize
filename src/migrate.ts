@@ -6,7 +6,8 @@ import { COLORS } from './palette.ts';
 
 /** Migrate plan state from older schemas so old plans keep working.
  *  Convert legacy `estimatedWeeks` to EM (and remove it, so a dropped estimate
- *  can't come back on a later read), drop estimates that aren't finite numbers and
+ *  can't come back on a later read), drop estimates that aren't finite, non-negative numbers
+ *  (a negative one would cancel other projects' demand) and
  *  release dates that aren't `YYYY-MM-DD` strings (older plans have none),
  *  drop a project `url` or `notes` and an iteration `goal` that isn't a string
  *  (the UI would crash on them), drop a project `priority` that isn't a finite
@@ -39,9 +40,9 @@ export function migrateState(raw: any): PlanState {
         if (rest.notes !== undefined && typeof rest.notes !== 'string') delete rest.notes;
         if ('priority' in rest && !Number.isFinite(rest.priority)) delete rest.priority;
         if ('descoped' in rest && typeof rest.descoped !== 'boolean') delete rest.descoped;
-        const estimateEM = Number.isFinite(p.estimateEM)
+        const estimateEM = isEstimate(p.estimateEM)
           ? p.estimateEM
-          : p.estimateEM == null && Number.isFinite(p.estimatedWeeks)
+          : p.estimateEM == null && isEstimate(p.estimatedWeeks)
             ? p.estimatedWeeks / 4
             : undefined;
         return {
@@ -142,4 +143,8 @@ function pruneWeekNotes(weekNotes: any, iterations: any): any {
     typeof weekNotes[k] === 'string' && (!ids || ids.has(k.slice(0, k.lastIndexOf(':')))));
   if (kept.length === keys.length) return weekNotes;
   return Object.fromEntries(kept.map(k => [k, weekNotes[k]]));
+}
+
+function isEstimate(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0;
 }
