@@ -1553,6 +1553,29 @@ test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }
   await expect.poll(buffersOf).toBe(1);
 });
 
+test('undo and redo shortcuts work on a non-Latin keyboard layout', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Cyrillic shortcut' } })).json();
+  const buffersOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(buffersOf).toBe(1);
+
+  const press = (key: string, code: string) => page.evaluate(([key, code]) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey: true, bubbles: true }));
+  }, [key, code]);
+  // Russian layout: the Z key reports 'я', the Y key 'н'.
+  await press('я', 'KeyZ');
+  await expect.poll(buffersOf).toBe(0);
+  await press('н', 'KeyY');
+  await expect.poll(buffersOf).toBe(1);
+});
+
 test('quarter setup number fields add one undo step per edit, not per keystroke', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo numbers' } })).json();
   const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;

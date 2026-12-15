@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyShortcut, isApplePlatform, undoShortcuts } from '../src/shortcuts.ts';
+import { copyShortcut, isApplePlatform, shortcutKey, undoShortcuts } from '../src/shortcuts.ts';
 
 test('isApplePlatform recognizes Apple platforms only', () => {
   for (const p of ['MacIntel', 'macOS', 'iPhone', 'iPad']) assert.equal(isApplePlatform(p), true, p);
@@ -21,4 +21,19 @@ test('undoShortcuts shows ⌘ on Apple and Ctrl elsewhere', () => {
 test('copyShortcut shows ⌘C on Apple and Ctrl+C elsewhere', () => {
   assert.equal(copyShortcut(true), '⌘C');
   assert.equal(copyShortcut(false), 'Ctrl+C');
+});
+
+test('shortcutKey uses the typed Latin letter, else the physical key', () => {
+  assert.equal(shortcutKey({ key: 'z', code: 'KeyZ' }), 'z');
+  assert.equal(shortcutKey({ key: 'Z', code: 'KeyZ' }), 'z');
+  // AZERTY: the typed letter wins over the physical position.
+  assert.equal(shortcutKey({ key: 'z', code: 'KeyW' }), 'z');
+  assert.equal(shortcutKey({ key: 'w', code: 'KeyZ' }), 'w');
+  // Russian, Greek, Hebrew.
+  assert.equal(shortcutKey({ key: 'я', code: 'KeyZ' }), 'z');
+  assert.equal(shortcutKey({ key: 'Я', code: 'KeyZ' }), 'z');
+  assert.equal(shortcutKey({ key: 'н', code: 'KeyY' }), 'y');
+  assert.equal(shortcutKey({ key: 'ζ', code: 'KeyZ' }), 'z');
+  assert.equal(shortcutKey({ key: 'ז', code: 'KeyZ' }), 'z');
+  assert.equal(shortcutKey({ key: 'Enter', code: 'Enter' }), 'enter');
 });
