@@ -22,3 +22,13 @@ test('reservedSlugMessage names reserved slugs and passes others', () => {
   assert.equal(reservedSlugMessage('api-2'), null);
   assert.equal(reservedSlugMessage('my-plan'), null);
 });
+
+test('previewSlug folds accents like the server', () => {
+  assert.equal(previewSlug('Café Roadmap'), 'cafe-roadmap');
+  assert.equal(previewSlug('Ünïcödé Q3'), 'unicode-q3');
+});
+
+test('previewSlug cuts at 80 characters without a trailing hyphen', () => {
+  assert.equal(previewSlug('a'.repeat(79) + ' b'), 'a'.repeat(79));
+  assert.equal(previewSlug('x'.repeat(77) + ' ' + 'y'.repeat(30)), 'x'.repeat(77) + '-yy');
+});
