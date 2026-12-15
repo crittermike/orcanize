@@ -4631,7 +4631,7 @@ function MilestoneMenu(props: {
           m.id,
           milestoneLabel(m),
           m.releaseDate ? (
-            <span className="ml-auto shrink-0 pl-2 text-[10.5px] font-normal tabular-nums text-ink-400">
+            <span className="ml-auto shrink-0 pl-2 text-[10.5px] font-normal tabular-nums text-ink-500">
               {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
             </span>
           ) : null,
@@ -4755,7 +4755,7 @@ function ProjectPicker(props: {
                 />
                 <span className="truncate">{milestoneLabel(m)}</span>
                 {m.releaseDate && (
-                  <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-ink-400">
+                  <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-ink-500">
                     {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </span>
                 )}
