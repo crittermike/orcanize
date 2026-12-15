@@ -63,6 +63,7 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).fill('');
+  await expect(dialog.getByRole('columnheader')).toHaveText(['Label', '%', 'Note', 'Remove']);
   for (const row of ['On-call', 'buffer 2']) {
     await expect(dialog.getByRole('spinbutton', { name: `Percent for ${row}`, exact: true })).toBeVisible();
     await expect(dialog.getByRole('textbox', { name: `Note for ${row}`, exact: true })).toBeVisible();

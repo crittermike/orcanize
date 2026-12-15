@@ -542,7 +542,9 @@ export function QuarterModal({
                       <th className="px-3 py-1.5 text-left">Label</th>
                       <th className="w-[80px] px-3 py-1.5 text-right">%</th>
                       <th className="px-3 py-1.5 text-left">Note</th>
-                      <th className="w-[40px] px-3 py-1.5" />
+                      <th className="w-[40px] px-3 py-1.5">
+                        <span className="sr-only">Remove</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody ref={bufferListRef} className="divide-y divide-ink-100">
