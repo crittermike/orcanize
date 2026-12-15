@@ -508,6 +508,33 @@ test('week note editors name their week in both orientations', async ({ page, re
   await expect(page.getByRole('textbox', { name: label })).toHaveValue('Ship it');
 });
 
+test('Escape closes a week note editor, keeps its text and returns focus in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Note escape' } })).json();
+  const notes = page.getByRole('button', { name: /^Note for week of / });
+  const undo = page.getByRole('button', { name: 'Undo' });
+
+  await page.goto(`/${slug}`);
+  for (const [index, text] of [[0, 'Ship it'], [1, 'Then demo']] as const) {
+    if (index === 1) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const label = (await notes.nth(index).getAttribute('aria-label'))!;
+    const note = page.getByRole('button', { name: label });
+    await note.press('Enter');
+    const editor = page.getByRole('textbox', { name: label });
+    await expect(editor).toBeFocused();
+    await editor.pressSequentially(text);
+    await editor.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(note).toBeFocused();
+    await expect(note).toHaveAccessibleDescription(text);
+
+    await undo.click();
+    await expect(note).toHaveAccessibleDescription('Add a note for this week');
+  }
+});
+
 test('a week note link labeled with a URL renders one link, not a link inside a link', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Note links' } })).json();
   const nested: string[] = [];
