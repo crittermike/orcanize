@@ -94,100 +94,102 @@ export function Home() {
           </h1>
         </header>
 
-        <section className="rounded-2xl border border-ink-200 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
-          <label htmlFor="new-plan-name" className="mb-2 block text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
-            Create a new plan
-          </label>
-          <form
-            onSubmit={e => { e.preventDefault(); create(); }}
-            className="flex flex-col gap-3 sm:flex-row sm:items-center"
-          >
-            <input
-              id="new-plan-name"
-              autoFocus
-              placeholder="e.g. Q4 Big Orca Plan"
-              value={name}
-              maxLength={MAX_PLAN_NAME_LENGTH}
-              onChange={e => setName(e.target.value)}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? 'new-plan-error' : undefined}
-              className="min-w-0 flex-1 rounded-lg border border-ink-200 bg-white px-3.5 py-2.5 text-[15px] outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
-            />
-            <button
-              type="submit"
-              disabled={!name.trim() || submitting}
-              className="inline-flex h-[42px] items-center justify-center gap-1 rounded-lg bg-gradient-to-b from-brand-600 to-[#6d28d9] px-5 text-[14px] font-semibold text-[#fff] shadow-sm transition enabled:hover:from-[#6d28d9] enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+        <main className="flex flex-col gap-10">
+          <section className="rounded-2xl border border-ink-200 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+            <label htmlFor="new-plan-name" className="mb-2 block text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
+              Create a new plan
+            </label>
+            <form
+              onSubmit={e => { e.preventDefault(); create(); }}
+              className="flex flex-col gap-3 sm:flex-row sm:items-center"
             >
-              {submitting ? 'Creating…' : 'Create plan'}
-            </button>
-          </form>
-          {slugPreview && (
-            <div className="mt-2.5 text-[12px] text-ink-500">
-              URL preview: <span className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-ink-700">/{slugPreview}</span>
-            </div>
-          )}
-          {error && (
-            <div id="new-plan-error" role="alert" className="mt-2.5 text-[12px] text-rose-600 dark:text-rose-400">{error}</div>
-          )}
-        </section>
+              <input
+                id="new-plan-name"
+                autoFocus
+                placeholder="e.g. Q4 Big Orca Plan"
+                value={name}
+                maxLength={MAX_PLAN_NAME_LENGTH}
+                onChange={e => setName(e.target.value)}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'new-plan-error' : undefined}
+                className="min-w-0 flex-1 rounded-lg border border-ink-200 bg-white px-3.5 py-2.5 text-[15px] outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+              />
+              <button
+                type="submit"
+                disabled={!name.trim() || submitting}
+                className="inline-flex h-[42px] items-center justify-center gap-1 rounded-lg bg-gradient-to-b from-brand-600 to-[#6d28d9] px-5 text-[14px] font-semibold text-[#fff] shadow-sm transition enabled:hover:from-[#6d28d9] enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {submitting ? 'Creating…' : 'Create plan'}
+              </button>
+            </form>
+            {slugPreview && (
+              <div className="mt-2.5 text-[12px] text-ink-500">
+                URL preview: <span className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-ink-700">/{slugPreview}</span>
+              </div>
+            )}
+            {error && (
+              <div id="new-plan-error" role="alert" className="mt-2.5 text-[12px] text-rose-600 dark:text-rose-400">{error}</div>
+            )}
+          </section>
 
-        <section>
-          <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
-            Recent plans
-          </h2>
-          <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-sm">
-            {plans === null && loadFailed && (
-              <div className="flex items-center justify-center gap-3 px-5 py-6 text-[13px] text-rose-600 dark:text-rose-400">
-                Couldn't load plans.
-                <button
-                  type="button"
-                  onClick={() => setReloadKey(k => k + 1)}
-                  className="rounded-md border border-ink-200 px-2.5 py-1 font-medium text-ink-700 transition hover:bg-ink-50"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-            {plans === null && !loadFailed && (
-              <div className="px-5 py-6 text-center text-[13px] text-ink-500">Loading…</div>
-            )}
-            {myPlans && myPlans.length === 0 && (
-              <div className="px-5 py-8 text-center text-[13px] text-ink-500">
-                No recent plans. Plans you open will show up here.
-              </div>
-            )}
-            {myPlans && myPlans.length > 0 && (
-              <ul className="divide-y divide-ink-100">
-                {myPlans.map(p => (
-                  <li key={p.slug}>
-                    <a
-                      href={'/' + p.slug}
-                      onClick={e => {
-                        if (!isPlainLeftClick(e)) return;
-                        e.preventDefault();
-                        navigate('/' + p.slug);
-                      }}
-                      className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div
-                          className={'truncate text-[14px] font-medium ' + (p.name?.trim() ? 'text-ink-900' : 'italic text-ink-500')}
-                          title={planLabel(p.name)}
-                        >
-                          {planLabel(p.name)}
+          <section>
+            <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
+              Recent plans
+            </h2>
+            <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-sm">
+              {plans === null && loadFailed && (
+                <div className="flex items-center justify-center gap-3 px-5 py-6 text-[13px] text-rose-600 dark:text-rose-400">
+                  Couldn't load plans.
+                  <button
+                    type="button"
+                    onClick={() => setReloadKey(k => k + 1)}
+                    className="rounded-md border border-ink-200 px-2.5 py-1 font-medium text-ink-700 transition hover:bg-ink-50"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+              {plans === null && !loadFailed && (
+                <div className="px-5 py-6 text-center text-[13px] text-ink-500">Loading…</div>
+              )}
+              {myPlans && myPlans.length === 0 && (
+                <div className="px-5 py-8 text-center text-[13px] text-ink-500">
+                  No recent plans. Plans you open will show up here.
+                </div>
+              )}
+              {myPlans && myPlans.length > 0 && (
+                <ul className="divide-y divide-ink-100">
+                  {myPlans.map(p => (
+                    <li key={p.slug}>
+                      <a
+                        href={'/' + p.slug}
+                        onClick={e => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
+                          navigate('/' + p.slug);
+                        }}
+                        className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={'truncate text-[14px] font-medium ' + (p.name?.trim() ? 'text-ink-900' : 'italic text-ink-500')}
+                            title={planLabel(p.name)}
+                          >
+                            {planLabel(p.name)}
+                          </div>
+                          <div className="truncate font-mono text-[11px] text-ink-500" title={'/' + p.slug}>/{p.slug}</div>
                         </div>
-                        <div className="truncate font-mono text-[11px] text-ink-500" title={'/' + p.slug}>/{p.slug}</div>
-                      </div>
-                      <div className="shrink-0 text-[12px] text-ink-500" title={editedTitle(p.updated_at)}>
-                        {editedLabel(p.updated_at)}
-                      </div>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
+                        <div className="shrink-0 text-[12px] text-ink-500" title={editedTitle(p.updated_at)}>
+                          {editedLabel(p.updated_at)}
+                        </div>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </main>
       </div>
     </div>
   );

@@ -22,6 +22,28 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   await expect(cells.first()).toContainText('PTO');
 });
 
+test('Home and the plan page have one main landmark, and the plan page an h1 naming the plan', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('main').getByRole('textbox', { name: 'Create a new plan' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Recent plans' })).toBeVisible();
+
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Landmarks' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('banner')).toHaveCount(1);
+  await expect(page.getByRole('banner').getByRole('textbox', { name: 'Plan name' })).toBeVisible();
+  const h1 = page.getByRole('heading', { level: 1 });
+  await expect(h1).toHaveCount(1);
+  await expect(h1).toHaveText('Landmarks');
+  await expect(page.getByRole('main').getByRole('heading', { level: 2, name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('main').locator('td[data-cell]').first()).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Plan name' }).fill('   ');
+  await expect(h1).toHaveText('Untitled plan');
+});
+
 test('person names and buffer fields have accessible names', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
 
