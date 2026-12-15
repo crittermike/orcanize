@@ -324,12 +324,17 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
           <p className="mt-2 text-[13px] text-ink-500">
             No plan exists at <span className="font-mono">/{slug}</span>.
           </p>
-          <button
+          <a
+            href="/"
             className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
-            onClick={() => navigate('/')}
+            onClick={(e) => {
+              if (!isPlainLeftClick(e)) return;
+              e.preventDefault();
+              navigate('/');
+            }}
           >
             ← Back to plans
-          </button>
+          </a>
         </div>
       </div>
     );
@@ -437,13 +442,17 @@ function UnlockPrompt({
         >
           {submitting ? 'Unlocking…' : 'Unlock'}
         </button>
-        <button
-          type="button"
-          onClick={() => navigate('/')}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            navigate('/');
+          }}
           className="mt-2 inline-flex h-8 w-full items-center justify-center rounded-lg text-[12px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-700"
         >
           ← Back to plans
-        </button>
+        </a>
       </form>
     </div>
   );
@@ -2624,7 +2633,7 @@ function Chart(props: {
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                       aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
-                      className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                      className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                     >
                       <Chevron open={!isCollapsed} />
                     </button>
@@ -3794,7 +3803,7 @@ function ChartTransposed(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                     aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
-                    className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                    className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                   >
                     <Chevron open={!isCollapsed} />
                   </button>
@@ -3862,7 +3871,7 @@ function ChartTransposed(props: {
                   onClick={() => props.toggleIterationCollapsed(iter.id)}
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
-                  className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                  className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                 >
                   <Chevron open={!isCollapsed} />
                 </button>

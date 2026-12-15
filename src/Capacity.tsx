@@ -203,7 +203,7 @@ function BarRow({
           </div>
         )}
         {segments.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-400">
+          <div className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-600">
             {emptyMessage}
           </div>
         )}
@@ -975,7 +975,7 @@ function InitiativeRow({
               {project.name.trim().slice(0, 1).toUpperCase() || '·'}
             </span>
             <span className={'truncate text-[13.5px] font-medium ' + (isDone ? 'text-ink-500' : 'text-ink-900')}>
-              {project.name.trim() ? label : <span className="italic text-ink-400">{label}</span>}
+              {project.name.trim() ? label : <span className="italic text-ink-500">{label}</span>}
             </span>
             {isDone && (
               <span className="shrink-0 text-[11.5px] font-medium text-emerald-700" title="Issue closed as completed">

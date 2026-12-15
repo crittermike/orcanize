@@ -108,6 +108,24 @@ test('a plan URL with capital letters opens the lowercase plan and keeps the pro
   await expect(page).toHaveURL(new RegExp(`/${slug}/p/PrX$`));
 });
 
+test('Couldn’t load this plan explains itself and links back to the plans list', async ({ page }) => {
+  await page.route(/\/api\/plans\/load-error-plan$/, route => route.fulfill({ status: 500, json: { error: 'server_error' } }));
+  await page.goto('/load-error-plan');
+
+  const alert = page.getByRole('alert');
+  await expect(alert.getByRole('heading', { name: 'Couldn’t load this plan' })).toBeVisible();
+  await expect(alert).toContainText('Check your connection and try again.');
+  await expect(alert.getByRole('button', { name: 'Retry' })).toBeVisible();
+  const back = alert.getByRole('link', { name: '← Back to plans' });
+  await expect(back).toHaveAttribute('href', '/');
+
+  await page.evaluate(() => { (window as any).__noReload = true; });
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('main')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
+});
+
 test('removing a milestone or buffer by keyboard keeps focus in its list', async ({ page, request }) => {
   const state = {
     title: 'Removals',
@@ -1199,6 +1217,25 @@ test('a tab that misses the delete close shows the plan is gone instead of recon
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
 });
 
+test('"Back to plans" on the Plan not found screen is a link that opens in a new tab', async ({ page }) => {
+  await page.goto('/no-such-plan-xyz');
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  const back = page.getByRole('link', { name: '← Back to plans' });
+  await expect(back).toHaveAttribute('href', '/');
+
+  const [plansTab] = await Promise.all([
+    page.context().waitForEvent('page'),
+    back.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await expect(plansTab).toHaveURL(/\/$/);
+  await plansTab.close();
+  await expect(page).toHaveURL(/\/no-such-plan-xyz$/);
+
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle('Orcanize');
+});
+
 test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Flaky' } })).json();
 
@@ -1422,6 +1459,75 @@ for (const dark of [false, true]) {
         for (let e: Element | null = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
         return o;
       })).toBe(1);
+      await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+  });
+}
+
+test('iteration collapse chevrons keep full opacity and 3:1 contrast on every header tone, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const day = (offset: number) => {
+    const d = new Date(monday);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const state = {
+    title: 'Chevron contrast',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [-14, 0, 14, 28].map((offset, i) => ({ id: `i${i + 1}`, startDate: day(offset) })),
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Chevron contrast', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '0'));
+  await page.goto(`/${slug}`);
+
+  const check = async (name: RegExp, count: number) => {
+    const buttons = page.getByRole('button', { name });
+    await expect(buttons).toHaveCount(count);
+    await page.mouse.move(0, 0);
+    for (const button of await buttons.all()) {
+      expect(await button.evaluate(n => {
+        let o = 1;
+        for (let e: Element | null = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+        return o;
+      })).toBe(1);
+      await expect.poll(async () => (await button.evaluate(contrast)).ratio).toBeGreaterThan(3);
+    }
+  };
+
+  // Past iterations start collapsed, so check the expand chevron too.
+  const toggle = /^(Collapse|Expand) iteration \d+$/;
+  await check(toggle, 4);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await check(toggle, 4);
+  for (const n of [1, 2, 3, 4]) {
+    const collapse = page.getByRole('button', { name: `Collapse iteration ${n}`, exact: true });
+    if (await collapse.count()) await collapse.click();
+  }
+  await check(/^Expand iteration \d+$/, 4);
+});
+
+for (const dark of [false, true]) {
+  test(`the empty capacity bars message and "Untitled project" are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Empty bars contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: '', color: 'blue', priority: 1 }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty bars contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    const empty = page.getByText('Set up the quarter to see capacity, then add projects.').first();
+    const untitled = page.locator('span.italic', { hasText: /^Untitled project$/ });
+    for (const el of [empty, untitled]) {
+      await expect(el).toBeVisible();
       await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
     }
   });
