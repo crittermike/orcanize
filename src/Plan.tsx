@@ -56,6 +56,7 @@ import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { pastedNames } from './pasteNames';
+import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
@@ -737,7 +738,14 @@ function PlanView({
     input?.focus();
     input?.select();
   }, [state.people]);
+  const [personMoveStatus, setPersonMoveStatus] = useState('');
   const movePerson = (id: ID, dir: -1 | 1) => {
+    const people = stateRef.current.people;
+    const from = people.findIndex(p => p.id === id);
+    if (from !== -1 && from + dir >= 0 && from + dir < people.length) {
+      const message = movedMessage(personLabel(people[from]), from + dir, people.length);
+      setPersonMoveStatus(prev => repeatSafeStatus(prev, message));
+    }
     pushUndo();
     setState(s => {
       const idx = s.people.findIndex(p => p.id === id);
@@ -1427,6 +1435,7 @@ function PlanView({
           onBlur={onTitleBlur}
         />
         <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
+        <span role="status" className="sr-only">{personMoveStatus}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
@@ -2389,8 +2398,6 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
   );
 }
 
-// A move that lands the person first or last disables the pressed button,
-// which would drop focus to the page; keep it on the row's other move button.
 // Pasting several lines into a person's name adds a person per line (see pastedNames).
 function pasteNamesInto(
   e: React.ClipboardEvent<HTMLInputElement>,
@@ -2407,6 +2414,8 @@ function pasteNamesInto(
   pastePeople(id, input.value.slice(0, start) + first + input.value.slice(end), more);
 }
 
+// A move that lands the person first or last disables the pressed button,
+// which would drop focus to the page; keep it on the row's other move button.
 function movePersonKeepingFocus(
   e: React.MouseEvent<HTMLButtonElement>,
   movePerson: (id: ID, dir: -1 | 1) => void,
