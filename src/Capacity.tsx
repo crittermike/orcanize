@@ -964,7 +964,7 @@ function InitiativeRow({
               {project.name.trim() ? label : <span className="italic text-ink-400">{label}</span>}
             </span>
             {isDone && (
-              <span className="shrink-0 text-[11.5px] font-medium text-emerald-600" title="Issue closed as completed">
+              <span className="shrink-0 text-[11.5px] font-medium text-emerald-700" title="Issue closed as completed">
                 ✓ Done
               </span>
             )}
