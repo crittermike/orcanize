@@ -97,7 +97,7 @@ Some `Assignment.projectId` values are reserved sentinels. They represent non-pr
 
 - `__pto__` — vacation / time off
 - `__fr__` — first-responder duty (capacity already deducts `quarter.firstResponderWeeks`; the modal surfaces any mismatch between plan and config)
-- `__unavailable__` — person not on the team that week
+- `__unavailable__` — person not on the team that week (the chart hides that person-week's other assignments, and `deriveCapacity` doesn't count them as planned)
 
 When adding new non-project assignment types, add a new sentinel ID and update `isSentinel`.
 
