@@ -2718,7 +2718,7 @@ function Chart(props: {
               const weekToneClass = isCurrent
                 ? 'border-amber-300 bg-amber-50 text-amber-800'
                 : isPast
-                  ? 'border-ink-200 bg-ink-50 text-ink-400'
+                  ? 'border-ink-200 bg-ink-50 text-ink-500'
                   : 'border-ink-200 bg-ink-50/70 text-ink-600';
               if (isCollapsed) {
                 return (
@@ -2731,7 +2731,7 @@ function Chart(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={`Expand iteration (${iterationDateRange(iter)})`}
                   >
-                    <span className="opacity-80">{iterationDateRange(iter)}</span>
+                    <span>{iterationDateRange(iter)}</span>
                     <WeekReleases
                       releases={weeks.flatMap(w => props.releasesByWeek[w.id] ?? [])}
                       when={iterationDateRange(iter)}
@@ -3777,7 +3777,7 @@ function ChartTransposed(props: {
             const weekBg = isCurrent
               ? 'bg-amber-50 text-amber-800'
               : isPast
-                ? 'bg-ink-50 text-ink-400'
+                ? 'bg-ink-50 text-ink-500'
                 : 'bg-[color-mix(in_srgb,var(--color-ink-50)_70%,var(--color-white))] text-ink-600';
             const iterationControls = (
               <div className="flex flex-col items-start gap-1">
@@ -3926,7 +3926,7 @@ function ChartTransposed(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={`Expand iteration (${iterationDateRange(iter)})`}
                   >
-                    <span className="opacity-80">{iterationDateRange(iter)}</span>
+                    <span>{iterationDateRange(iter)}</span>
                     <WeekReleases
                       releases={weeks.flatMap(w => props.releasesByWeek[w.id] ?? [])}
                       when={iterationDateRange(iter)}
