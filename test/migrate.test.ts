@@ -212,6 +212,21 @@ test('repairs a quarter so it has every number and only valid buffers', () => {
   assert.equal(migrateState(base()).quarter, undefined);
 });
 
+test('clamps out-of-range quarter numbers and buffer percentages', () => {
+  const s = migrateState(base({ quarter: { engineers: -5, weeksInQuarter: -1, firstResponderWeeks: -3, weeksPerEM: 4, buffers: [
+    { id: 'b', label: 'Oncall', pct: 150 }, { id: 'c', label: 'Neg', pct: -20, note: 7 }, { id: 'd', label: 'Ok', pct: 10 },
+  ] } }));
+  assert.deepEqual(s.quarter, { engineers: 0, weeksInQuarter: 0, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [
+    { id: 'b', label: 'Oncall', pct: 100 }, { id: 'c', label: 'Neg', pct: 0 }, { id: 'd', label: 'Ok', pct: 10 },
+  ] });
+  const md = exportPlanMarkdown(s, deriveCapacity(s), [], []);
+  assert.match(md, /- Engineers: 0\n/);
+  assert.match(md, /- Oncall: 100%\n  - Neg: 0%\n/);
+  assert.doesNotMatch(md, /-\d/);
+  const valid = { engineers: 0, weeksInQuarter: 0, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [{ id: 'b', label: 'L', pct: 100 }] };
+  assert.equal(migrateState(base({ quarter: valid })).quarter, valid);
+});
+
 test('drops a quarter engineersNote that is not a string', () => {
   const quarter = { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] };
   for (const bad of [5, null, { a: 1 }]) {

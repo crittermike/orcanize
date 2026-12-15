@@ -97,10 +97,13 @@ const keepChanged = (orig: any[], next: any[]): any[] =>
   next.length === orig.length && next.every((v, i) => v === orig[i]) ? orig : next;
 
 const QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks', 'weeksPerEM'] as const;
+/** Quarter numbers that can't be negative; `deriveCapacity` already clamps them the same way. */
+const NON_NEGATIVE_QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstResponderWeeks'] as const;
 
 /** Treat a quarter that isn't an object as absent, default missing or non-finite
- *  numbers, give it a `buffers` array, drop buffers without a string id and label
- *  and a finite pct, and clear an engineers note or buffer notes that aren't strings.
+ *  numbers, raise negative engineers / weeks / first-responder weeks to 0, give it a
+ *  `buffers` array, drop buffers without a string id and label and a finite pct, clamp
+ *  buffer pct to 0-100, and clear an engineers note or buffer notes that aren't strings.
  *  Returns the same object when nothing changes. */
 function repairQuarter(quarter: any): any {
   if (!isRecord(quarter)) return undefined;
@@ -108,6 +111,9 @@ function repairQuarter(quarter: any): any {
   const fixed: any = { ...quarter };
   for (const key of QUARTER_NUMBERS) {
     if (!Number.isFinite(quarter[key])) { fixed[key] = DEFAULT_QUARTER[key]; changed = true; }
+  }
+  for (const key of NON_NEGATIVE_QUARTER_NUMBERS) {
+    if (fixed[key] < 0) { fixed[key] = 0; changed = true; }
   }
   if (quarter.engineersNote !== undefined && typeof quarter.engineersNote !== 'string') {
     delete fixed.engineersNote;
@@ -120,9 +126,12 @@ function repairQuarter(quarter: any): any {
     const buffers = quarter.buffers
       .filter((b: any) => isRecord(b) && typeof b.id === 'string' && typeof b.label === 'string' && Number.isFinite(b.pct))
       .map((b: any) => {
-        if (b.note === undefined || typeof b.note === 'string') return b;
-        const { note: _note, ...rest } = b;
-        return rest;
+        const pct = Math.min(100, Math.max(0, b.pct));
+        const badNote = b.note !== undefined && typeof b.note !== 'string';
+        if (pct === b.pct && !badNote) return b;
+        const fixedBuffer = { ...b, pct };
+        if (badNote) delete fixedBuffer.note;
+        return fixedBuffer;
       });
     if (buffers.length !== quarter.buffers.length || buffers.some((b: any, i: number) => b !== quarter.buffers[i])) {
       fixed.buffers = buffers;
