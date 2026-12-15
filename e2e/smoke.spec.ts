@@ -931,6 +931,40 @@ test('a tab reconnects when the post-close probe hits a transient server error',
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
 });
 
+for (const dark of [false, true]) {
+  test(`the offline banner text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Offline contrast' } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    let first: import('@playwright/test').WebSocketRoute | null = null;
+    await page.routeWebSocket(/\/ws\//, ws => {
+      if (first) return ws.close({ code: 4000, reason: 'still offline' });
+      first = ws;
+      ws.connectToServer();
+    });
+
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    await expect.poll(() => first !== null).toBe(true);
+    await first!.close({ code: 4000, reason: 'connection lost' });
+
+    const banner = page.getByRole('status').filter({ hasText: 'Offline' });
+    await expect(banner).toBeVisible({ timeout: 10_000 });
+    const [text, bg] = await banner.evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.color, s.backgroundColor];
+    });
+    const luminance = (color: string) => {
+      const [r, g, b] = color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number).map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [hi, lo] = [luminance(text), luminance(bg)].sort((a, b) => b - a);
+    expect((hi + 0.05) / (lo + 0.05), `${text} on ${bg}`).toBeGreaterThan(4.5);
+  });
+}
+
 test('the URL preview matches the slug the server creates for a padded name', async ({ page, request }) => {
   const name = ` ${'a'.repeat(78)} b `;
   await page.goto('/');
