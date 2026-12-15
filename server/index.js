@@ -368,6 +368,7 @@ app.delete('/api/plans/:slug', (req, res) => {
   }
   deletePlan.run(req.params.slug);
   closeRoom(row.slug);
+  clearRateLimitPrefix(`unlock:${row.slug}:`);
   res.json({ ok: true });
 });
 
