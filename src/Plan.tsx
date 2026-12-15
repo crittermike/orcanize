@@ -46,7 +46,7 @@ import { useToday } from './useToday';
 import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
-import { MAX_PLAN_NAME_LENGTH } from './planName';
+import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
 import { useModalFocus } from './useModalFocus';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
@@ -55,6 +55,7 @@ import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from '
 import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
+import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
@@ -726,7 +727,14 @@ function PlanView({
     input?.focus();
     input?.select();
   }, [state.people]);
+  const [personMoveStatus, setPersonMoveStatus] = useState('');
   const movePerson = (id: ID, dir: -1 | 1) => {
+    const people = stateRef.current.people;
+    const from = people.findIndex(p => p.id === id);
+    if (from !== -1 && from + dir >= 0 && from + dir < people.length) {
+      const message = movedMessage(personLabel(people[from]), from + dir, people.length);
+      setPersonMoveStatus(prev => repeatSafeStatus(prev, message));
+    }
     pushUndo();
     setState(s => {
       const idx = s.people.findIndex(p => p.id === id);
@@ -1163,6 +1171,27 @@ function PlanView({
     focusAfterRemoval(projectListRef.current, removed.selector, removed.index, addProjectRef.current);
   }, [activeInitiatives]);
   const unrankedCount = activeInitiatives.filter(p => p.priority == null).length;
+  /** A descoped project just restored or deleted from the Descoped drawer, so focus can move to what took its place. */
+  const descopedRemoval = useRef<{ index: number; action: 'restore' | 'delete'; id: ID } | null>(null);
+  useEffect(() => {
+    const removal = descopedRemoval.current;
+    if (!removal) return;
+    descopedRemoval.current = null;
+    const fallback = removal.action === 'restore'
+      ? document.querySelector<HTMLElement>(`[data-descope-project="${CSS.escape(removal.id)}"]`)
+      : addProjectRef.current;
+    focusAfterRemoval(
+      document.querySelector('[data-descoped-drawer]'),
+      removal.action === 'restore' ? 'button[data-restore-descoped]' : 'button[data-delete-descoped]',
+      removal.index,
+      fallback,
+    );
+  }, [descopedInitiatives.length]);
+  const removeDescoped = (action: 'restore' | 'delete', id: ID) => {
+    descopedRemoval.current = { index: descopedInitiatives.findIndex(p => p.id === id), action, id };
+    if (action === 'restore') restoreProject(id);
+    else removeProject(id);
+  };
   const fitMarkerIndex = useMemo(
     () => fitCutoffIndex(activeInitiatives, p => p.estimateEM ?? 0, cap.capacityEM, cap.hasConfiguredQuarter),
     [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter],
@@ -1376,7 +1405,8 @@ function PlanView({
     <>
     <div className="flex h-screen w-screen flex-col print:h-auto print:w-auto">
       {/* Toolbar */}
-      <div className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
+      <header className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
+        <h1 className="sr-only">{planLabel(state.title)}</h1>
         <button
           onClick={() => navigate('/')}
           className="mr-1 print:hidden inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
@@ -1395,6 +1425,7 @@ function PlanView({
           onBlur={onTitleBlur}
         />
         <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
+        <span role="status" className="sr-only">{personMoveStatus}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
@@ -1450,9 +1481,9 @@ function PlanView({
           ]}
         />
         </div>
-      </div>
+      </header>
 
-      <div className="flex min-h-0 flex-1 flex-col print:block">
+      <main className="flex min-h-0 flex-1 flex-col print:block">
         {/* Chart pane */}
         <div ref={chartScrollRef} className="m-4 mb-6 min-h-0 min-w-0 flex-1 overflow-auto print:overflow-visible">
           {transposed ? (
@@ -1647,14 +1678,14 @@ function PlanView({
               {descopedInitiatives.length > 0 && (
                 <DescopedDrawer
                   descoped={descopedInitiatives}
-                  restoreInitiative={restoreProject}
-                  removeInitiative={removeProject}
+                  restoreInitiative={id => removeDescoped('restore', id)}
+                  removeInitiative={id => removeDescoped('delete', id)}
                 />
               )}
             </div>
           )}
         </div>
-      </div>
+      </main>
     </div>
     {quarterModalOpen && (
       <QuarterModal
@@ -2150,7 +2181,7 @@ function IconButton(props: {
       title={props.title}
       aria-label={props.ariaLabel}
       className={
-        'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-400 transition ' +
+        'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-500 transition ' +
         (props.danger
           ? 'hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400'
           : 'hover:bg-ink-100 hover:text-ink-800') +
@@ -2762,7 +2793,7 @@ function Chart(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, rowIdx === 1)}
                       disabled={rowIdx === 0}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move up"
                       aria-label={`Move ${personLabel(person)} up`}
                     >▲</button>
@@ -2770,7 +2801,7 @@ function Chart(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, rowIdx === state.people.length - 2)}
                       disabled={rowIdx === state.people.length - 1}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move down"
                       aria-label={`Move ${personLabel(person)} down`}
                     >▼</button>
@@ -3665,7 +3696,7 @@ function ChartTransposed(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, colIdx === 1)}
                       disabled={colIdx === 0}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move left"
                       aria-label={`Move ${personLabel(person)} left`}
                     >◀</button>
@@ -3673,7 +3704,7 @@ function ChartTransposed(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, colIdx === state.people.length - 2)}
                       disabled={colIdx === state.people.length - 1}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move right"
                       aria-label={`Move ${personLabel(person)} right`}
                     >▶</button>

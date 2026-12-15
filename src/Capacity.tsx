@@ -6,6 +6,7 @@ import { inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
+import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
@@ -698,6 +699,7 @@ export function PrioritizationTable({
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [dragOverPos, setDragOverPos] = useState<'before' | 'after'>('before');
   const [draggingId, setDraggingId] = useState<ID | null>(null);
+  const [moveStatus, setMoveStatus] = useState('');
 
   const clearDragState = () => {
     setDragOverIdx(null);
@@ -723,6 +725,8 @@ export function PrioritizationTable({
     );
   }
   return (
+    <>
+    <span role="status" className="sr-only">{moveStatus}</span>
     <table
       className="w-full"
       onMouseLeave={onHoverProject ? () => onHoverProject(null) : undefined}
@@ -765,6 +769,8 @@ export function PrioritizationTable({
               const target = idx + delta;
               if (target < 0 || target >= initiatives.length) return false;
               moveProjectToIndex(p.id, target);
+              const message = movedMessage(projectLabel(p), target, initiatives.length);
+              setMoveStatus(prev => repeatSafeStatus(prev, message));
               return true;
             }}
             onDragOverRow={pos => {
@@ -790,6 +796,7 @@ export function PrioritizationTable({
         ))}
       </tbody>
     </table>
+    </>
   );
 }
 
@@ -1044,7 +1051,7 @@ function InitiativeRow({
             <button
               type="button"
               onClick={onDescope}
-              data-descope-project
+              data-descope-project={project.id}
               title="Descope (hides from chart, recoverable)"
               aria-label={`Descope ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-amber-50 hover:text-amber-700"
@@ -1095,7 +1102,7 @@ export function DescopedDrawer({
   const [open, setOpen] = useState(false);
   const totalEM = descoped.reduce((s, p) => s + (p.estimateEM ?? 0), 0);
   return (
-    <section className="border-t border-ink-200 bg-white">
+    <section className="border-t border-ink-200 bg-white" data-descoped-drawer>
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -1130,6 +1137,7 @@ export function DescopedDrawer({
               <button
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
+                data-restore-descoped
                 aria-label={`Restore ${projectLabel(p)}`}
                 className="print:hidden inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
               >
@@ -1138,6 +1146,7 @@ export function DescopedDrawer({
               <button
                 type="button"
                 onClick={() => removeInitiative(p.id)}
+                data-delete-descoped
                 title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
                 className="print:hidden inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"

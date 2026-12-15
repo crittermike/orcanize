@@ -22,6 +22,28 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   await expect(cells.first()).toContainText('PTO');
 });
 
+test('Home and the plan page have one main landmark, and the plan page an h1 naming the plan', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('main').getByRole('textbox', { name: 'Create a new plan' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Recent plans' })).toBeVisible();
+
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Landmarks' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('banner')).toHaveCount(1);
+  await expect(page.getByRole('banner').getByRole('textbox', { name: 'Plan name' })).toBeVisible();
+  const h1 = page.getByRole('heading', { level: 1 });
+  await expect(h1).toHaveCount(1);
+  await expect(h1).toHaveText('Landmarks');
+  await expect(page.getByRole('main').getByRole('heading', { level: 2, name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('main').locator('td[data-cell]').first()).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Plan name' }).fill('   ');
+  await expect(h1).toHaveText('Untitled plan');
+});
+
 test('person names and buffer fields have accessible names', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
 
@@ -309,6 +331,16 @@ test('person reorder buttons show on keyboard focus and name their action in bot
   await expect(down.locator('..')).toHaveCSS('opacity', '1');
   await page.keyboard.press('Enter');
   await expect(names.first()).toHaveValue('Person 2');
+  await expect(page.getByRole('status').filter({ hasText: 'moved to' })).toHaveText('Person 1 moved to 2 of 3');
+  const status = page.getByRole('status').filter({ hasText: 'moved to' });
+  const firstText = await status.textContent();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(names.first()).toHaveValue('Person 1');
+  await down.focus();
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveValue('Person 2');
+  await expect(status).toHaveText('Person 1 moved to 2 of 3');
+  expect(await status.textContent()).not.toBe(firstText);
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
@@ -318,6 +350,7 @@ test('person reorder buttons show on keyboard focus and name their action in bot
   await expect(right.locator('..')).toHaveCSS('opacity', '1');
   await page.keyboard.press('Enter');
   await expect(names.first()).toHaveValue('Person 1');
+  await expect(page.getByRole('status').filter({ hasText: 'moved to' })).toHaveText('Person 2 moved to 2 of 3');
 });
 
 test('moving a person to the first or last position keeps focus on their other move button in both orientations', async ({ page, request }) => {
@@ -1553,6 +1586,63 @@ test('the projects table numbers active projects by position after a descope', a
   await expect(bravo.getByRole('button', { name: 'Delete Bravo', exact: true })).toBeVisible();
 });
 
+test('restoring or deleting a descoped project keeps keyboard focus', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped focus' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const project = (id: string, name: string, extra: object) => ({ id, name, color: 'blue', driId: null, ...extra });
+  const next = {
+    ...state,
+    projects: [
+      project('a', 'Alpha', { descoped: true }),
+      project('b', 'Bravo', { descoped: true }),
+      project('c', 'Charlie', { descoped: true }),
+      project('d', 'Delta', { priority: 1 }),
+    ],
+  };
+
+  await page.goto('/');
+  await page.evaluate(
+    ({ slug, next }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+        ws.onmessage = e => {
+          if (JSON.parse(e.data).type !== 'hello') return;
+          ws.send(JSON.stringify({ type: 'update', state: next }));
+          ws.close();
+          resolve();
+        };
+        ws.onerror = () => reject(new Error('ws error'));
+      }),
+    { slug, next },
+  );
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.length)
+    .toBe(4);
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+
+  await page.getByRole('button', { name: 'Restore Alpha', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Restore Bravo', exact: true })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Delete Charlie', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Delete Bravo', exact: true })).toBeFocused();
+
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Descope Bravo', exact: true })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Descope Bravo', exact: true }).click();
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+  await page.getByRole('button', { name: 'Delete Bravo', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^\+ Add project$/ })).toBeFocused();
+});
+
 test('projects reorder by priority with the arrow keys on their handle', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keyboard priority' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();
@@ -1595,6 +1685,7 @@ test('projects reorder by priority with the arrow keys on their handle', async (
   await page.keyboard.press('ArrowDown');
   await expect(rank('Alpha')).toHaveText('2');
   await expect(rank('Bravo')).toHaveText('1');
+  await expect(page.getByRole('status').filter({ hasText: 'moved to' })).toHaveText('Alpha moved to 2 of 3');
   await expect(handle).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(rank('Alpha')).toHaveText('3');
