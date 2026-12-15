@@ -394,7 +394,7 @@ function UnlockPrompt({
     <div className="flex h-screen w-screen items-center justify-center bg-ink-50 p-6">
       <form
         onSubmit={submit}
-        className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-8 shadow-xl shadow-ink-900/10"
+        className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-8 shadow-xl shadow-backdrop/10"
       >
         <div className="mb-1 flex items-center gap-2 text-ink-500">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -1871,7 +1871,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
       {open && (
         <div
           ref={popRef}
-          className="anim-pop-in absolute right-0 top-9 z-50 w-60 overflow-hidden rounded-xl border border-ink-200 bg-white py-1.5 shadow-xl shadow-ink-900/10"
+          className="anim-pop-in absolute right-0 top-9 z-50 w-60 overflow-hidden rounded-xl border border-ink-200 bg-white py-1.5 shadow-xl shadow-backdrop/10"
         >
           {props.items.map((item, i) => {
             if (item.divider) return <div key={i} className="my-1 border-t border-ink-100" />;
@@ -1988,7 +1988,7 @@ function PasswordDialog(props: {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-ink-900/40 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-backdrop/40 dark:bg-backdrop/60 p-6 backdrop-blur-sm"
       onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}
     >
       <form
@@ -1998,7 +1998,7 @@ function PasswordDialog(props: {
         aria-labelledby="password-dialog-title"
         tabIndex={-1}
         onSubmit={submit}
-        className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-ink-900/30 outline-none"
+        className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-backdrop/30 outline-none"
       >
         <h2 id="password-dialog-title" className="text-[16px] font-semibold text-ink-900">{title}</h2>
         {mode === 'set' && (

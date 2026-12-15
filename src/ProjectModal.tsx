@@ -509,7 +509,7 @@ export function ProjectEditModal(props: {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink-900/40 px-4 py-12 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop/40 dark:bg-backdrop/60 px-4 py-12 backdrop-blur-sm"
       onMouseDown={e => { if (e.target === e.currentTarget) props.onClose(); }}
     >
       <div
