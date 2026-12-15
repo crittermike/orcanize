@@ -3160,6 +3160,8 @@ function WeekNoteTextarea(props: {
 }) {
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const buttonRef = useRef<HTMLDivElement>(null);
+  const refocusButton = useRef(false);
   const contentId = useId();
   const name = `Note for week of ${props.weekLabel}`;
 
@@ -3176,6 +3178,13 @@ function WeekNoteTextarea(props: {
     if (editing) autoGrow();
   }, [editing, props.value, autoGrow]);
 
+  useEffect(() => {
+    if (!editing && refocusButton.current) {
+      refocusButton.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [editing]);
+
   if (editing) {
     return (
       <textarea
@@ -3188,6 +3197,13 @@ function WeekNoteTextarea(props: {
         onBlur={() => {
           setEditing(false);
           props.onBlur?.();
+        }}
+        onKeyDown={e => {
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          e.stopPropagation();
+          refocusButton.current = true;
+          e.currentTarget.blur();
         }}
         placeholder="Notes… (supports markdown)"
         title={props.title}
@@ -3205,6 +3221,7 @@ function WeekNoteTextarea(props: {
   const hasValue = props.value.trim().length > 0;
   return (
     <div
+      ref={buttonRef}
       role="button"
       tabIndex={0}
       onClick={e => {
