@@ -42,6 +42,13 @@ Then open http://localhost:5173/.
 
 The SQLite database lives at `./data/gantt.db` (override with `DATA_DIR=…`).
 
+### Password-protected plans
+
+Unlocking a password-protected plan gives the browser a signed token. The server signs tokens with `PLAN_TOKEN_SECRET` when it's set; otherwise it uses `${DATA_DIR}/.token-secret`, a random secret it creates on first start (mode 600) and reuses after that.
+
+- Keep `.token-secret` with `gantt.db` when you back up or move `DATA_DIR`.
+- Setting, changing or removing `PLAN_TOKEN_SECRET`, or losing `.token-secret` while `PLAN_TOKEN_SECRET` is unset (for example, by running without a persistent `DATA_DIR`), signs everyone out of protected plans: they have to enter the password again. The plans and their passwords are kept. While `PLAN_TOKEN_SECRET` is set, `.token-secret` isn't used.
+
 ## Production build
 
 ```bash
