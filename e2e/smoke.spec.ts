@@ -676,6 +676,8 @@ test('Copy markdown without a clipboard shows the full Markdown selected in a di
   const dialog = page.getByRole('dialog', { name: 'Copy plan markdown' });
   const text = dialog.getByRole('textbox', { name: 'Plan markdown' });
   await expect(text).toBeFocused();
+  await expect(dialog).toContainText(/press (Ctrl\+C|⌘C) to copy it\./);
+  await expect(dialog).not.toContainText('on a Mac');
   const value = await text.inputValue();
   expect(value.split('\n').length).toBeGreaterThan(3);
   expect(value).toContain('No clipboard');

@@ -20,3 +20,7 @@ export function undoShortcuts(apple: boolean): UndoShortcuts {
     ? { undoTitle: 'Undo (⌘Z)', redoTitle: 'Redo (⇧⌘Z)', undoKeys: 'Meta+Z', redoKeys: 'Meta+Shift+Z' }
     : { undoTitle: 'Undo (Ctrl+Z)', redoTitle: 'Redo (Ctrl+Y)', undoKeys: 'Control+Z', redoKeys: 'Control+Y Control+Shift+Z' };
 }
+
+export function copyShortcut(apple: boolean): string {
+  return apple ? '⌘C' : 'Ctrl+C';
+}
