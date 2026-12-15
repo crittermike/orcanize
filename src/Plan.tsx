@@ -55,7 +55,7 @@ import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { placePopover } from './popoverPosition';
-import { browserPlatform, isApplePlatform, undoShortcuts } from './shortcuts';
+import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
   DEFAULT_PANEL,
@@ -653,8 +653,8 @@ function PlanView({
     const handler = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      // Shift or Caps Lock report an uppercase key.
-      const key = e.key.toLowerCase();
+      // Shift or Caps Lock report an uppercase key; non-Latin layouts use the physical key.
+      const key = shortcutKey(e);
       if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
