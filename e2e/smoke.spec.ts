@@ -2076,9 +2076,12 @@ test('in the weeks-as-rows chart the extend handle says drag down and extends do
   const state = {
     title: 'Vertical extend',
     people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Grace' }],
-    projects: [{ id: 'x', name: 'Atlas', color: '#3b82f6' }],
+    projects: [{ id: 'x', name: 'Atlas', color: '#3b82f6', milestones: [{ id: 'm1', name: 'Beta' }] }],
     iterations: [{ id: 'i1', startDate }],
-    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p2', weekId: 'i1:0', projectId: 'x' },
+    ],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Vertical extend', state } })).json();
   await page.addInitScript(() => localStorage.setItem('gantt-maker-transposed-v1', '1'));
@@ -2098,6 +2101,15 @@ test('in the weeks-as-rows chart the extend handle says drag down and extends do
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
   await page.mouse.up();
   await expect(below.getByText('Atlas')).toHaveCount(1);
+
+  // Pressing low on × must remove the chip, not grab the extend handle.
+  const single = page.locator('td[data-cell][data-pid="p2"][data-wid="i1:0"]');
+  const remove = single.getByRole('button', { name: /^Remove/ });
+  await single.hover();
+  const box = await remove.boundingBox();
+  if (!box) throw new Error('missing remove button');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 1);
+  await expect(single.getByText('Atlas')).toHaveCount(0);
 });
 
 test('the projects panel resizes from the keyboard and its toggle reports whether it is open', async ({ page, request }) => {

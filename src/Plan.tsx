@@ -4365,12 +4365,12 @@ function AssignChip(props: {
         onDragStart={e => e.preventDefault()}
         title={vertical ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks'}
         className={
-          'absolute z-10 flex items-center justify-center opacity-0 transition group-hover/chip:opacity-100 ' +
-          (vertical ? 'bottom-0 left-0 h-2 w-full cursor-row-resize' : 'right-0 top-0 h-full w-2 cursor-col-resize')
+          'absolute right-0 top-0 z-10 flex h-full w-2 items-center justify-center opacity-0 transition group-hover/chip:opacity-100 ' +
+          (vertical ? 'cursor-row-resize' : 'cursor-col-resize')
         }
       >
         <span
-          className={'block rounded-full bg-current opacity-60 ' + (vertical ? 'h-[2px] w-3' : 'h-3 w-[2px]')}
+          className="block h-3 w-[2px] rounded-full bg-current opacity-60"
           aria-hidden
         />
       </span>}
