@@ -150,6 +150,34 @@ test('person reorder buttons show on keyboard focus and name their action in bot
   await expect(names.first()).toHaveValue('Person 1');
 });
 
+test('moving a person to the first or last position keeps focus on their other move button in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Reorder edges' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+
+  await page.goto(`/${slug}`);
+  await expect(names.nth(2)).toHaveValue('Person 3');
+  await page.getByRole('button', { name: 'Move Person 2 down' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(names.nth(2)).toHaveValue('Person 2');
+  await expect(page.getByRole('button', { name: 'Move Person 2 up' })).toBeFocused();
+  await page.getByRole('button', { name: 'Move Person 3 up' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveValue('Person 3');
+  await expect(page.getByRole('button', { name: 'Move Person 3 down' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'Move Person 3 right' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(names.nth(2)).toHaveValue('Person 3');
+  await expect(page.getByRole('button', { name: 'Move Person 3 left' })).toBeFocused();
+  await page.getByRole('button', { name: 'Move Person 2 left' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveValue('Person 2');
+  await expect(page.getByRole('button', { name: 'Move Person 2 right' })).toBeFocused();
+});
+
 test('add and remove person buttons have accessible names in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'People' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
