@@ -48,6 +48,7 @@ import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
+import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
@@ -56,7 +57,6 @@ import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
-import { focusAfterRemoval } from './focusAfterRemoval';
 import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
@@ -2304,6 +2304,10 @@ function useRunLayout(
 const ITER_REVEAL =
   'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
 
+// The start-date input is invisible (stretched over the calendar icon), so its
+// label draws the keyboard focus ring.
+const ITER_DATE_FOCUS = 'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-400';
+
 /** An iteration's start-date field. Typed dates apply once, on blur or Enter,
  *  so partial values (Chrome reports one per segment and year digit) never
  *  move the plan or add undo steps; a date picked with the picker applies
@@ -2364,6 +2368,28 @@ function movePersonKeepingFocus(
 }
 
 /**
+ * Removes an iteration from its header's Remove button and, once it's gone,
+ * moves focus to the Remove button that took its place, else the previous one,
+ * else Add iteration, so keyboard users aren't dropped to the page.
+ */
+function useIterationRemovalFocus(iterationCount: number, remove: (id: ID) => void) {
+  const addIterationRef = useRef<HTMLButtonElement>(null);
+  const removedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (removedAt.current === null) return;
+    const i = removedAt.current;
+    removedAt.current = null;
+    const add = addIterationRef.current;
+    focusAfterRemoval(add?.closest('table') ?? null, 'button[data-remove-iteration]', i, add);
+  }, [iterationCount]);
+  const removeIteration = (id: ID, index: number) => {
+    removedAt.current = index;
+    remove(id);
+  };
+  return { addIterationRef, removeIteration };
+}
+
+/**
  * Returns a handler for a person's Remove button that, once the removal
  * renders, moves focus to a neighboring person's Remove button, else the
  * chart's Add person button, so keyboard users don't land on the page.
@@ -2414,6 +2440,7 @@ function Chart(props: {
   const { state, allWeeks, projectsById } = props;
   const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
+  const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -2580,7 +2607,7 @@ function Chart(props: {
                       </span>
                     )}
                     <label
-                      className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                      className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                       title={`Set start date (currently ${iter.startDate})`}
                     >
                       <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -2604,9 +2631,8 @@ function Chart(props: {
                       <DuplicateIcon />
                     </button>
                     <button
-                      onClick={() => {
-                        props.removeIteration(iter.id);
-                      }}
+                      onClick={() => removeIteration(iter.id, idx)}
+                      data-remove-iteration
                       title="Remove iteration"
                       aria-label={`Remove iteration ${idx + 1}`}
                       className={'ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
@@ -2631,6 +2657,7 @@ function Chart(props: {
             <th rowSpan={2} className="sticky top-0 z-20 w-10 border-b border-ink-200 bg-ink-50 px-2 align-middle">
               <button
                 type="button"
+                ref={addIterationRef}
                 onClick={props.addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
@@ -3518,6 +3545,7 @@ function ChartTransposed(props: {
   const { state, allWeeks, projectsById } = props;
   const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
+  const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
@@ -3740,7 +3768,7 @@ function ChartTransposed(props: {
                 </div>
                 <div className="flex items-center gap-0.5">
                   <label
-                    className={'relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                    className={'relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                     title={`Set start date (currently ${iter.startDate})`}
                   >
                     <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -3764,9 +3792,8 @@ function ChartTransposed(props: {
                     <DuplicateIcon />
                   </button>
                   <button
-                    onClick={() => {
-                      props.removeIteration(iter.id);
-                    }}
+                    onClick={() => removeIteration(iter.id, iterIdx)}
+                    data-remove-iteration
                     title="Remove iteration"
                     aria-label={`Remove iteration ${iterIdx + 1}`}
                     className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
@@ -3807,7 +3834,7 @@ function ChartTransposed(props: {
                   </span>
                 )}
                 <label
-                  className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                  className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                   title={`Set start date (currently ${iter.startDate})`}
                 >
                   <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -3831,9 +3858,8 @@ function ChartTransposed(props: {
                   <DuplicateIcon />
                 </button>
                 <button
-                  onClick={() => {
-                    props.removeIteration(iter.id);
-                  }}
+                  onClick={() => removeIteration(iter.id, iterIdx)}
+                  data-remove-iteration
                   title="Remove iteration"
                   aria-label={`Remove iteration ${iterIdx + 1}`}
                   className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
@@ -3996,6 +4022,7 @@ function ChartTransposed(props: {
             >
               <button
                 type="button"
+                ref={addIterationRef}
                 onClick={props.addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
