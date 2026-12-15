@@ -19,6 +19,8 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Per-week notes (with markdown) and a goal for each iteration
 - Undo / redo (Ctrl/Cmd+Z) of this tab's own edits, keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone, iteration or Quarter setup buffer, descoping a project, or clearing the chart
 - Copy markdown: a stakeholder summary of the plan (capacity, quarter setup, committed, milestones and descoped projects)
+- Download release calendar (.ics): project and milestone ship dates as all-day calendar events
+- Download allocation (.csv): who works on what each week as a spreadsheet, one row per person and one column per week
 - Start next quarter: a new plan with the same people, projects and quarter setup, an empty chart, and iterations starting the Monday after the current plan's last one ends
 - Shareable project links: while a project is open, the address bar links to it (`/<plan>/p/<project-id>`)
 - No accounts: anyone with the link can view and edit, unless the plan has an optional password
