@@ -56,7 +56,8 @@ import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
-import { browserPlatform, isApplePlatform, undoShortcuts } from './shortcuts';
+import { focusAfterRemoval } from './focusAfterRemoval';
+import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
   DEFAULT_PANEL,
@@ -654,8 +655,8 @@ function PlanView({
     const handler = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      // Shift or Caps Lock report an uppercase key.
-      const key = e.key.toLowerCase();
+      // Shift or Caps Lock report an uppercase key; non-Latin layouts use the physical key.
+      const key = shortcutKey(e);
       if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
@@ -2094,11 +2095,13 @@ function IconButton(props: {
   ariaLabel?: string;
   danger?: boolean;
   className?: string;
+  dataAttrs?: Record<`data-${string}`, string>;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
+      {...props.dataAttrs}
       onClick={props.onClick}
       title={props.title}
       aria-label={props.ariaLabel}
@@ -2321,6 +2324,25 @@ function movePersonKeepingFocus(
   if (landsOnEdge && other) requestAnimationFrame(() => other.focus());
 }
 
+/**
+ * Returns a handler for a person's Remove button that, once the removal
+ * renders, moves focus to a neighboring person's Remove button, else the
+ * chart's Add person button, so keyboard users don't land on the page.
+ */
+function usePersonRemovalFocus(peopleCount: number) {
+  const pending = useRef<{ table: HTMLTableElement; index: number } | null>(null);
+  useEffect(() => {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    focusAfterRemoval(p.table, 'button[data-remove-person]', p.index, p.table.querySelector<HTMLElement>('button[data-add-person]'));
+  }, [peopleCount]);
+  return (e: React.MouseEvent, index: number) => {
+    const table = (e.currentTarget as HTMLElement).closest('table');
+    if (table) pending.current = { table, index };
+  };
+}
+
 function Chart(props: {
   state: State;
   allWeeks: WeekInfo[];
@@ -2351,6 +2373,7 @@ function Chart(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
@@ -2459,6 +2482,7 @@ function Chart(props: {
                 <button
                   type="button"
                   onClick={() => props.addPerson()}
+                  data-add-person
                   title="Add person"
                   aria-label="Add person"
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
@@ -2683,7 +2707,9 @@ function Chart(props: {
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
                     className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
-                    onClick={() => {
+                    dataAttrs={{ 'data-remove-person': '' }}
+                    onClick={e => {
+                      focusAfterPersonRemoval(e, rowIdx);
                       props.removePerson(person.id);
                     }}
                   >
@@ -3168,7 +3194,7 @@ function WeekNoteTextarea(props: {
 }) {
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const buttonRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const refocusButton = useRef(false);
   const contentId = useId();
   const name = `Note for week of ${props.weekLabel}`;
@@ -3227,32 +3253,33 @@ function WeekNoteTextarea(props: {
   }
 
   const hasValue = props.value.trim().length > 0;
+  // The edit button sits under the note's text rather than wrapping it, so the note's links stay
+  // links of their own (a button's children are presentational to screen readers). The text lets
+  // clicks fall through to the button; only its links take the pointer.
   return (
     <div
-      ref={buttonRef}
-      role="button"
-      tabIndex={0}
-      onClick={e => {
-        if ((e.target as HTMLElement).closest('a')) return;
-        setEditing(true);
-      }}
-      onKeyDown={e => {
-        if ((e.target as HTMLElement).closest('a')) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          setEditing(true);
-        }
-      }}
-      title={props.title}
-      aria-label={name}
-      aria-describedby={hasValue ? contentId : undefined}
       style={{ minHeight: minH }}
       className={
-        'group/note block w-full cursor-text break-words rounded-lg border border-transparent px-2.5 py-2 text-[13px] leading-relaxed transition hover:border-ink-200 hover:bg-white hover:shadow-sm ' +
+        'group/note relative block w-full break-words px-2.5 py-2 text-[13px] leading-relaxed ' +
         (props.muted ? 'text-ink-500' : 'text-ink-700')
       }
     >
-      {hasValue ? <div id={contentId}><MarkdownText text={props.value} /></div> : <span className="text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-focus-visible/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>}
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setEditing(true)}
+        title={props.title}
+        aria-label={name}
+        aria-describedby={hasValue ? contentId : undefined}
+        className="absolute inset-0 block w-full cursor-text rounded-lg border border-transparent transition group-hover/note:border-ink-200 group-hover/note:bg-white group-hover/note:shadow-sm"
+      />
+      {hasValue ? (
+        <div id={contentId} className="pointer-events-none relative [&_a]:pointer-events-auto">
+          <MarkdownText text={props.value} />
+        </div>
+      ) : (
+        <span aria-hidden="true" className="pointer-events-none relative text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
+      )}
     </div>
   );
 }
@@ -3449,6 +3476,7 @@ function ChartTransposed(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
@@ -3579,7 +3607,9 @@ function ChartTransposed(props: {
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
                     className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
-                    onClick={() => {
+                    dataAttrs={{ 'data-remove-person': '' }}
+                    onClick={e => {
+                      focusAfterPersonRemoval(e, colIdx);
                       props.removePerson(person.id);
                     }}
                   >
@@ -3593,6 +3623,7 @@ function ChartTransposed(props: {
               <button
                 type="button"
                 onClick={() => props.addPerson()}
+                data-add-person
                 title="Add person"
                 aria-label="Add person"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"

@@ -24,3 +24,13 @@ export function undoShortcuts(apple: boolean): UndoShortcuts {
 export function copyShortcut(apple: boolean): string {
   return apple ? '⌘C' : 'Ctrl+C';
 }
+
+// The letter a shortcut was typed with. Latin layouts (QWERTY, AZERTY, Dvorak…) use the
+// typed key; other layouts (Cyrillic, Greek, Hebrew…) fall back to the physical key,
+// like native text fields do.
+export function shortcutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
+  const key = e.key.toLowerCase();
+  if (/^[a-z]$/.test(key)) return key;
+  const m = /^Key([A-Z])$/.exec(e.code ?? '');
+  return m ? m[1].toLowerCase() : key;
+}

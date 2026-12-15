@@ -262,6 +262,40 @@ test('add and remove person buttons have accessible names in both orientations',
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
 });
 
+test('removing a person by keyboard keeps focus in the chart in both orientations', async ({ page, request }) => {
+  const people = ['Ada', 'Ben', 'Cy'];
+  const state = {
+    title: 'Person removals',
+    people: [...people, ...people.map(n => `${n} 2`)].map((name, i) => ({ id: `p${i}`, name })),
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Person removals', state } })).json();
+  const focused = (name: string) => expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Remove Ben', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove Cy');
+  await page.getByRole('button', { name: 'Remove Cy 2', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove Ben 2');
+  await page.getByRole('button', { name: 'Remove Ada', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove Cy');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'Remove Ada 2', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Remove Ben 2');
+  await page.keyboard.press('Enter');
+  await focused('Remove Cy');
+  await page.keyboard.press('Enter');
+  await focused('Add person');
+});
+
 test('a plan with no people shows an add-person hint in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty team' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
@@ -580,7 +614,7 @@ test('a week note link labeled with a URL renders one link, not a link inside a 
   );
   await page.getByRole('textbox', { name: label }).blur();
 
-  const links = page.getByRole('button', { name: label }).locator('a');
+  const links = page.locator('a[href^="https://example.com"]');
   await expect(links).toHaveCount(2);
   await expect(links.nth(0)).toHaveAttribute('href', 'https://example.com/docs');
   await expect(links.nth(0)).toHaveText('https://example.com');
@@ -603,7 +637,8 @@ test('Enter on a link inside a week note follows the link instead of opening the
   await editor.blur();
 
   await page.route('https://example.com/**', route => route.fulfill({ body: 'ok' }));
-  const link = page.getByRole('button', { name: label }).getByRole('link', { name: 'https://example.com' });
+  const link = page.getByRole('link', { name: 'https://example.com' });
+  await expect(page.locator('button a, [role="button"] a')).toHaveCount(0);
   await link.focus();
   const popup = page.waitForEvent('popup');
   await page.keyboard.press('Enter');
@@ -612,6 +647,43 @@ test('Enter on a link inside a week note follows the link instead of opening the
 
   await page.getByRole('button', { name: label }).press('Enter');
   await expect(page.getByRole('textbox', { name: label })).toBeFocused();
+});
+
+test('a week note link is its own link, outside the note\'s edit button, in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', {
+    data: {
+      name: 'Note a11y',
+      state: {
+        title: 'Note a11y',
+        people: [{ id: 'p1', name: 'Ada' }],
+        projects: [],
+        iterations: [{ id: 'i1', startDate: '2099-01-05' }],
+        assignments: [],
+        weekNotes: { 'i1:0': 'Read [docs](https://example.com/docs) first' },
+      },
+    },
+  })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const edit = page.getByRole('button', { name: /^Note for week of / }).first();
+    await expect(edit).toHaveAccessibleDescription('Read docs first');
+    const link = page.getByRole('link', { name: 'docs' });
+    await expect(link).toHaveAttribute('href', 'https://example.com/docs');
+    await expect(page.locator('button a, [role="button"] a')).toHaveCount(0);
+
+    // The text lets clicks through to the edit button under it.
+    const text = (await page.locator(`[id="${await edit.getAttribute('aria-describedby')}"]`).boundingBox())!;
+    await page.mouse.click(text.x + 4, text.y + text.height / 2);
+    const editor = page.getByRole('textbox', { name: /^Note for week of / });
+    await expect(editor).toBeFocused();
+    await editor.press('Escape');
+    await expect(edit).toBeFocused();
+  }
 });
 
 test('starts a new quarter from the plan without a feature flag', async ({ page, request }) => {
@@ -1550,6 +1622,29 @@ test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }
   });
   await expect.poll(buffersOf).toBe(0);
   await page.keyboard.press('Control+KeyY');
+  await expect.poll(buffersOf).toBe(1);
+});
+
+test('undo and redo shortcuts work on a non-Latin keyboard layout', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Cyrillic shortcut' } })).json();
+  const buffersOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(buffersOf).toBe(1);
+
+  const press = (key: string, code: string) => page.evaluate(([key, code]) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey: true, bubbles: true }));
+  }, [key, code]);
+  // Russian layout: the Z key reports 'я', the Y key 'н'.
+  await press('я', 'KeyZ');
+  await expect.poll(buffersOf).toBe(0);
+  await press('н', 'KeyY');
   await expect.poll(buffersOf).toBe(1);
 });
 
