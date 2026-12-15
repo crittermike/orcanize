@@ -42,7 +42,7 @@ import { cellAssignments, indexAssignments, personAssignments } from './assignme
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { completeDateInput, currentWeekId as findCurrentWeekId, withIterationStart } from './weeks';
 import { useToday } from './useToday';
-import { COLORS, darkBgFor, inkFor } from './palette';
+import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
@@ -740,7 +740,7 @@ function PlanView({
     setState(s => ({
       ...s,
       projects: addProjectToList(s.projects, {
-        id, name: 'New project', color: COLORS[s.projects.length % COLORS.length], driId: null,
+        id, name: 'New project', color: nextProjectColor(s.projects), driId: null,
       }),
     }));
     return id;
