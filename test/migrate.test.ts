@@ -175,6 +175,23 @@ test('drops week notes whose iteration no longer exists', () => {
   assert.deepEqual(s.weekNotes, { 'a:0': 'keep', 'a:1': 'keep too' });
 });
 
+test('drops assignments and week notes whose week suffix is not :0 or :1', () => {
+  const s = migrateState(base({
+    people: [{ id: 'p', name: 'P' }],
+    projects: [{ id: 'x', name: 'X', color: COLORS[0], driId: null }],
+    iterations: [{ id: 'it1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a', personId: 'p', weekId: 'it1:7', projectId: 'x' },
+      { id: 'b', personId: 'p', weekId: 'it1:', projectId: 'x' },
+      { id: 'c', personId: 'p', weekId: 'it1:1', projectId: 'x' },
+    ],
+    weekNotes: { 'it1:9': 'hidden', 'it1:0': 'keep' },
+  }));
+  assert.deepEqual(s.assignments.map(a => a.id), ['c']);
+  assert.deepEqual(s.weekNotes, { 'it1:0': 'keep' });
+  assert.deepEqual(deriveCapacity(s).plannedByProject, { x: 1 });
+});
+
 test('clears a driId that names no person and keeps one that does', () => {
   const s = migrateState(base({
     people: [{ id: 'x', name: 'X' }],
