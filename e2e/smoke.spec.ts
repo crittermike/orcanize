@@ -1428,6 +1428,28 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`the empty capacity bars message and "Untitled project" are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Empty bars contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: '', color: 'blue', priority: 1 }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty bars contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    const empty = page.getByText('Set up the quarter to see capacity, then add projects.').first();
+    const untitled = page.locator('span.italic', { hasText: /^Untitled project$/ });
+    for (const el of [empty, untitled]) {
+      await expect(el).toBeVisible();
+      await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+  });
+}
+
+for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Link hover contrast',
