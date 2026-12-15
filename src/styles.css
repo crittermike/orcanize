@@ -236,6 +236,10 @@ body {
     transition: none !important;
     animation: none !important;
   }
+  /* A chart wider than the page shrinks to fit it (`--print-scale` from src/printFit.ts), so no column is cut off. */
+  [data-print-fit] { zoom: var(--print-scale, 1); }
+  /* An input's default size would widen its column; let it fill the column instead. */
+  [data-print-fit] input { width: 100%; }
   /* Keep a person's row (or a week's row, when weeks are rows) on one page. */
   tr { break-inside: avoid; }
 }
