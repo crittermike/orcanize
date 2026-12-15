@@ -474,8 +474,8 @@ function PlanView({
   // Set page title to plan name
   useEffect(() => {
     const name = state.title.trim();
-    document.title = name ? `${name} — Allocation Planner` : 'Allocation Planner';
-    return () => { document.title = 'Allocation Planner'; };
+    document.title = name ? `${name} — Orcanize` : 'Orcanize';
+    return () => { document.title = 'Orcanize'; };
   }, [state.title]);
 
   const projectsById = useMemo(
