@@ -12,6 +12,7 @@ import { personLabel } from './personLabel';
 import { commitCustomEm, customEmText } from './emCustom';
 import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
+import { isImeEnter } from './ime';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
@@ -243,7 +244,7 @@ function EmPicker({
           onChange={e => setCustomStr(e.target.value)}
           onBlur={e => commitCustom(e.currentTarget)}
           onKeyDown={e => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !isImeEnter(e)) {
               e.preventDefault();
               (e.target as HTMLInputElement).blur();
             }
@@ -577,7 +578,7 @@ export function ProjectEditModal(props: {
                 onFocus={props.onTextFocus}
                 onBlur={props.onTextBlur}
                 placeholder="Untitled project"
-                onKeyDown={e => { if (e.key === 'Enter') props.onClose(); }}
+                onKeyDown={e => { if (e.key === 'Enter' && !isImeEnter(e)) props.onClose(); }}
               />
             </label>
           </div>
@@ -648,7 +649,7 @@ export function ProjectEditModal(props: {
                 onFocus={props.onTextFocus}
                 onBlur={props.onTextBlur}
                 className="h-9 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-3 text-[13px] outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
-                onKeyDown={e => { if (e.key === 'Enter') props.onClose(); }}
+                onKeyDown={e => { if (e.key === 'Enter' && !isImeEnter(e)) props.onClose(); }}
               />
               {safeHref(project.url) && (
                 <a
