@@ -1138,6 +1138,52 @@ test('primary violet buttons keep white text in dark mode, also on hover', async
 });
 
 for (const dark of [false, true]) {
+  test(`the password badge text is readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Badge contrast' } })).json();
+    const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+    await page.addInitScript(([key, value, on]) => {
+      localStorage.setItem(key, value);
+      localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0');
+    }, [`plan-token:${slug}`, token, dark] as const);
+    const luminance = (color: string) => {
+      const [r, g, b] = color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number).map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (badge: import('@playwright/test').Locator) => badge
+      .evaluate(el => {
+        // Tailwind's light palette computes to oklch(); a canvas pixel gives plain sRGB.
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        const rgb = (color: string) => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          return `rgb(${ctx.getImageData(0, 0, 1, 1).data.slice(0, 3).join(', ')})`;
+        };
+        const s = getComputedStyle(el);
+        return { text: rgb(s.color), bg: rgb(s.backgroundColor) };
+      })
+      .then(({ text, bg }) => {
+        const [hi, lo] = [luminance(text), luminance(bg)].sort((a, b) => b - a);
+        return (hi + 0.05) / (lo + 0.05);
+      });
+
+    await page.goto(`/${slug}`);
+    const badge = page.getByTitle('Password-protected — click to change or remove');
+    await expect(badge).toBeVisible();
+    // Without transitions the hovered colors apply at once, so the check can't pass on the resting colors.
+    await page.addStyleTag({ content: '* { transition: none !important; }' });
+    expect(await contrast(badge)).toBeGreaterThan(4.5);
+    const resting = await badge.evaluate(el => getComputedStyle(el).backgroundColor);
+    await badge.hover();
+    expect(await badge.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(resting);
+    expect(await contrast(badge)).toBeGreaterThan(4.5);
+  });
+}
+
+for (const dark of [false, true]) {
   test(`the danger menu item and Delete project text are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Danger contrast',
