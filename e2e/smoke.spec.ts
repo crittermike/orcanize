@@ -2250,6 +2250,7 @@ test('undo toast stays while hovered or focused', async ({ page, request }) => {
   const toastFor = (name: string) => page.getByRole('status').filter({ hasText: `Removed ${name}` });
 
   await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  await expect(toastFor('Person 1').getByText('Removed Person 1')).toHaveAttribute('title', 'Removed Person 1');
   await toastFor('Person 1').hover();
   await page.clock.runFor(7000);
   await expect(toastFor('Person 1')).toBeVisible();

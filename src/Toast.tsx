@@ -30,7 +30,7 @@ export function UndoToast({ id, message, onUndo, onDismiss }: {
       }}
       className="flex max-w-full items-center gap-3 rounded-md bg-ink-900 py-1.5 pl-3.5 pr-1.5 text-[12.5px] text-white shadow-lg"
     >
-      <span className="truncate">{message}</span>
+      <span className="truncate" title={message}>{message}</span>
       <button
         type="button"
         onClick={onUndo}
