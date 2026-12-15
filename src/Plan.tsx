@@ -2269,6 +2269,21 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
   );
 }
 
+// A move that lands the person first or last disables the pressed button,
+// which would drop focus to the page; keep it on the row's other move button.
+function movePersonKeepingFocus(
+  e: React.MouseEvent<HTMLButtonElement>,
+  movePerson: (id: ID, dir: -1 | 1) => void,
+  id: ID,
+  dir: -1 | 1,
+  landsOnEdge: boolean,
+) {
+  const button = e.currentTarget;
+  const other = (dir === -1 ? button.nextElementSibling : button.previousElementSibling) as HTMLElement | null;
+  movePerson(id, dir);
+  if (landsOnEdge && other) requestAnimationFrame(() => other.focus());
+}
+
 function Chart(props: {
   state: State;
   allWeeks: WeekInfo[];
@@ -2610,7 +2625,7 @@ function Chart(props: {
                   <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100">
                     <button
                       type="button"
-                      onClick={() => props.movePerson(person.id, -1)}
+                      onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, rowIdx === 1)}
                       disabled={rowIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move up"
@@ -2618,7 +2633,7 @@ function Chart(props: {
                     >▲</button>
                     <button
                       type="button"
-                      onClick={() => props.movePerson(person.id, 1)}
+                      onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, rowIdx === state.people.length - 2)}
                       disabled={rowIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move down"
@@ -3477,7 +3492,7 @@ function ChartTransposed(props: {
                   <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100">
                     <button
                       type="button"
-                      onClick={() => props.movePerson(person.id, -1)}
+                      onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, colIdx === 1)}
                       disabled={colIdx === 0}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move left"
@@ -3485,7 +3500,7 @@ function ChartTransposed(props: {
                     >◀</button>
                     <button
                       type="button"
-                      onClick={() => props.movePerson(person.id, 1)}
+                      onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, colIdx === state.people.length - 2)}
                       disabled={colIdx === state.people.length - 1}
                       className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
                       title="Move right"
