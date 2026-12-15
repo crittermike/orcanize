@@ -3280,6 +3280,50 @@ test('the current iteration’s Now badge has readable contrast in both orientat
   }
 });
 
+test('the project editor’s Notes and custom EM placeholders have readable contrast in both themes', async ({ page, request }) => {
+  const state = {
+    title: 'Placeholders',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Placeholders', state } })).json();
+  const placeholderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const rgba = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    };
+    const lum = (color: string) => {
+      const [r, g, b] = rgba(color).slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let bgEl: Element | null = el;
+    while (bgEl && rgba(getComputedStyle(bgEl).backgroundColor)[3] === 0) bgEl = bgEl.parentElement;
+    const bg = bgEl ? getComputedStyle(bgEl).backgroundColor : 'white';
+    const [hi, lo] = [lum(getComputedStyle(el, '::placeholder').color), lum(bg)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  for (const dark of [false, true]) {
+    // Init scripts run in the order added, so the latest one sets the mode.
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    await page.goto(`/${slug}/p/x`);
+    const notes = page.getByPlaceholder('Scope, dependencies, risks, links to docs…');
+    const custom = page.getByRole('spinbutton', { name: 'Custom estimate in EM' });
+    await expect(notes).toBeVisible();
+    for (const field of [notes, custom]) {
+      expect(await field.evaluate(placeholderContrast)).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
+
 test('the current week moves to the next week at midnight while the tab stays open', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Midnight' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();

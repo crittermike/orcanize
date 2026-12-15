@@ -253,7 +253,7 @@ function EmPicker({
           aria-label="Custom estimate in EM"
           title="Custom EM value (e.g. 6, 7.5)"
           className={
-            'ml-0.5 h-7 w-[60px] rounded border px-2 text-right text-[12px] font-semibold tabular-nums outline-none transition placeholder:text-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200 ' +
+            'ml-0.5 h-7 w-[60px] rounded border px-2 text-right text-[12px] font-semibold tabular-nums outline-none transition placeholder:text-ink-500 focus:border-brand-400 focus:ring-2 focus:ring-brand-200 ' +
             (customStr !== ''
               ? 'border-brand-600 bg-brand-50 text-brand-700'
               : 'border-ink-200 bg-white text-ink-700 hover:border-ink-400')
@@ -675,7 +675,7 @@ export function ProjectEditModal(props: {
               onBlur={props.onTextBlur}
               rows={3}
               placeholder="Scope, dependencies, risks, links to docs…"
-              className="resize-y rounded-md border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-800 outline-none transition placeholder:text-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+              className="resize-y rounded-md border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-800 outline-none transition placeholder:text-ink-500 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
             />
           </label>
         </div>
