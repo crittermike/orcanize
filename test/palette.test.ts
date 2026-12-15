@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { colorName, darkBgFor, inkFor } from '../src/palette.ts';
+import { COLORS, colorName, darkBgFor, inkFor, nextProjectColor } from '../src/palette.ts';
 
 test('inkFor and darkBgFor return the paired colors for a palette color', () => {
   assert.equal(inkFor('#fecaca'), '#7f1d1d');
@@ -21,4 +21,22 @@ test('colorName names palette colors for screen readers, ignoring case', () => {
   assert.equal(colorName('#FECACA'), 'rose');
   assert.equal(colorName('#e2e8f0'), 'slate');
   assert.equal(colorName('#123456'), 'custom');
+});
+
+test('nextProjectColor starts at the first palette color', () => {
+  assert.equal(nextProjectColor([]), COLORS[0]);
+});
+
+test('nextProjectColor fills a gap left by a deleted project', () => {
+  assert.equal(nextProjectColor([{ color: COLORS[0] }, { color: COLORS[2] }]), COLORS[1]);
+});
+
+test('nextProjectColor picks the least-used color once all are taken', () => {
+  const all = COLORS.map(color => ({ color }));
+  assert.equal(nextProjectColor(all), COLORS[0]);
+  assert.equal(nextProjectColor([...all, { color: COLORS[0] }, { color: COLORS[1].toUpperCase() }]), COLORS[2]);
+});
+
+test('nextProjectColor ignores custom colors', () => {
+  assert.equal(nextProjectColor([{ color: '#123456' }, { color: COLORS[0] }]), COLORS[1]);
 });

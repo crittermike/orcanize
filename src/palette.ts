@@ -34,3 +34,17 @@ export function darkBgFor(bg: string): string {
   const m = PALETTE.find(p => p.bg.toLowerCase() === bg.toLowerCase());
   return m ? m.darkBg : bg;
 }
+
+/** The color for a new project: the first palette color no project uses,
+ *  else the least-used one (ties go to palette order). Custom colors
+ *  don't count toward any palette color. */
+export function nextProjectColor(projects: readonly { color: string }[]): string {
+  const counts = COLORS.map(() => 0);
+  for (const p of projects) {
+    const i = COLORS.findIndex(c => c.toLowerCase() === p.color.toLowerCase());
+    if (i >= 0) counts[i]++;
+  }
+  let best = 0;
+  for (let i = 1; i < counts.length; i++) if (counts[i] < counts[best]) best = i;
+  return COLORS[best];
+}

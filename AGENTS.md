@@ -68,7 +68,7 @@ Run `npm run build` before claiming code changes are complete — it both typech
 - `src/popoverPosition.ts`: `placePopover`, where a fixed popover opens next to its trigger: below when it fits, else above when that fits, else pinned to the bottom margin, always at least `VIEWPORT_MARGIN` (8 px) from every edge, with a smaller `maxHeight` when the window is shorter than the popover and a smaller `width` when it is narrower. Used by the chart's project picker, the assignment milestone menu and `ColorPopover`; use it for new anchored popovers (tested in `test/popoverPosition.test.ts`).
 - `src/focusAfterRemoval.ts`: `focusAfterRemoval`, where focus goes after a list row's Remove button removes it (the next row's Remove button, else the previous one, else the list's Add button). Used by the project editor's milestones and Quarter setup's buffers (covered in `e2e/smoke.spec.ts`).
 - `src/useModalFocus.ts`: focus trap and focus return for modals (`role="dialog"`, `aria-modal`). Use it for new modals.
-- `src/palette.ts`: the project color palette (`PALETTE` with bg / ink / darkBg, `COLORS`, `inkFor`, `darkBgFor`), shared by the chart, projects table, capacity bars and project modal (tested in `test/palette.test.ts`).
+- `src/palette.ts`: the project color palette (`PALETTE` with bg / ink / darkBg, `COLORS`, `inkFor`, `darkBgFor`) and `nextProjectColor`, a new project's color (the first palette color no project uses, else the least-used one), shared by the chart, projects table, capacity bars and project modal (tested in `test/palette.test.ts`).
 - `src/types.ts`: shared plan data shapes (`PlanState`, `Project`, `Quarter`, `Buffer`, etc.).
 - `src/styles.css`: small custom CSS layered on top of Tailwind v4.
 
