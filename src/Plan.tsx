@@ -2608,6 +2608,7 @@ function Chart(props: {
                     <span className="opacity-80">{iterationDateRange(iter)}</span>
                     <WeekReleases
                       releases={weeks.flatMap(w => props.releasesByWeek[w.id] ?? [])}
+                      when={iterationDateRange(iter)}
                       center
                       onEdit={props.onEditProject}
                     />
@@ -2633,7 +2634,7 @@ function Chart(props: {
                   >
                     {isToday && <TodayDot />}
                     {w.label}
-                    <WeekReleases releases={releases} center onEdit={props.onEditProject} />
+                    <WeekReleases releases={releases} when={w.label} center onEdit={props.onEditProject} />
                   </th>
                 );
               });
@@ -2946,8 +2947,10 @@ function RocketIcon() {
 
 /** A week's releases as plain text under its date, like events on a calendar.
  *  Past three, the rest fold into "+N more". */
-function WeekReleases({ releases, center, onEdit }: {
+function WeekReleases({ releases, when, center, onEdit }: {
   releases: ScheduledRelease[] | undefined;
+  /** The dates shown in the header above, so each week's list, button and popover can be told apart. */
+  when: string;
   center?: boolean;
   onEdit: (id: ID) => void;
 }) {
@@ -2955,8 +2958,10 @@ function WeekReleases({ releases, center, onEdit }: {
   const moreRef = useRef<HTMLButtonElement>(null);
   if (!releases?.length) return null;
   const shown = releases.length > 3 ? releases.slice(0, 2) : releases;
+  const hidden = releases.length - shown.length;
+  const name = `Releases, ${when}`;
   return (
-    <ul aria-label="Releases" className={'mt-0.5 flex min-w-0 flex-col pb-1 ' + (center ? 'items-center' : 'items-start')}>
+    <ul aria-label={name} className={'mt-0.5 flex min-w-0 flex-col pb-1 ' + (center ? 'items-center' : 'items-start')}>
       {shown.map(r => {
         const d = describeRelease(r);
         const status = r.forecast?.status;
@@ -2986,15 +2991,18 @@ function WeekReleases({ releases, center, onEdit }: {
             type="button"
             onClick={e => { e.stopPropagation(); setRect(rect ? null : e.currentTarget.getBoundingClientRect()); }}
             aria-expanded={!!rect}
+            aria-haspopup="dialog"
+            aria-label={`${hidden} more ${hidden === 1 ? 'release' : 'releases'}, ${when}`}
             className="text-[10.5px] font-normal normal-case leading-4 tracking-normal text-ink-500 hover:text-ink-800 hover:underline"
           >
-            +{releases.length - shown.length} more
+            +{hidden} more
           </button>
           {rect && (
             <ReleasesPopover
               rect={rect}
               trigger={moreRef}
               releases={releases}
+              name={name}
               onEdit={id => { setRect(null); onEdit(id); }}
               onClose={refocus => { setRect(null); if (refocus) moreRef.current?.focus({ preventScroll: true }); }}
             />
@@ -3009,6 +3017,7 @@ function ReleasesPopover(props: {
   rect: DOMRect;
   trigger: React.RefObject<HTMLElement | null>;
   releases: ScheduledRelease[];
+  name: string;
   onEdit: (id: ID) => void;
   /** `refocus` is true when focus should return to the trigger. */
   onClose: (refocus: boolean) => void;
@@ -3053,7 +3062,7 @@ function ReleasesPopover(props: {
     <div
       ref={ref}
       role="dialog"
-      aria-label="Releases"
+      aria-label={props.name}
       onClick={e => e.stopPropagation()}
       className="anim-pop-in fixed z-50 flex flex-col gap-0.5 overflow-y-auto rounded-xl border border-ink-200 bg-white p-1.5 shadow-2xl"
       style={{ top, left, width, maxHeight }}
@@ -3786,6 +3795,7 @@ function ChartTransposed(props: {
                     <span className="opacity-80">{iterationDateRange(iter)}</span>
                     <WeekReleases
                       releases={weeks.flatMap(w => props.releasesByWeek[w.id] ?? [])}
+                      when={iterationDateRange(iter)}
                       onEdit={props.onEditProject}
                     />
                   </td>
@@ -3837,7 +3847,7 @@ function ChartTransposed(props: {
                   >
                     {w.id === props.currentWeekId && <TodayDot />}
                     {w.label}
-                    <WeekReleases releases={props.releasesByWeek[w.id]} onEdit={props.onEditProject} />
+                    <WeekReleases releases={props.releasesByWeek[w.id]} when={w.label} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {
                     const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
