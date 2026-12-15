@@ -966,7 +966,14 @@ for (const dark of [false, true]) {
 }
 
 test('primary violet buttons keep white text in dark mode, also on hover', async ({ page, request }) => {
-  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark buttons' } })).json();
+  const state = {
+    title: 'Dark buttons',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', estimateEM: 3 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark buttons', state } })).json();
   await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
   const luminance = (color: string) => {
     const [r, g, b] = color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number).map(v => {
@@ -975,26 +982,37 @@ test('primary violet buttons keep white text in dark mode, also on hover', async
     });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const expectWhiteOnDark = async (button: import('@playwright/test').Locator) => {
-    const colors = () => button.evaluate(el => {
+  // Solid buttons report their fill in backgroundColor; gradients in backgroundImage (every stop must pass).
+  const minWhiteContrast = (button: import('@playwright/test').Locator) => button
+    .evaluate(el => {
       const s = getComputedStyle(el);
-      return [s.color, s.backgroundColor, s.backgroundImage];
-    });
-    const [text, bg] = await colors();
-    expect(text).toBe('rgb(255, 255, 255)');
-    if (bg !== 'rgba(0, 0, 0, 0)') expect((1.05) / (luminance(bg) + 0.05), bg).toBeGreaterThan(4.5);
-    await button.hover();
-    await expect.poll(async () => {
-      const [, hoverBg, image] = await colors();
-      const stops = image === 'none' ? [hoverBg] : image.match(/rgba?\([^)]*\)/g)!;
+      return { text: s.color, bg: s.backgroundColor, image: s.backgroundImage };
+    })
+    .then(({ text, bg, image }) => {
+      expect(text).toBe('rgb(255, 255, 255)');
+      const stops = image === 'none' ? [bg] : image.match(/rgba?\([^)]*\)/g)!;
       return Math.min(...stops.map(c => 1.05 / (luminance(c) + 0.05)));
-    }).toBeGreaterThan(4.5);
-    expect((await colors())[0]).toBe('rgb(255, 255, 255)');
+    });
+  const expectWhiteOnDark = async (button: import('@playwright/test').Locator) => {
+    expect(await minWhiteContrast(button)).toBeGreaterThan(4.5);
+    await button.hover();
+    await expect.poll(() => minWhiteContrast(button)).toBeGreaterThan(4.5);
   };
 
   await page.goto(`/${slug}`);
-  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
   await expectWhiteOnDark(page.getByRole('button', { name: '+ Add project' }).first());
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const quarter = page.getByRole('dialog', { name: 'Quarter' });
+  await expectWhiteOnDark(quarter.getByRole('button', { name: 'Done', exact: true }));
+  await quarter.getByRole('button', { name: 'Done', exact: true }).click();
+
+  await page.goto(`/${slug}/p/x`);
+  const chip = page.getByRole('group', { name: 'Estimated EM' }).getByRole('button', { name: '3 EM', exact: true });
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expectWhiteOnDark(chip);
 
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Create a new plan' }).fill('Dark create');
