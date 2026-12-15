@@ -108,6 +108,24 @@ test('a plan URL with capital letters opens the lowercase plan and keeps the pro
   await expect(page).toHaveURL(new RegExp(`/${slug}/p/PrX$`));
 });
 
+test('Couldn’t load this plan explains itself and links back to the plans list', async ({ page }) => {
+  await page.route(/\/api\/plans\/load-error-plan$/, route => route.fulfill({ status: 500, json: { error: 'server_error' } }));
+  await page.goto('/load-error-plan');
+
+  const alert = page.getByRole('alert');
+  await expect(alert.getByRole('heading', { name: 'Couldn’t load this plan' })).toBeVisible();
+  await expect(alert).toContainText('Check your connection and try again.');
+  await expect(alert.getByRole('button', { name: 'Retry' })).toBeVisible();
+  const back = alert.getByRole('link', { name: '← Back to plans' });
+  await expect(back).toHaveAttribute('href', '/');
+
+  await page.evaluate(() => { (window as any).__noReload = true; });
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('main')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
+});
+
 test('removing a milestone or buffer by keyboard keeps focus in its list', async ({ page, request }) => {
   const state = {
     title: 'Removals',
