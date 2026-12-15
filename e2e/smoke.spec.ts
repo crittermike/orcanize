@@ -1731,6 +1731,7 @@ test('the +N more releases popover fits a window narrower than itself', async ({
   await page.getByRole('button', { name: '+2 more' }).click();
   const popover = page.getByRole('dialog', { name: 'Releases' });
   await expect(popover).toBeVisible();
+  await popover.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const box = (await popover.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(8);
   expect(box.x + box.width).toBeLessThanOrEqual(260 - 8);
