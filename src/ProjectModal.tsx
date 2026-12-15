@@ -363,7 +363,7 @@ function MilestonesSection(props: {
                   />
                 </div>
                 <span
-                  className={'w-9 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums ' + (weeks ? 'text-ink-500' : 'text-ink-300')}
+                  className="w-9 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums text-ink-500"
                   title={`${weeksText} this milestone`}
                 >
                   <span aria-hidden>{weeks} wk</span>
