@@ -1374,7 +1374,7 @@ function PlanView({
             type="button"
             onClick={() => setPasswordDialog('change')}
             title="Password-protected — click to change or remove"
-            className="inline-flex h-6 items-center gap-1 rounded-md bg-amber-100 px-2 text-[11px] font-medium text-amber-800 transition hover:bg-amber-200"
+            className="inline-flex h-6 items-center gap-1 rounded-md bg-amber-100 px-2 text-[11px] font-medium text-amber-800 transition hover:bg-amber-200 dark:hover:bg-amber-50"
           >
             <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden>
               <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
