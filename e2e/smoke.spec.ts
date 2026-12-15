@@ -1050,15 +1050,15 @@ test('a plan name left blank goes back to its name without an undo step', async 
   await page.goto(`/${slug}`);
   const name = page.getByRole('textbox', { name: 'Plan name' });
   await expect(name).toHaveValue('Q1 plan');
-  await expect(page).toHaveTitle('Q1 plan — Allocation Planner');
+  await expect(page).toHaveTitle('Q1 plan — Orcanize');
 
   await name.fill('   ');
-  await expect(page).toHaveTitle('Allocation Planner');
+  await expect(page).toHaveTitle('Orcanize');
   await name.fill('');
   await expect(name).toHaveAttribute('placeholder', 'Plan name');
   await name.press('Tab');
   await expect(name).toHaveValue('Q1 plan');
-  await expect(page).toHaveTitle('Q1 plan — Allocation Planner');
+  await expect(page).toHaveTitle('Q1 plan — Orcanize');
   await expect.poll(titleOf).toBe('Q1 plan');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 
@@ -1068,6 +1068,10 @@ test('a plan name left blank goes back to its name without an undo step', async 
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(name).toHaveValue('Q1 plan');
   await expect.poll(titleOf).toBe('Q1 plan');
+
+  await page.getByRole('button', { name: '← Plans' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle('Orcanize');
 });
 
 test('clear chart on an empty chart does nothing', async ({ page, request }) => {
