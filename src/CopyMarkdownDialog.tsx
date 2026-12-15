@@ -24,7 +24,7 @@ export function CopyMarkdownDialog({ markdown, onClose }: { markdown: string; on
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-ink-900/40 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-backdrop/40 dark:bg-backdrop/60 p-6 backdrop-blur-sm"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
@@ -34,7 +34,7 @@ export function CopyMarkdownDialog({ markdown, onClose }: { markdown: string; on
         aria-labelledby="copy-markdown-title"
         aria-describedby="copy-markdown-hint"
         tabIndex={-1}
-        className="flex max-h-full w-full max-w-2xl flex-col rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-ink-900/30 outline-none"
+        className="flex max-h-full w-full max-w-2xl flex-col rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-backdrop/30 outline-none"
       >
         <h2 id="copy-markdown-title" className="text-[16px] font-semibold text-ink-900">Copy plan markdown</h2>
         <p id="copy-markdown-hint" className="mt-1 text-[12.5px] text-ink-500">

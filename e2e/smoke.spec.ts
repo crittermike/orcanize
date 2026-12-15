@@ -2188,3 +2188,30 @@ test('the current week moves to the next week at midnight while the tab stays op
   await expect(current).not.toHaveText(firstWeek ?? '');
   await expect(current).toHaveCount(1);
 });
+
+test('modal backdrops dim the page in dark mode', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark backdrop' } })).json();
+
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await expect(dialog).toBeVisible();
+  const [r, g, b] = await dialog.evaluate(el => {
+    const probe = document.createElement('div');
+    probe.style.color = getComputedStyle(el.parentElement!).backgroundColor;
+    document.body.append(probe);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = getComputedStyle(probe).color;
+    probe.remove();
+    ctx.fillRect(0, 0, 1, 1);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+  });
+  expect(Math.max(r, g, b)).toBeLessThan(64);
+  // The dialog shadow stays dark (low lightness) instead of becoming a light glow.
+  expect(await dialog.evaluate(el => getComputedStyle(el).boxShadow)).toMatch(/oklab\(0\.[0-3]\d* [^)]*\/ 0\.3\)/);
+});

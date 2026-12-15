@@ -112,6 +112,7 @@ When adding new non-project assignment types, add a new sentinel ID and update `
 - Keep edits surgical in `src/Plan.tsx` and `src/Capacity.tsx`; both are large.
 - When adding chart behavior, check both orientations (`Chart` and `ChartTransposed` in `src/Plan.tsx`).
 - Project color chips should use `inkFor(project.color)` for readable foreground text. The palette (`PALETTE`, `COLORS`, `inkFor`, `darkBgFor`) lives only in `src/palette.ts`; import it rather than defining colors locally.
+- Modal overlays use `bg-backdrop/40 dark:bg-backdrop/60 backdrop-blur-sm` and dialog shadows `shadow-backdrop/30`; `--color-backdrop` (in `src/styles.css`) isn't flipped by `.dark`, unlike `ink-*`, so backdrops dim and shadows stay dark in both modes.
 - The capacity bars and the "show what fits" toggle live inside the Projects panel (collapsible, resizable, docked below the chart) — no separate capacity tab.
 
 ## Password protection
