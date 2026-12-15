@@ -1016,7 +1016,7 @@ function InitiativeRow({
             <button
               type="button"
               onClick={onDelete}
-              title="Delete permanently"
+              title="Delete project and its chart assignments"
               aria-label={`Delete ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-700"
             >
@@ -1094,7 +1094,7 @@ export function DescopedDrawer({
               <button
                 type="button"
                 onClick={() => removeInitiative(p.id)}
-                title="Delete permanently"
+                title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
               >
