@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
 import { COLLAPSED_ITERATIONS_KEY } from './collapsedIterations';
 import { createPortal } from 'react-dom';
-import { navigate } from './router';
+import { navigate, replaceSlug } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
 import {
   CapacityBars,
@@ -1246,7 +1246,7 @@ function PlanView({
       );
       return;
     }
-    navigate('/' + newSlug);
+    replaceSlug(newSlug);
   }, [renameSlug, slug]);
   useEffect(() => {
     try { localStorage.setItem(TRANSPOSED_KEY, transposed ? '1' : '0'); } catch {}

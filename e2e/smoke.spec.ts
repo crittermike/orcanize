@@ -627,6 +627,7 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
 test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Change URL' } })).json();
 
+  await page.goto('/');
   await page.goto(`/${slug}`);
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
@@ -638,6 +639,12 @@ test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   await expect(page).toHaveURL(/\/renamed-plan$/);
   expect((await request.get(`/api/plans/${slug}`)).status()).toBe(404);
   expect((await request.get('/api/plans/renamed-plan')).status()).toBe(200);
+
+  // The rename replaces the old URL's history entry, so Back skips the missing plan.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
 });
 
 test('Copy markdown announces Copied! and a second copy restarts its timer', async ({ page, context, request }) => {
