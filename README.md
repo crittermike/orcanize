@@ -9,7 +9,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Multiple plans, each at its own slug-based URL (`/q4-big-orca-plan`)
 - Real-time sync across browsers via WebSockets (last-write-wins per update)
 - People, projects, and DRI (lead) marking
-- Project and milestone release dates, listed under each week's date like calendar events (past three, the rest fold into "+N more"); a release turns amber when its scope forecast is at risk, or red with the forecast finish when it's late
+- Project and milestone release dates, listed under each week's date like calendar events (a week with more than three shows the first two and folds the rest into "+N more"); a release turns amber when its scope forecast is at risk, or red with the forecast finish when it's late
 - Two-week iterations with auto-computed working-week labels
 - Collapse an iteration to a narrow column that summarizes each person's projects for it
 - People as rows or weeks as rows: swap the chart's orientation from the ⋯ menu
