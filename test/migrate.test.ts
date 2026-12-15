@@ -40,6 +40,17 @@ test('drops an estimateEM that is not a finite number', () => {
   assert.equal(deriveCapacity(s).demandEM, 3);
 });
 
+test('drops a negative estimate so it cannot cancel other projects\' demand', () => {
+  const s = migrateState(base({ projects: [
+    { id: 'a', estimateEM: 3 },
+    { id: 'b', estimateEM: -3 },
+    { id: 'c', estimatedWeeks: -8 },
+    { id: 'd', estimateEM: 0 },
+  ] }));
+  assert.deepEqual(s.projects.map(p => p.estimateEM), [3, undefined, undefined, 0]);
+  assert.equal(deriveCapacity(s).demandEM, 3);
+});
+
 test('consumes estimatedWeeks so a dropped estimate stays dropped after a save and reload', () => {
   const once = migrateState(base({ projects: [{ id: 'p', estimateEM: '5', estimatedWeeks: 8 }] }));
   assert.equal(once.projects[0].estimateEM, undefined);
