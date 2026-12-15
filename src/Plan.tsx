@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
+import { COLLAPSED_ITERATIONS_KEY } from './collapsedIterations';
 import { createPortal } from 'react-dom';
 import { navigate } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
@@ -90,7 +91,6 @@ type State = {
 
 const PANEL_KEY = 'gantt-maker-panel-v1';
 const TRANSPOSED_KEY = 'gantt-maker-transposed-v1';
-const COLLAPSED_ITERATIONS_KEY = 'gantt-maker-collapsed-iterations-v1';
 const DARK_MODE_KEY = 'gantt-maker-dark-v1';
 
 

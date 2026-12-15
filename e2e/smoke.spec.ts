@@ -678,6 +678,8 @@ test('other open tabs follow a renamed plan to its new URL', async ({ page, cont
       if (document.body.textContent?.includes('Plan not found')) flag.sawMissing = true;
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
+  await page.getByRole('button', { name: 'Collapse iteration 2', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Expand iteration 2', exact: true }).first()).toBeVisible();
 
   await page.getByRole('button', { name: 'More options' }).click();
   page.once('dialog', dialog => dialog.accept('followed-plan'));
@@ -686,6 +688,13 @@ test('other open tabs follow a renamed plan to its new URL', async ({ page, cont
   await expect(page).toHaveURL(/\/followed-plan$/);
   await expect(other).toHaveURL(/\/followed-plan$/);
   await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  for (const tab of [page, other]) {
+    await expect(tab.getByRole('button', { name: 'Expand iteration 2', exact: true }).first()).toBeVisible();
+  }
+  const storedSlugs = await page.evaluate(() =>
+    Object.keys(JSON.parse(localStorage.getItem('gantt-maker-collapsed-iterations-v1') ?? '{}')));
+  expect(storedSlugs).toContain('followed-plan');
+  expect(storedSlugs).not.toContain(slug);
   await expect(other.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { sawMissing?: boolean }).sawMissing ?? false)).toBe(false);
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlanState } from './types';
 import { recordVisit, renameVisit } from './visited';
+import { renameCollapsedIterations } from './collapsedIterations';
 import { migrateState } from './migrate';
 import { replaceSlug } from './router';
 import { rebasePlan } from './rebase';
@@ -208,6 +209,7 @@ export function usePlan(slug: string | null): UsePlan {
           }
           carryPending(renamedTo);
           renameVisit(slug, renamedTo);
+          renameCollapsedIterations(slug, renamedTo);
           replaceSlug(renamedTo);
           return;
         }
@@ -416,6 +418,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (renameClosedToRef.current !== newSlug) return false;
         carryPending(newSlug);
         renameVisit(slug, newSlug);
+        renameCollapsedIterations(slug, newSlug);
         return true;
       };
       try {
@@ -455,6 +458,7 @@ export function usePlan(slug: string | null): UsePlan {
       }
       carryPending(newSlug);
       renameVisit(slug, newSlug);
+      renameCollapsedIterations(slug, newSlug);
       return { ok: true as const };
     },
     [slug, carryPending],
