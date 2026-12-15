@@ -227,7 +227,7 @@ function EmPicker({
             className={
               'inline-flex h-7 min-w-[32px] items-center justify-center rounded border px-2 text-[12px] font-semibold tabular-nums transition ' +
               (value === v
-                ? 'border-brand-600 bg-brand-600 text-white'
+                ? 'border-brand-600 bg-brand-600 text-[#fff]'
                 : 'border-ink-200 bg-white text-ink-600 hover:border-brand-300 hover:text-brand-700')
             }
           >

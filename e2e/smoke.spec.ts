@@ -965,6 +965,42 @@ for (const dark of [false, true]) {
   });
 }
 
+test('primary violet buttons keep white text in dark mode, also on hover', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark buttons' } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  const luminance = (color: string) => {
+    const [r, g, b] = color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number).map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const expectWhiteOnDark = async (button: import('@playwright/test').Locator) => {
+    const colors = () => button.evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.color, s.backgroundColor, s.backgroundImage];
+    });
+    const [text, bg] = await colors();
+    expect(text).toBe('rgb(255, 255, 255)');
+    if (bg !== 'rgba(0, 0, 0, 0)') expect((1.05) / (luminance(bg) + 0.05), bg).toBeGreaterThan(4.5);
+    await button.hover();
+    await expect.poll(async () => {
+      const [, hoverBg, image] = await colors();
+      const stops = image === 'none' ? [hoverBg] : image.match(/rgba?\([^)]*\)/g)!;
+      return Math.min(...stops.map(c => 1.05 / (luminance(c) + 0.05)));
+    }).toBeGreaterThan(4.5);
+    expect((await colors())[0]).toBe('rgb(255, 255, 255)');
+  };
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expectWhiteOnDark(page.getByRole('button', { name: '+ Add project' }).first());
+
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Create a new plan' }).fill('Dark create');
+  await expectWhiteOnDark(page.getByRole('button', { name: 'Create plan' }));
+});
+
 test('the URL preview matches the slug the server creates for a padded name', async ({ page, request }) => {
   const name = ` ${'a'.repeat(78)} b `;
   await page.goto('/');
