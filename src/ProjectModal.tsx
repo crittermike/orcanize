@@ -107,6 +107,8 @@ export function ColorPopover(props: {
   value: string;
   onPick: (c: string) => void;
   onClose: () => void;
+  /** Focus moved outside the popover; close it without moving focus back. */
+  onFocusLeave: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -151,6 +153,10 @@ export function ColorPopover(props: {
       style={{ top, left, width, maxHeight: maxHeight < h ? maxHeight : undefined }}
       role="group"
       aria-label="Project color"
+      onBlur={e => {
+        const next = e.relatedTarget as Node | null;
+        if (next && !e.currentTarget.contains(next)) props.onFocusLeave();
+      }}
     >
       <div className="grid grid-cols-5 gap-2">
         {PALETTE.map(({ bg: c, name }) => {
@@ -557,6 +563,7 @@ export function ProjectEditModal(props: {
                   value={project.color}
                   onPick={c => { props.onUpdate({ color: c }); setColorOpen(false); swatchRef.current?.focus(); }}
                   onClose={() => { setColorOpen(false); swatchRef.current?.focus(); }}
+                  onFocusLeave={() => setColorOpen(false)}
                 />
               )}
             </div>

@@ -4466,6 +4466,9 @@ function ProjectPicker(props: {
 
   // Read during the first render, before the filter input's autoFocus moves it.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  // Set when the picker closes because focus left it: the close runs during
+  // focusout, before focus lands, so the cleanup below must not pull it back.
+  const leftByFocus = useRef(false);
   // Hand focus back to the cell that opened the picker, unless the user has
   // already moved it somewhere else. Skip while the popup is still in the DOM:
   // StrictMode's dev-only effect cleanup runs then, not on a real close.
@@ -4473,7 +4476,7 @@ function ProjectPicker(props: {
     const popup = ref.current;
     return () => {
       const active = document.activeElement;
-      if (opener?.isConnected && !popup?.isConnected && (!active || active === document.body || popup?.contains(active))) {
+      if (!leftByFocus.current && opener?.isConnected && !popup?.isConnected && (!active || active === document.body || popup?.contains(active))) {
         opener.focus({ preventScroll: true });
       }
     };
@@ -4505,6 +4508,14 @@ function ProjectPicker(props: {
       ref={ref}
       className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
       style={{ top, left, width, maxHeight }}
+      onBlur={e => {
+        // Close when keyboard focus moves outside; focus stays where the user put it.
+        const next = e.relatedTarget as Node | null;
+        if (next && !e.currentTarget.contains(next)) {
+          leftByFocus.current = true;
+          props.onClose();
+        }
+      }}
     >
       <div className="border-b border-ink-200 bg-ink-50/60 px-3 py-2">
         <input
