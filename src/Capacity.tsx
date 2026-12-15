@@ -6,6 +6,7 @@ import { inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
+import { movedMessage } from './moveAnnouncement';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
@@ -698,6 +699,7 @@ export function PrioritizationTable({
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [dragOverPos, setDragOverPos] = useState<'before' | 'after'>('before');
   const [draggingId, setDraggingId] = useState<ID | null>(null);
+  const [moveStatus, setMoveStatus] = useState('');
 
   const clearDragState = () => {
     setDragOverIdx(null);
@@ -720,6 +722,8 @@ export function PrioritizationTable({
     );
   }
   return (
+    <>
+    <span role="status" className="sr-only">{moveStatus}</span>
     <table
       className="w-full"
       onMouseLeave={onHoverProject ? () => onHoverProject(null) : undefined}
@@ -762,6 +766,7 @@ export function PrioritizationTable({
               const target = idx + delta;
               if (target < 0 || target >= initiatives.length) return false;
               moveProjectToIndex(p.id, target);
+              setMoveStatus(movedMessage(projectLabel(p), target, initiatives.length));
               return true;
             }}
             onDragOverRow={pos => {
@@ -787,6 +792,7 @@ export function PrioritizationTable({
         ))}
       </tbody>
     </table>
+    </>
   );
 }
 

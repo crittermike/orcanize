@@ -234,6 +234,7 @@ test('person reorder buttons show on keyboard focus and name their action in bot
   await expect(down.locator('..')).toHaveCSS('opacity', '1');
   await page.keyboard.press('Enter');
   await expect(names.first()).toHaveValue('Person 2');
+  await expect(page.getByRole('status').filter({ hasText: 'moved to' })).toHaveText('Person 1 moved to 2 of 3');
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
@@ -243,6 +244,7 @@ test('person reorder buttons show on keyboard focus and name their action in bot
   await expect(right.locator('..')).toHaveCSS('opacity', '1');
   await page.keyboard.press('Enter');
   await expect(names.first()).toHaveValue('Person 1');
+  await expect(page.getByRole('status').filter({ hasText: 'moved to' })).toHaveText('Person 2 moved to 2 of 3');
 });
 
 test('moving a person to the first or last position keeps focus on their other move button in both orientations', async ({ page, request }) => {
@@ -1520,6 +1522,7 @@ test('projects reorder by priority with the arrow keys on their handle', async (
   await page.keyboard.press('ArrowDown');
   await expect(rank('Alpha')).toHaveText('2');
   await expect(rank('Bravo')).toHaveText('1');
+  await expect(page.getByRole('status').filter({ hasText: 'moved to' })).toHaveText('Alpha moved to 2 of 3');
   await expect(handle).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(rank('Alpha')).toHaveText('3');

@@ -55,6 +55,7 @@ import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from '
 import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
+import { movedMessage } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
@@ -723,7 +724,13 @@ function PlanView({
     input?.focus();
     input?.select();
   }, [state.people]);
+  const [personMoveStatus, setPersonMoveStatus] = useState('');
   const movePerson = (id: ID, dir: -1 | 1) => {
+    const people = stateRef.current.people;
+    const from = people.findIndex(p => p.id === id);
+    if (from !== -1 && from + dir >= 0 && from + dir < people.length) {
+      setPersonMoveStatus(movedMessage(personLabel(people[from]), from + dir, people.length));
+    }
     pushUndo();
     setState(s => {
       const idx = s.people.findIndex(p => p.id === id);
@@ -1378,6 +1385,7 @@ function PlanView({
           onBlur={onTitleBlur}
         />
         <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
+        <span role="status" className="sr-only">{personMoveStatus}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
