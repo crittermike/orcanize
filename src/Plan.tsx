@@ -2277,6 +2277,10 @@ function useRunLayout(
 const ITER_REVEAL =
   'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
 
+// The start-date input is invisible (stretched over the calendar icon), so its
+// label draws the keyboard focus ring.
+const ITER_DATE_FOCUS = 'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-400';
+
 /** An iteration's start-date field. Typed dates apply once, on blur or Enter,
  *  so partial values (Chrome reports one per segment and year digit) never
  *  move the plan or add undo steps; a date picked with the picker applies
@@ -2576,7 +2580,7 @@ function Chart(props: {
                       </span>
                     )}
                     <label
-                      className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                      className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                       title={`Set start date (currently ${iter.startDate})`}
                     >
                       <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -3737,7 +3741,7 @@ function ChartTransposed(props: {
                 </div>
                 <div className="flex items-center gap-0.5">
                   <label
-                    className={'relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                    className={'relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                     title={`Set start date (currently ${iter.startDate})`}
                   >
                     <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -3803,7 +3807,7 @@ function ChartTransposed(props: {
                   </span>
                 )}
                 <label
-                  className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                  className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                   title={`Set start date (currently ${iter.startDate})`}
                 >
                   <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>

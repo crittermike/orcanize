@@ -1834,6 +1834,46 @@ test('typing an iteration start date applies it once, on Enter or blur, in both 
   }
 });
 
+test('a tabbed-to iteration start date shows a focus ring in both orientations, expanded and collapsed', async ({ page, request }) => {
+  const state = {
+    title: 'Date focus',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [
+      { id: 'i0', startDate: '2026-12-07' },
+      { id: 'i1', startDate: '2026-12-21' },
+    ],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Date focus', state } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+
+  const field = page.getByLabel('Iteration 1 start date', { exact: true });
+  const hasRing = () => field.evaluate(el => getComputedStyle(el.closest('label')!).boxShadow.includes('0px 0px 0px 2px'));
+  const tabFrom = async (name: string) => {
+    await page.getByRole('button', { name, exact: true }).first().focus();
+    await page.keyboard.press('Tab');
+    await expect(field).toBeFocused();
+  };
+
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await tabFrom('Collapse iteration 1');
+    await expect.poll(hasRing).toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(hasRing).toBe(false);
+
+    await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).first().click();
+    await tabFrom('Expand iteration 1');
+    await expect.poll(hasRing).toBe(true);
+    await page.getByRole('button', { name: 'Expand iteration 1', exact: true }).first().click();
+  }
+});
+
 test('picking a start date in the same week records no undo step', async ({ page, request }) => {
   const original = ['2026-12-07', '2026-12-21'];
   const state = {
