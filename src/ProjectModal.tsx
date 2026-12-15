@@ -269,7 +269,7 @@ function EmPicker({
             }}
             title="Clear estimate"
             aria-label="Clear estimate"
-            className="ml-1 inline-flex h-7 items-center rounded border border-transparent px-1.5 text-[11px] text-ink-400 hover:border-ink-200 hover:text-ink-700"
+            className="ml-1 inline-flex h-7 items-center rounded border border-transparent px-1.5 text-[11px] text-ink-500 hover:border-ink-200 hover:text-ink-800"
           >
             clear
           </button>
@@ -593,7 +593,7 @@ export function ProjectEditModal(props: {
                   className={'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-[2px] text-[11.5px] tabular-nums ' + badgeClass}
                   title={est != null && est > 0 ? `${fmtWk(plannedEM)} planned / ${fmtWk(est)} estimated EM` : 'Planned EM across all assignments'}
                 >
-                  {badgeText} <span className="text-[10px] opacity-70">EM</span>
+                  {badgeText} <span className="text-[10px]">EM</span>
                 </span>
               </div>
             </div>

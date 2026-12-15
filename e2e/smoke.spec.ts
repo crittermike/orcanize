@@ -1350,6 +1350,28 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`the project editor's Clear estimate button is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Clear estimate contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: 'blue', estimateEM: 2 }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Clear estimate contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}/p/x`);
+    const clear = page.getByRole('button', { name: 'Clear estimate' });
+    await expect(clear).toBeVisible();
+    // The modal's colors settle after its open transition.
+    await expect.poll(async () => (await clear.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    await clear.hover();
+    await expect.poll(async () => (await clear.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+  });
+}
+
+for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Link hover contrast',
