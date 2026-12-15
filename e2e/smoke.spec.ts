@@ -2076,6 +2076,31 @@ test("undo and redo keep a collaborator's edit made after the checkpoint", async
   await expect.poll(kept).toEqual([startPeople + 1, 'Ship exports']);
 });
 
+test('undo toast stacks above the offline banner instead of covering it', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Offline toast' } })).json();
+  let first: import('@playwright/test').WebSocketRoute | null = null;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    if (first) return ws.close({ code: 4000, reason: 'still offline' });
+    first = ws;
+    ws.connectToServer();
+  });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect.poll(() => first !== null).toBe(true);
+  await first!.close({ code: 4000, reason: 'connection lost' });
+  const banner = page.getByRole('status').filter({ hasText: 'Offline' });
+  await expect(banner).toBeVisible({ timeout: 10_000 });
+
+  await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  const toast = page.getByRole('status').filter({ hasText: 'Removed Person 1' });
+  await expect(toast).toBeVisible();
+  const [t, b] = [await toast.boundingBox(), await banner.boundingBox()];
+  expect(t!.y + t!.height, 'toast sits above the banner').toBeLessThanOrEqual(b!.y);
+  const atBanner = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role="status"]')?.textContent, [b!.x + b!.width / 2, b!.y + b!.height / 2]);
+  expect(atBanner).toContain('Offline');
+});
+
 test('undo toast stays while hovered or focused', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo toast' } })).json();
   await page.clock.install();
