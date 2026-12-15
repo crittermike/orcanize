@@ -1847,6 +1847,15 @@ test('the current iteration’s Now badge has readable contrast in both orientat
     await page.getByRole('button', { name: 'Weeks as rows' }).click();
     await expect(badge).toHaveCount(1);
     expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+
+    const badgeCell = page.locator('td', { has: badge });
+    await badgeCell.getByRole('button', { name: /^Collapse iteration \d+$/ }).click();
+    await expect(badgeCell.getByRole('button', { name: /^Expand iteration \d+$/ })).toHaveCount(1);
+    await expect(badge).toHaveCount(1);
+    expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+    await badgeCell.getByRole('button', { name: /^Expand iteration \d+$/ }).click();
+    await expect(badgeCell.getByRole('button', { name: /^Collapse iteration \d+$/ })).toHaveCount(1);
+
     await page.getByRole('button', { name: 'More options' }).click();
     await page.getByRole('button', { name: 'People as rows' }).click();
   }
