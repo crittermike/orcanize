@@ -1464,6 +1464,53 @@ for (const dark of [false, true]) {
   });
 }
 
+test('iteration collapse chevrons keep full opacity and 3:1 contrast on every header tone, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const day = (offset: number) => {
+    const d = new Date(monday);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const state = {
+    title: 'Chevron contrast',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [-14, 0, 14, 28].map((offset, i) => ({ id: `i${i + 1}`, startDate: day(offset) })),
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Chevron contrast', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '0'));
+  await page.goto(`/${slug}`);
+
+  const check = async (name: RegExp, count: number) => {
+    const buttons = page.getByRole('button', { name });
+    await expect(buttons).toHaveCount(count);
+    await page.mouse.move(0, 0);
+    for (const button of await buttons.all()) {
+      expect(await button.evaluate(n => {
+        let o = 1;
+        for (let e: Element | null = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+        return o;
+      })).toBe(1);
+      await expect.poll(async () => (await button.evaluate(contrast)).ratio).toBeGreaterThan(3);
+    }
+  };
+
+  // Past iterations start collapsed, so check the expand chevron too.
+  const toggle = /^(Collapse|Expand) iteration \d+$/;
+  await check(toggle, 4);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await check(toggle, 4);
+  for (const n of [1, 2, 3, 4]) {
+    const collapse = page.getByRole('button', { name: `Collapse iteration ${n}`, exact: true });
+    if (await collapse.count()) await collapse.click();
+  }
+  await check(/^Expand iteration \d+$/, 4);
+});
+
 for (const dark of [false, true]) {
   test(`the empty capacity bars message and "Untitled project" are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
