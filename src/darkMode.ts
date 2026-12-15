@@ -2,9 +2,10 @@ export const DARK_MODE_KEY = 'gantt-maker-dark-v1';
 
 type ReadableStorage = Pick<Storage, 'getItem'>;
 
-export function readDarkMode(storage: ReadableStorage | undefined = globalThis.localStorage): boolean {
+export function readDarkMode(storage?: ReadableStorage): boolean {
   try {
-    return storage?.getItem(DARK_MODE_KEY) === '1';
+    // Reading `localStorage` itself throws a SecurityError when storage is blocked.
+    return (storage ?? globalThis.localStorage)?.getItem(DARK_MODE_KEY) === '1';
   } catch {
     return false;
   }

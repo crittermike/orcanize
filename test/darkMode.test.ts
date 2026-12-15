@@ -15,6 +15,17 @@ test('treats unreadable or missing storage as light mode', () => {
   assert.equal(readDarkMode(undefined), false);
 });
 
+test('treats a blocked localStorage global as light mode', () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+  try {
+    assert.equal(readDarkMode(), false);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});
+
 test('adds and removes the dark class on the root element', () => {
   const classes = new Set<string>();
   const root = { classList: { toggle: (name: string, on: boolean) => { if (on) classes.add(name); else classes.delete(name); return on; } } } as unknown as Element;
