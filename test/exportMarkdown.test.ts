@@ -43,11 +43,27 @@ test('unconfigured quarter omits quarter setup and shows empty committed section
   const lines = md.split('\n');
 
   assert.equal(lines[0], '# Quarter plan');
-  assert.match(md, /\*\*Capacity:\*\* 0 EM/);
+  assert.equal(lines[2], '**Capacity:** not set up  ·  **Committed:** 0 EM');
   assert.ok(!md.includes('## Quarter setup'));
   assert.match(md, /## Committed\n_None yet\._/);
   assert.ok(!md.includes('## Milestones'));
   assert.ok(!md.includes('## Descoped'));
+});
+
+test('unconfigured quarter shows committed EM without a capacity number or gap', () => {
+  const p = project('p1', { estimateEM: 6 });
+  const md = exportOf(state({ projects: [p] }), [p]);
+  assert.equal(md.split('\n')[2], '**Capacity:** not set up  ·  **Committed:** 6 EM');
+  assert.ok(!md.includes('**Gap:**'));
+});
+
+test('configured quarter keeps the capacity and gap line', () => {
+  const p = project('p1', { estimateEM: 6 });
+  const s = state({
+    projects: [p],
+    quarter: { engineers: 1, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] },
+  });
+  assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 3 EM  ·  **Committed:** 6 EM  ·  **Gap:** -3 EM');
 });
 
 test('configured quarter lists setup, first-responder weeks only when > 0, and buffers', () => {
