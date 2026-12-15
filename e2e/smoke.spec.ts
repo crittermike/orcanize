@@ -420,6 +420,31 @@ test('add and remove person buttons have accessible names in both orientations',
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
 });
 
+test('iteration header controls show at full opacity once the header is hovered, in both orientations and on touch screens', async ({ page, request, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration reveal' } })).json();
+  const duplicate = page.getByRole('button', { name: 'Duplicate iteration 1', exact: true });
+  const header = duplicate.locator('xpath=ancestor::*[contains(@class, "group/iter")][1]');
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.mouse.move(0, 0);
+    await expect(duplicate).toHaveCSS('opacity', '0');
+    await header.hover({ position: { x: 2, y: 2 } });
+    await expect(duplicate).toHaveCSS('opacity', '1');
+    await expect(header.getByRole('button', { name: 'Remove iteration 1', exact: true })).toHaveCSS('opacity', '1');
+  }
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  await expect(touchPage.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).first()).toHaveCSS('opacity', '1');
+  await touch.close();
+});
+
 test('add person focuses the new name so typing renames it in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Add focus' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
@@ -577,6 +602,31 @@ test('chart cells open the project picker from the keyboard in both orientations
   await tcell.focus();
   await page.keyboard.press('Enter');
   await expect(filter).toBeFocused();
+});
+
+test('an empty chart cell shows its + hint on hover and keyboard focus in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Hint' } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const index of [0, 1]) {
+    const cell = page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).nth(index);
+    const plus = cell.getByText('+', { exact: true });
+    await expect(plus).toHaveCSS('opacity', '0');
+    await cell.focus();
+    await expect(plus).toHaveCSS('opacity', '1');
+    await cell.blur();
+    await expect(plus).toHaveCSS('opacity', '0');
+    await cell.hover();
+    await expect(plus).toHaveCSS('opacity', '1');
+    await page.mouse.move(0, 0);
+    if (index === 0) {
+      // Use the keyboard so the next cell's programmatic focus still counts as keyboard focus.
+      await page.getByRole('button', { name: 'More options' }).focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: 'Weeks as rows' }).focus();
+      await page.keyboard.press('Enter');
+    }
+  }
 });
 
 test('assignment chips can be removed from the keyboard in both orientations', async ({ page, request }) => {
@@ -3155,6 +3205,32 @@ test('a collapsed iteration tooltip names a blank project "Untitled project" in 
       await page.getByRole('button', { name: 'Weeks as rows' }).click();
     }
     await expect(page.locator('td[title^="Ada: Untitled project · 1 wk"]')).toHaveCount(1);
+  }
+});
+
+test('a collapsed iteration cell tells screen readers which projects it hides, in both orientations', async ({ page, request }) => {
+  // A past iteration renders collapsed.
+  const state = {
+    title: 'Collapsed screen reader',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
+    projects: [{ id: 'b', name: 'Billing', color: 'blue', milestones: [{ id: 'm1', name: 'M1' }] }],
+    iterations: [{ id: 'i0', startDate: '2020-01-06' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i0:0', projectId: 'b', milestoneId: 'm1' },
+      { id: 'a2', personId: 'p1', weekId: 'i0:1', projectId: 'b', milestoneId: 'm1' },
+      { id: 'a3', personId: 'p1', weekId: 'i0:1', projectId: '__pto__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Collapsed screen reader', state } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.locator('td[title^="Ada: "]')).toHaveText('Iteration collapsed: Billing (M1), 2 weeks; PTO, 1 week');
+    await expect(page.locator('td[title="Iteration is collapsed. Click to expand."]')).toHaveText('Iteration collapsed, no assignments');
   }
 });
 

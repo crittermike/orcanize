@@ -2351,7 +2351,7 @@ function useRunLayout(
 }
 
 const ITER_REVEAL =
-  'print:hidden opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
+  'print:hidden opacity-0 group-hover/iter:opacity-100 group-focus-within/iter:opacity-100 [@media(hover:none)]:opacity-100';
 
 // The start-date input is invisible (stretched over the calendar icon), so its
 // label draws the keyboard focus ring.
@@ -2985,21 +2985,24 @@ function CollapsedIterationCell(props: {
           ? 'bg-ink-50/60 hover:bg-brand-50/60'
           : 'bg-ink-50/30 hover:bg-brand-50/60';
   const summary = props.assignments;
-  const totalWeeks = summary.reduce((acc, s) => acc + s.weeks, 0);
-  const tooltipLines = summary
-    .map(s => {
-      const project = lookupProject(props.projectsById, s.projectId);
-      const name = project ? projectLabel(project) : 'Unknown';
-      const milestones = s.milestoneIds
-        .map(id => milestoneOf(project, id))
-        .filter((m): m is Milestone => !!m)
-        .map(milestoneLabel);
-      return `${name}${milestones.length ? ` (${milestones.join(', ')})` : ''} · ${s.weeks} ${s.weeks === 1 ? 'wk' : 'wks'}`;
-    });
+  const entries = summary.map(s => {
+    const project = lookupProject(props.projectsById, s.projectId);
+    const name = project ? projectLabel(project) : 'Unknown';
+    const milestones = s.milestoneIds
+      .map(id => milestoneOf(project, id))
+      .filter((m): m is Milestone => !!m)
+      .map(milestoneLabel);
+    return { label: `${name}${milestones.length ? ` (${milestones.join(', ')})` : ''}`, weeks: s.weeks };
+  });
+  const tooltipLines = entries.map(e => `${e.label} · ${e.weeks} ${e.weeks === 1 ? 'wk' : 'wks'}`);
   const tooltip =
     summary.length === 0
       ? 'Iteration is collapsed. Click to expand.'
       : `${props.personName ? props.personName + ': ' : ''}${tooltipLines.join('\n')}\n(Click to expand)`;
+  const srText =
+    entries.length === 0
+      ? 'Iteration collapsed, no assignments'
+      : `Iteration collapsed: ${entries.map(e => `${e.label}, ${e.weeks} ${e.weeks === 1 ? 'week' : 'weeks'}`).join('; ')}`;
 
   return (
     <td
@@ -3060,11 +3063,7 @@ function CollapsedIterationCell(props: {
             />
           );
         })}
-        {summary.length > 0 && totalWeeks > 0 && (
-          <span className="sr-only">
-            {summary.length} {summary.length === 1 ? 'project' : 'projects'} hidden
-          </span>
-        )}
+        <span className="sr-only">{srText}</span>
       </div>
     </td>
   );
@@ -4227,7 +4226,7 @@ function Cell(props: {
               'pointer-events-none w-full select-none text-center transition ' +
               (hover
                 ? 'text-[11px] italic font-medium text-brand-600 dark:text-brand-300 opacity-100'
-                : 'text-[18px] font-light text-ink-300 opacity-0 group-hover/cell:opacity-60')
+                : 'text-[18px] font-light text-ink-500 opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100')
             }
           >
             {hover ? 'drop here' : '+'}
