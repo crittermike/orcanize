@@ -238,6 +238,7 @@ test('chart cells open the project picker from the keyboard in both orientations
   await page.keyboard.press('Tab');
   await expect(filter).toBeHidden();
   await expect(page.locator(':focus')).toHaveCount(1);
+  await expect(cell).not.toBeFocused();
   await cell.focus();
 
   await page.keyboard.press(' ');
