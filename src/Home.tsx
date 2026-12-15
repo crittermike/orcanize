@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { isPlainLeftClick, navigate } from './router';
 import type { PlanSummary } from './types';
 import { forgetVisit, getVisited } from './visited';
-import { MAX_PLAN_NAME_LENGTH } from './planName';
+import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
 import { previewSlug } from './slugPreview';
 import { editedLabel, editedTitle } from './editedTime';
 import { CREATE_PLAN_FALLBACK, CreatePlanError, createPlanErrorMessage } from './createPlanError';
@@ -169,7 +169,12 @@ export function Home() {
                       className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[14px] font-medium text-ink-900" title={p.name}>{p.name}</div>
+                        <div
+                          className={'truncate text-[14px] font-medium ' + (p.name?.trim() ? 'text-ink-900' : 'italic text-ink-500')}
+                          title={planLabel(p.name)}
+                        >
+                          {planLabel(p.name)}
+                        </div>
                         <div className="truncate font-mono text-[11px] text-ink-500" title={'/' + p.slug}>/{p.slug}</div>
                       </div>
                       <div className="shrink-0 text-[12px] text-ink-500" title={editedTitle(p.updated_at)}>
