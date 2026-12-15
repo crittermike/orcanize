@@ -262,6 +262,40 @@ test('add and remove person buttons have accessible names in both orientations',
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
 });
 
+test('add person focuses the new name so typing renames it in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Add focus' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  const add = page.getByRole('button', { name: 'Add person', exact: true });
+
+  await page.goto(`/${slug}`);
+  await expect(names.first()).toHaveValue('Person 1');
+  const count = await names.count();
+  await add.click();
+  await expect(names).toHaveCount(count + 1);
+  await expect(names.last()).toBeFocused();
+  await page.keyboard.type('Ada');
+  await expect(names.last()).toHaveValue('Ada');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await add.focus();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(count + 2);
+  await expect(names.last()).toBeFocused();
+  await page.keyboard.type('Grace');
+  await expect(names.last()).toHaveValue('Grace');
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people.map((p: { name: string }) => p.name).slice(-2))
+    .toEqual(['Ada', 'Grace']);
+
+  await names.last().blur();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(names.last()).toHaveValue('New person');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(names).toHaveCount(count + 1);
+  await expect(names.last()).toHaveValue('Ada');
+});
+
 test('removing a person by keyboard keeps focus in the chart in both orientations', async ({ page, request }) => {
   const people = ['Ada', 'Ben', 'Cy'];
   const state = {

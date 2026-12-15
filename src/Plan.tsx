@@ -706,10 +706,22 @@ function PlanView({
     });
 
   // Discrete mutations — push undo before each
+  const focusPersonRef = useRef<ID | null>(null);
   const addPerson = (name = 'New person') => {
     pushUndo();
-    setState(s => ({ ...s, people: [...s.people, { id: uid(), name }] }));
+    const id = uid();
+    focusPersonRef.current = id;
+    setState(s => ({ ...s, people: [...s.people, { id, name }] }));
   };
+  // Move focus to a just-added person's name, selected so typing replaces it.
+  useEffect(() => {
+    const id = focusPersonRef.current;
+    if (!id) return;
+    focusPersonRef.current = null;
+    const input = document.querySelector<HTMLInputElement>(`input[data-person-id="${CSS.escape(id)}"]`);
+    input?.focus();
+    input?.select();
+  }, [state.people]);
   const movePerson = (id: ID, dir: -1 | 1) => {
     pushUndo();
     setState(s => {
@@ -2677,6 +2689,7 @@ function Chart(props: {
                 <div className="flex items-center gap-1">
                   <input
                     aria-label="Person name"
+                    data-person-id={person.id}
                     value={person.name}
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onFocus={props.onTextFocus}
@@ -3577,6 +3590,7 @@ function ChartTransposed(props: {
                 <div className="flex items-center gap-1">
                   <input
                     aria-label="Person name"
+                    data-person-id={person.id}
                     value={person.name}
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onFocus={props.onTextFocus}
