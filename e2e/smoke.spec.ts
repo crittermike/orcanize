@@ -2021,7 +2021,15 @@ test('week header releases name their kind and ship date in both orientations', 
   await expect(releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true })).toBeVisible();
 });
 
-test('the +N more releases popover closes when keyboard focus leaves it', async ({ page, request }) => {
+/** A week's header label, like "Jan 5–9". */
+const weekOf = (monday: Date) => {
+  const fri = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4);
+  const m1 = monday.toLocaleString('en-US', { month: 'short' });
+  const m2 = fri.toLocaleString('en-US', { month: 'short' });
+  return m1 === m2 ? `${m1} ${monday.getDate()}–${fri.getDate()}` : `${m1} ${monday.getDate()}–${m2} ${fri.getDate()}`;
+};
+
+test('the +N more releases popover names its week and closes when keyboard focus leaves it', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -2036,8 +2044,10 @@ test('the +N more releases popover closes when keyboard focus leaves it', async 
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Many releases', state } })).json();
 
   await page.goto(`/${slug}`);
-  const more = page.getByRole('button', { name: '+2 more' });
-  const popover = page.getByRole('dialog', { name: 'Releases' });
+  const more = page.getByRole('button', { name: `2 more releases, ${weekOf(monday)}`, exact: true });
+  const popover = page.getByRole('dialog', { name: `Releases, ${weekOf(monday)}`, exact: true });
+  await expect(more).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(more).toHaveText('+2 more');
   await more.focus();
   await page.keyboard.press('Enter');
   await expect(popover.getByRole('button').first()).toBeFocused();
@@ -2046,6 +2056,11 @@ test('the +N more releases popover closes when keyboard focus leaves it', async 
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(more).not.toBeFocused();
   await expect(page.locator(':focus')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await more.click();
+  await expect(popover).toBeVisible();
 });
 
 test('the +N more releases popover fits a window narrower than itself', async ({ page, request }) => {
@@ -2064,8 +2079,8 @@ test('the +N more releases popover fits a window narrower than itself', async ({
 
   await page.setViewportSize({ width: 260, height: 600 });
   await page.goto(`/${slug}`);
-  await page.getByRole('button', { name: '+2 more' }).click();
-  const popover = page.getByRole('dialog', { name: 'Releases' });
+  await page.getByRole('button', { name: /^2 more releases, / }).click();
+  const popover = page.getByRole('dialog', { name: /^Releases, / });
   await expect(popover).toBeVisible();
   await popover.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const box = (await popover.boundingBox())!;
