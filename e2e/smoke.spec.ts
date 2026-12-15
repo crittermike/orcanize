@@ -124,6 +124,81 @@ test('removing a milestone or buffer by keyboard keeps focus in its list', async
   await focused('+ Buffer');
 });
 
+test('descoping or deleting a project by keyboard keeps focus in the projects list', async ({ page, request }) => {
+  const state = {
+    title: 'Project removals',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['Apple', 'Banana', 'Cherry', 'Date'].map((name, i) => ({
+      id: `pr${i}`, name, color: 'blue', driId: null, priority: i + 1,
+    })),
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Project removals', state } })).json();
+  const focused = (name: string) => expect(page.getByRole('button', { name, exact: true }).first()).toBeFocused();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Descope Banana', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Descope Cherry');
+  await page.getByRole('button', { name: 'Delete Date', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Delete Cherry');
+
+  await page.getByRole('button', { name: 'Apple', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const editor = page.getByRole('dialog');
+  await editor.getByRole('button', { name: 'Delete project', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeHidden();
+  await focused('Cherry');
+
+  await page.getByRole('button', { name: 'Delete Cherry', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await focused('+ Add project');
+});
+
+test('deleting a project from its link with the Projects panel collapsed keeps focus in the list', async ({ page, request }) => {
+  const state = {
+    title: 'Collapsed removal',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['Apple', 'Banana'].map((name, i) => ({ id: `pr${i}`, name, color: 'blue', driId: null, priority: i + 1 })),
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Collapsed removal', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-panel-v1', JSON.stringify({ collapsed: true, height: 300 })));
+
+  await page.goto(`/${slug}/p/pr0`);
+  const editor = page.getByRole('dialog');
+  await editor.getByRole('button', { name: 'Delete project', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Banana', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Toggle projects panel' })).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('deleting a descoped project from its link moves focus to Add project', async ({ page, request }) => {
+  const state = {
+    title: 'Descoped removal',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pr0', name: 'Apple', color: 'blue', driId: null, priority: 1 },
+      { id: 'pr1', name: 'Banana', color: 'blue', driId: null, priority: 2, descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped removal', state } })).json();
+
+  await page.goto(`/${slug}/p/pr1`);
+  const editor = page.getByRole('dialog');
+  await editor.getByRole('button', { name: 'Delete project', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('button', { name: '+ Add project', exact: true })).toBeFocused();
+});
+
 test('removing an iteration by keyboard keeps focus on the iteration headers in both orientations', async ({ page, request }) => {
   const state = {
     title: 'Iteration removals',
@@ -1843,6 +1918,46 @@ test('typing an iteration start date applies it once, on Enter or blur, in both 
     await undo.click();
     await expect.poll(starts).toEqual(original);
     await expect(undo).toBeDisabled();
+  }
+});
+
+test('a tabbed-to iteration start date shows a focus ring in both orientations, expanded and collapsed', async ({ page, request }) => {
+  const state = {
+    title: 'Date focus',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [
+      { id: 'i0', startDate: '2026-12-07' },
+      { id: 'i1', startDate: '2026-12-21' },
+    ],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Date focus', state } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+
+  const field = page.getByLabel('Iteration 1 start date', { exact: true });
+  const hasRing = () => field.evaluate(el => getComputedStyle(el.closest('label')!).boxShadow.includes('0px 0px 0px 2px'));
+  const tabFrom = async (name: string) => {
+    await page.getByRole('button', { name, exact: true }).first().focus();
+    await page.keyboard.press('Tab');
+    await expect(field).toBeFocused();
+  };
+
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await tabFrom('Collapse iteration 1');
+    await expect.poll(hasRing).toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(hasRing).toBe(false);
+
+    await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).first().click();
+    await tabFrom('Expand iteration 1');
+    await expect.poll(hasRing).toBe(true);
+    await page.getByRole('button', { name: 'Expand iteration 1', exact: true }).first().click();
   }
 });
 

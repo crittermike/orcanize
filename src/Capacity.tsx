@@ -950,6 +950,7 @@ function InitiativeRow({
           <button
             type="button"
             onClick={onEdit}
+            data-edit-project
             title={`${label} — click to edit`}
             className="inline-flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left"
           >
@@ -1047,6 +1048,7 @@ function InitiativeRow({
             <button
               type="button"
               onClick={onDescope}
+              data-descope-project
               title="Descope (hides from chart, recoverable)"
               aria-label={`Descope ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-amber-50 hover:text-amber-700"
@@ -1061,6 +1063,7 @@ function InitiativeRow({
             <button
               type="button"
               onClick={onDelete}
+              data-delete-project
               title="Delete project and its chart assignments"
               aria-label={`Delete ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-700"
