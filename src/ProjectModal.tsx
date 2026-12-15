@@ -88,7 +88,7 @@ export function ReleaseDatePicker({ value, name, onChange, title = "The date you
           }}
           title="Clear release date"
           aria-label={`Clear release date for ${name}`}
-          className="relative mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+          className="relative mr-1 print:hidden inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
             <path d="m3 3 6 6m0-6-6 6" />
@@ -510,7 +510,7 @@ export function ProjectEditModal(props: {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop/40 dark:bg-backdrop/60 px-4 py-12 backdrop-blur-sm"
+      className="fixed inset-0 z-50 print:hidden flex items-start justify-center overflow-y-auto bg-backdrop/40 dark:bg-backdrop/60 px-4 py-12 backdrop-blur-sm"
       onMouseDown={e => { if (e.target === e.currentTarget) props.onClose(); }}
     >
       <div

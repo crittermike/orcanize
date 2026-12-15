@@ -2000,7 +2000,7 @@ function PasswordDialog(props: {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-backdrop/40 dark:bg-backdrop/60 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] print:hidden flex items-center justify-center bg-backdrop/40 dark:bg-backdrop/60 p-6 backdrop-blur-sm"
       onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}
     >
       <form
@@ -2277,7 +2277,7 @@ function useRunLayout(
 }
 
 const ITER_REVEAL =
-  'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
+  'print:hidden opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
 
 /** An iteration's start-date field. Typed dates apply once, on blur or Enter,
  *  so partial values (Chrome reports one per segment and year digit) never
@@ -2501,7 +2501,7 @@ function Chart(props: {
   return (
     <div
       className={
-        'inline-block min-w-full overflow-clip rounded-2xl border border-ink-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]' +
+        'inline-block min-w-full overflow-clip print:block print:overflow-visible rounded-2xl border border-ink-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]' +
         (extending ? ' select-none' : '')
       }
     >
@@ -2554,7 +2554,7 @@ function Chart(props: {
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                       aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
-                      className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                      className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                     >
                       <Chevron open={!isCollapsed} />
                     </button>
@@ -2722,7 +2722,7 @@ function Chart(props: {
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100">
+                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 print:hidden">
                     <button
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, rowIdx === 1)}
@@ -2744,7 +2744,7 @@ function Chart(props: {
                     danger
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
-                    className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
+                    className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 print:hidden"
                     dataAttrs={{ 'data-remove-person': '' }}
                     onClick={e => {
                       focusAfterPersonRemoval(e, rowIdx);
@@ -3129,7 +3129,7 @@ function ReleasesPopover(props: {
       role="dialog"
       aria-label={props.name}
       onClick={e => e.stopPropagation()}
-      className="anim-pop-in fixed z-50 flex flex-col gap-0.5 overflow-y-auto rounded-xl border border-ink-200 bg-white p-1.5 shadow-2xl"
+      className="anim-pop-in fixed z-50 print:hidden flex flex-col gap-0.5 overflow-y-auto rounded-xl border border-ink-200 bg-white p-1.5 shadow-2xl"
       style={{ top, left, width, maxHeight }}
     >
       {props.releases.map(r => {
@@ -3586,7 +3586,7 @@ function ChartTransposed(props: {
   return (
     <div
       className={
-        'inline-block min-w-full overflow-clip rounded-2xl border border-ink-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] [--iteration-column-width:92px] [--week-column-width:80px] sm:[--iteration-column-width:140px] sm:[--week-column-width:96px]' +
+        'inline-block min-w-full overflow-clip print:block print:overflow-visible rounded-2xl border border-ink-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] [--iteration-column-width:92px] [--week-column-width:80px] sm:[--iteration-column-width:140px] sm:[--week-column-width:96px]' +
         (Object.values(props.releasesByWeek).some(r => r.length > 0) ? ' sm:[--week-column-width:150px]' : '') +
         (extending ? ' select-none' : '')
       }
@@ -3624,7 +3624,7 @@ function ChartTransposed(props: {
                     onBlur={props.onTextBlur}
                     className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100">
+                  <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100 print:hidden">
                     <button
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, colIdx === 1)}
@@ -3646,7 +3646,7 @@ function ChartTransposed(props: {
                     danger
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
-                    className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
+                    className="opacity-0 group-hover/col:opacity-100 focus:opacity-100 print:hidden"
                     dataAttrs={{ 'data-remove-person': '' }}
                     onClick={e => {
                       focusAfterPersonRemoval(e, colIdx);
@@ -3723,7 +3723,7 @@ function ChartTransposed(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                     aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
-                    className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                    className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                   >
                     <Chevron open={!isCollapsed} />
                   </button>
@@ -3791,7 +3791,7 @@ function ChartTransposed(props: {
                   onClick={() => props.toggleIterationCollapsed(iter.id)}
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
-                  className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                  className="print:hidden inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
                 >
                   <Chevron open={!isCollapsed} />
                 </button>
@@ -4419,7 +4419,7 @@ function AssignChip(props: {
             e.stopPropagation();
             props.onOpenMilestones!((e.currentTarget as HTMLElement).getBoundingClientRect());
           }}
-          className="-my-0.5 ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] opacity-0 transition group-hover/chip:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
+          className="-my-0.5 ml-0.5 print:hidden inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] opacity-0 transition group-hover/chip:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
         >
           ◆
         </button>
@@ -4433,7 +4433,7 @@ function AssignChip(props: {
           e.stopPropagation();
           props.onRemove();
         }}
-        className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
+        className="ml-0.5 print:hidden inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
       >
         <span aria-hidden>×</span>
       </button>
@@ -4559,7 +4559,7 @@ function MilestoneMenu(props: {
       aria-label={`Milestones of ${projectLabel(props.project)}`}
       onClick={e => e.stopPropagation()}
       onKeyDown={onMenuKeyDown}
-      className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
+      className="anim-pop-in fixed z-50 print:hidden flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
       style={{ top, left, width, maxHeight }}
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
@@ -4633,7 +4633,7 @@ function ProjectPicker(props: {
   return (
     <div
       ref={ref}
-      className="anim-pop-in fixed z-50 flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
+      className="anim-pop-in fixed z-50 print:hidden flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white shadow-2xl"
       style={{ top, left, width, maxHeight }}
       onBlur={e => {
         // Close when keyboard focus moves outside; focus stays where the user put it.

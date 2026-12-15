@@ -27,7 +27,7 @@ export function CopyMarkdownDialog({ markdown, onClose }: { markdown: string; on
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-backdrop/40 dark:bg-backdrop/60 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] print:hidden flex items-center justify-center bg-backdrop/40 dark:bg-backdrop/60 p-6 backdrop-blur-sm"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div

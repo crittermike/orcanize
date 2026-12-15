@@ -2920,9 +2920,14 @@ for (const transposed of [false, true]) {
     const { slug } = await (await request.post('/api/plans', { data: { name: 'Print' } })).json();
     const plan = (await (await request.get(`/api/plans/${slug}`)).json()).state;
     const people = Array.from({ length: 30 }, (_, i) => ({ id: `pp${i}`, name: `Person ${i + 1}` }));
-    const projects = Array.from({ length: 12 }, (_, i) => ({ id: `pj${i}`, name: `Project ${i + 1}`, color: '#bfdbfe' }));
+    const projects = [
+      ...Array.from({ length: 12 }, (_, i) => ({ id: `pj${i}`, name: `Project ${i + 1}`, color: '#bfdbfe' })),
+      { id: 'pjd', name: 'Shelved', color: '#bfdbfe', descoped: true },
+    ];
+    projects[0] = { ...projects[0], releaseDate: '2026-10-01' } as typeof projects[0];
+    const assignments = [{ id: 'a1', personId: 'pp0', weekId: `${plan.iterations[0].id}:0`, projectId: 'pj0' }];
     const { slug: printSlug } = await (await request.post('/api/plans', {
-      data: { name: 'Print', state: { ...plan, people, projects, assignments: [] } },
+      data: { name: 'Print', state: { ...plan, people, projects, assignments } },
     })).json();
     await page.addInitScript((t) => {
       localStorage.setItem('gantt-maker-dark-v1', '1');
@@ -2931,6 +2936,10 @@ for (const transposed of [false, true]) {
     await page.setViewportSize({ width: 1280, height: 600 });
     await page.goto(`/${printSlug}`);
     await expect(page.getByRole('textbox', { name: 'Person name' }).last()).toHaveValue('Person 30');
+    await page.getByRole('button', { name: /^Descoped/ }).click();
+    await expect(page.getByRole('button', { name: 'Restore Shelved' })).toBeVisible();
+    // A focused hover-reveal control would otherwise show in the printout.
+    await page.getByRole('button', { name: 'Move Person 2 ' + (transposed ? 'left' : 'up') }).focus();
 
     await page.emulateMedia({ media: 'print' });
 
@@ -2944,15 +2953,39 @@ for (const transposed of [false, true]) {
     }
     await expect(page.getByRole('button', { name: /Add project/ })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Delete Project 1' })).toBeHidden();
+    for (const name of [
+      'Collapse iteration 1', 'Remove iteration 1', 'Duplicate iteration 1', 'Add a goal for iteration 1',
+      `Move Person 2 ${transposed ? 'left' : 'up'}`, 'Remove Person 1', 'Clear release date for Project 1',
+      'Reorder Project 1 (drag or use arrow keys)', 'Restore Shelved', 'Delete Shelved',
+    ]) {
+      await expect(page.getByRole('button', { name, exact: true })).toBeHidden();
+    }
+    await expect(page.getByRole('button', { name: /^Remove Project 1 for / })).toBeHidden();
+    await expect(page.getByText('Shelved', { exact: true })).toBeVisible();
+
+    // The chart's card is a block, so a chart taller than a page breaks between rows instead of being clipped.
+    const unbreakable = await page.evaluate(() => [...document.querySelectorAll('#root *')]
+      .filter(el => el.querySelector('table') && ['inline-block', 'inline-flex', 'inline-grid'].includes(getComputedStyle(el).display))
+      .map(el => el.className.toString().slice(0, 60)));
+    expect(unbreakable).toEqual([]);
 
     // Nothing scrolls inside the page, so every person and every project is printed.
     const clipped = await page.evaluate(() => [...document.querySelectorAll('#root *')]
-      .filter(el => el.clientHeight > 100 && el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll', 'hidden'].includes(getComputedStyle(el).overflowY))
+      .filter(el => el.clientHeight > 100 && el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(el).overflowY))
       .map(el => el.className.toString().slice(0, 60)));
     expect(clipped).toEqual([]);
     const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
     expect(pageHeight).toBeGreaterThan(1200);
     await expect(page.getByRole('textbox', { name: 'Person name' })).toHaveCount(30);
     await expect(page.getByText('Project 12', { exact: true })).toBeVisible();
+
+    // An open editor (here from a shared project link) doesn't cover the printout, backdrop included.
+    await page.goto(`/${printSlug}/p/pj0`);
+    await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+    await expect(page.locator('[role="dialog"]')).toBeHidden();
+    const overlays = await page.evaluate(() => [...document.querySelectorAll('body *')]
+      .filter(el => getComputedStyle(el).position === 'fixed' && el.getBoundingClientRect().height > 0)
+      .map(el => el.className.toString().slice(0, 60)));
+    expect(overlays).toEqual([]);
   });
 }

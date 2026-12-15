@@ -214,7 +214,7 @@ function BarRow({
       </span>
       {hovered && tooltipBox && (
         <div
-          className="pointer-events-none fixed z-50 whitespace-nowrap rounded-md bg-ink-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg"
+          className="pointer-events-none fixed z-50 print:hidden whitespace-nowrap rounded-md bg-ink-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg"
           style={{
             left: tooltipBox.left,
             top: tooltipBox.top,
@@ -413,7 +413,7 @@ export function QuarterModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop/40 dark:bg-backdrop/60 px-4 py-10 backdrop-blur-sm"
+      className="fixed inset-0 z-50 print:hidden flex items-start justify-center overflow-y-auto bg-backdrop/40 dark:bg-backdrop/60 px-4 py-10 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -707,7 +707,9 @@ export function PrioritizationTable({
   if (initiatives.length === 0) {
     return (
       <div className="px-6 py-12 text-center text-[13px] text-ink-500">
-        No projects yet. Click{' '}
+        No projects yet.
+        <span className="print:hidden">
+        {' '}Click{' '}
         <button
           type="button"
           onClick={addInitiative}
@@ -716,6 +718,7 @@ export function PrioritizationTable({
           + Add project
         </button>{' '}
         to start.
+        </span>
       </div>
     );
   }
@@ -923,7 +926,7 @@ function InitiativeRow({
                 e.dataTransfer.effectAllowed = 'move';
                 onDragStart();
               }}
-              className="cursor-grab text-ink-300 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
+              className="cursor-grab print:hidden text-ink-300 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
             >
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden>
                 <g fill="currentColor">
@@ -1125,7 +1128,7 @@ export function DescopedDrawer({
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
                 aria-label={`Restore ${projectLabel(p)}`}
-                className="inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                className="print:hidden inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
               >
                 ↩ Restore
               </button>
@@ -1134,7 +1137,7 @@ export function DescopedDrawer({
                 onClick={() => removeInitiative(p.id)}
                 title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
+                className="print:hidden inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 ×
               </button>
