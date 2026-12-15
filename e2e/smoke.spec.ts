@@ -64,6 +64,27 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await expect(toast).not.toContainText('"');
 });
 
+test('a plan URL with capital letters opens the lowercase plan and keeps the project ID', async ({ page, request }) => {
+  const state = {
+    title: 'Mixed case',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'PrX', name: 'Capital project', color: 'blue', driId: null }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Mixed case', state } })).json();
+  const upper = slug.toUpperCase();
+
+  await page.goto(`/${upper}?view=x`);
+  await expect(page.getByRole('textbox', { name: 'Plan name' })).toHaveValue('Mixed case');
+  await expect(page).toHaveURL(new RegExp(`/${slug}\\?view=x$`));
+
+  await page.goto(`/${upper}/p/PrX`);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('Capital project');
+  await expect(page).toHaveURL(new RegExp(`/${slug}/p/PrX$`));
+});
+
 test('removing a milestone or buffer by keyboard keeps focus in its list', async ({ page, request }) => {
   const state = {
     title: 'Removals',
