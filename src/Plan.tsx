@@ -35,6 +35,7 @@ import {
 import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
+import { CopyMarkdownDialog } from './CopyMarkdownDialog';
 import { canUndoToast, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
@@ -1120,6 +1121,8 @@ function PlanView({
   // set up capacity, they probably want to see the over/under-capacity cut line.
   const [showWhatFits, setShowWhatFits] = useState<boolean>(() => !!state.quarter);
   const [copiedMd, setCopiedMd] = useState(false);
+  const [markdownToCopy, setMarkdownToCopy] = useState<string | null>(null);
+  const closeCopyMarkdown = useCallback(() => setMarkdownToCopy(null), []);
   const copiedMdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (copiedMdTimer.current) clearTimeout(copiedMdTimer.current);
@@ -1155,8 +1158,8 @@ function PlanView({
         setCopiedMd(false);
       }, 1800);
     } catch {
-      // Fallback: open prompt with text selected
-      window.prompt('Copy plan markdown:', md);
+      // The clipboard is missing or denied: show the Markdown, selected, to copy by hand.
+      setMarkdownToCopy(md);
     }
   }, [state, cap, activeInitiatives, descopedInitiatives]);
   const downloadReleaseIcs = useCallback(() => {
@@ -1671,6 +1674,9 @@ function PlanView({
         onClose={() => setPasswordDialog(null)}
         changePassword={changePassword}
       />
+    )}
+    {markdownToCopy !== null && (
+      <CopyMarkdownDialog markdown={markdownToCopy} onClose={closeCopyMarkdown} />
     )}
     {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
       <UndoToast
