@@ -1557,7 +1557,7 @@ function PlanView({
                     setIsAddingProject(true);
                     setEditingProjectId(id);
                   }}
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand-600 px-3 text-[12px] font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand-600 px-3 text-[12px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98]"
                 >
                   <span className="text-[14px] leading-none">+</span> Add project
                 </button>
