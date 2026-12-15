@@ -2627,7 +2627,7 @@ function Chart(props: {
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                       aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
-                      className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                     >
                       <Chevron open={!isCollapsed} />
                     </button>
@@ -3796,7 +3796,7 @@ function ChartTransposed(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                     aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
-                    className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                    className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                   >
                     <Chevron open={!isCollapsed} />
                   </button>
@@ -3864,7 +3864,7 @@ function ChartTransposed(props: {
                   onClick={() => props.toggleIterationCollapsed(iter.id)}
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
-                  className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                  className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                 >
                   <Chevron open={!isCollapsed} />
                 </button>
