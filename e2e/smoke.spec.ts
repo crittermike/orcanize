@@ -2100,3 +2100,20 @@ test('the current iteration’s Now badge has readable contrast in both orientat
     await page.getByRole('button', { name: 'People as rows' }).click();
   }
 });
+
+test('the current week moves to the next week at midnight while the tab stays open', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Midnight' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const [y, m, d] = (state.iterations[0].startDate as string).split('-').map(Number);
+  // 23:00 local on the Sunday that ends the first iteration's first week.
+  await page.clock.install({ time: new Date(y, m - 1, d + 6, 23, 0) });
+
+  await page.goto(`/${slug}`);
+  const current = page.locator('thead [aria-current="date"]');
+  await expect(current).toHaveCount(1);
+  const firstWeek = await current.textContent();
+
+  await page.clock.fastForward('02:00:00');
+  await expect(current).not.toHaveText(firstWeek ?? '');
+  await expect(current).toHaveCount(1);
+});
