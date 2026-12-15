@@ -105,6 +105,7 @@ test('removing a milestone or buffer by keyboard keeps focus in its list', async
 
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
   const planName = page.getByRole('textbox', { name: 'Create a new plan' });
   await expect(planName).toBeVisible();
   await page.locator('body').click({ position: { x: 1, y: 1 } });

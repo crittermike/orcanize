@@ -100,7 +100,7 @@ export function Home() {
       <div className="mx-auto flex min-h-screen max-w-2xl flex-col items-stretch gap-10 px-6 py-16">
         <header className="text-center">
           <h1 className="text-[28px] font-semibold tracking-tight text-ink-900">
-            Allocation Planner
+            Orcanize
           </h1>
         </header>
 
