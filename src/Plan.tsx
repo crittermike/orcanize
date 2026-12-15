@@ -3250,7 +3250,7 @@ function WeekNoteTextarea(props: {
 /* ---- tiny inline markdown renderer (no deps) ---- */
 
 const linkClass =
-  'text-brand-600 underline decoration-brand-300 underline-offset-2 hover:text-brand-700 hover:decoration-brand-500';
+  'text-brand-600 dark:text-brand-300 underline decoration-brand-300 underline-offset-2 hover:text-brand-700 hover:decoration-brand-500';
 
 function MarkdownText({ text }: { text: string }) {
   const lines = text.split('\n');
@@ -4063,10 +4063,10 @@ function Cell(props: {
         {props.assignments.length === 0 && !props.extendPreviewProject && (
           <span
             className={
-              'pointer-events-none w-full select-none text-center text-ink-300 transition ' +
+              'pointer-events-none w-full select-none text-center transition ' +
               (hover
-                ? 'text-[11px] italic font-medium text-brand-600 opacity-100'
-                : 'text-[18px] font-light opacity-0 group-hover/cell:opacity-60')
+                ? 'text-[11px] italic font-medium text-brand-600 dark:text-brand-300 opacity-100'
+                : 'text-[18px] font-light text-ink-300 opacity-0 group-hover/cell:opacity-60')
             }
           >
             {hover ? 'drop here' : '+'}
@@ -4463,7 +4463,7 @@ function MilestoneMenu(props: {
           (selected ? 'bg-brand-50 font-semibold text-ink-900' : 'text-ink-700')
         }
       >
-        <span className="w-3 shrink-0 text-center text-[11px] text-brand-600" aria-hidden>{selected ? '✓' : ''}</span>
+        <span className="w-3 shrink-0 text-center text-[11px] text-brand-600 dark:text-brand-300" aria-hidden>{selected ? '✓' : ''}</span>
         <span className={'truncate' + (id ? '' : ' italic text-ink-500')}>{label}</span>
         {extra}
       </button>

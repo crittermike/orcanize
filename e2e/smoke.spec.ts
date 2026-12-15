@@ -986,6 +986,78 @@ for (const dark of [false, true]) {
   });
 }
 
+const contrast = (el: Element) => {
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const parse = (c: string) => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = c;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const luminance = (c: string) => {
+    const [r, g, b] = parse(c).slice(0, 3).map(v => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  let bg = 'rgb(255, 255, 255)';
+  for (let n: Element | null = el; n; n = n.parentElement) {
+    const c = getComputedStyle(n).backgroundColor;
+    if (parse(c)[3] === 1) { bg = c; break; }
+  }
+  const text = getComputedStyle(el).color;
+  const [hi, lo] = [luminance(text), luminance(bg)].sort((a, b) => b - a);
+  return { ratio: (hi + 0.05) / (lo + 0.05), label: `${text} on ${bg}` };
+};
+
+for (const dark of [false, true]) {
+  test(`violet text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Violet contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }] }],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
+      weekNotes: { 'i1:0': '[spec](https://example.com)' },
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Violet contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    const link = await page.locator('a[href^="https://example.com"]').first().evaluate(contrast);
+    expect(link.ratio, link.label).toBeGreaterThan(4.5);
+
+    const empty = page.locator('td[data-cell][data-wid="i1:1"]').first();
+    const dataTransfer = await page.evaluateHandle(() => {
+      const dt = new DataTransfer();
+      dt.setData('application/x-project', 'x');
+      return dt;
+    });
+    await empty.dispatchEvent('dragover', { dataTransfer });
+    const hint = empty.getByText('drop here');
+    await expect(hint).toBeVisible();
+    // The hint fades in with a color transition.
+    await expect.poll(async () => (await hint.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    await empty.dispatchEvent('dragleave');
+
+    await page.getByRole('button', { name: /^Change milestone of Exports/ }).first().click();
+    const check = page.getByRole('menuitemradio', { name: 'Beta' }).getByText('✓');
+    await expect(check).toBeVisible();
+    const tick = await check.evaluate(contrast);
+    expect(tick.ratio, tick.label).toBeGreaterThan(4.5);
+    await page.keyboard.press('Escape');
+
+    await page.goto(`/${slug}/p/x`);
+    const add = await page.getByRole('button', { name: '+ Add milestone' }).evaluate(contrast);
+    expect(add.ratio, add.label).toBeGreaterThan(4.5);
+  });
+}
+
 test('primary violet buttons keep white text in dark mode, also on hover', async ({ page, request }) => {
   const state = {
     title: 'Dark buttons',
@@ -1051,31 +1123,6 @@ for (const dark of [false, true]) {
     };
     const { slug } = await (await request.post('/api/plans', { data: { name: 'Danger contrast', state } })).json();
     await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
-    const contrast = (el: Element) => {
-      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-      const parse = (c: string) => {
-        ctx.clearRect(0, 0, 1, 1);
-        ctx.fillStyle = c;
-        ctx.fillRect(0, 0, 1, 1);
-        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-        return [r, g, b, a / 255];
-      };
-      const luminance = (c: string) => {
-        const [r, g, b] = parse(c).slice(0, 3).map(v => {
-          const x = v / 255;
-          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      };
-      let bg = 'rgb(255, 255, 255)';
-      for (let n: Element | null = el; n; n = n.parentElement) {
-        const c = getComputedStyle(n).backgroundColor;
-        if (parse(c)[3] === 1) { bg = c; break; }
-      }
-      const text = getComputedStyle(el).color;
-      const [hi, lo] = [luminance(text), luminance(bg)].sort((a, b) => b - a);
-      return { ratio: (hi + 0.05) / (lo + 0.05), label: `${text} on ${bg}` };
-    };
 
     await page.goto(`/${slug}`);
     await expect(page.locator('input[value="Ada"]')).toBeVisible();

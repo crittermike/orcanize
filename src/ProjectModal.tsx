@@ -409,7 +409,7 @@ function MilestonesSection(props: {
           focusNew.current = true;
           props.onAdd([{ name: '' }]);
         }}
-        className="self-start rounded-md px-1.5 py-1 text-[12px] font-medium text-brand-600 transition hover:bg-brand-50"
+        className="self-start rounded-md px-1.5 py-1 text-[12px] font-medium text-brand-600 dark:text-brand-300 transition hover:bg-brand-50"
       >
         + Add milestone
       </button>
