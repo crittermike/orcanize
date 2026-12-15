@@ -159,6 +159,13 @@ test('fmtNum rounds to one decimal by default', () => {
   assert.equal(fmtNum(0.333), '0.3');
 });
 
+test('fmtNum rounds negative halves away from zero, like positive ones', () => {
+  assert.equal(fmtNum(0.25), '0.3');
+  assert.equal(fmtNum(-0.25), '-0.3');
+  assert.equal(fmtNum(-1.25), '-1.3');
+  assert.equal(fmtNum(-0.04), '0');
+});
+
 test('fmtNum honors a custom maxDecimals', () => {
   assert.equal(fmtNum(1.234, 2), '1.23');
   assert.equal(fmtNum(1.6, 0), '2');

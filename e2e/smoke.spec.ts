@@ -995,16 +995,16 @@ const contrast = (el: Element) => {
 };
 
 for (const dark of [false, true]) {
-  test(`violet link text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+  test(`violet text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const monday = new Date();
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
     const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
     const state = {
       title: 'Violet contrast',
       people: [{ id: 'p1', name: 'Ada' }],
-      projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+      projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }] }],
       iterations: [{ id: 'i1', startDate }],
-      assignments: [],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
       weekNotes: { 'i1:0': '[spec](https://example.com)' },
     };
     const { slug } = await (await request.post('/api/plans', { data: { name: 'Violet contrast', state } })).json();
@@ -1014,11 +1014,85 @@ for (const dark of [false, true]) {
     const link = await page.locator('a[href^="https://example.com"]').first().evaluate(contrast);
     expect(link.ratio, link.label).toBeGreaterThan(4.5);
 
+    const empty = page.locator('td[data-cell][data-wid="i1:1"]').first();
+    const dataTransfer = await page.evaluateHandle(() => {
+      const dt = new DataTransfer();
+      dt.setData('application/x-project', 'x');
+      return dt;
+    });
+    await empty.dispatchEvent('dragover', { dataTransfer });
+    const hint = empty.getByText('drop here');
+    await expect(hint).toBeVisible();
+    // The hint fades in with a color transition.
+    await expect.poll(async () => (await hint.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    await empty.dispatchEvent('dragleave');
+
+    await page.getByRole('button', { name: /^Change milestone of Exports/ }).first().click();
+    const check = page.getByRole('menuitemradio', { name: 'Beta' }).getByText('✓');
+    await expect(check).toBeVisible();
+    const tick = await check.evaluate(contrast);
+    expect(tick.ratio, tick.label).toBeGreaterThan(4.5);
+    await page.keyboard.press('Escape');
+
     await page.goto(`/${slug}/p/x`);
     const add = await page.getByRole('button', { name: '+ Add milestone' }).evaluate(contrast);
     expect(add.ratio, add.label).toBeGreaterThan(4.5);
   });
 }
+
+test('primary violet buttons keep white text in dark mode, also on hover', async ({ page, request }) => {
+  const state = {
+    title: 'Dark buttons',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', estimateEM: 3 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark buttons', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  const luminance = (color: string) => {
+    const [r, g, b] = color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number).map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  // Solid buttons report their fill in backgroundColor; gradients in backgroundImage (every stop must pass).
+  const minWhiteContrast = (button: import('@playwright/test').Locator) => button
+    .evaluate(el => {
+      const s = getComputedStyle(el);
+      return { text: s.color, bg: s.backgroundColor, image: s.backgroundImage };
+    })
+    .then(({ text, bg, image }) => {
+      expect(text).toBe('rgb(255, 255, 255)');
+      const stops = image === 'none' ? [bg] : image.match(/rgba?\([^)]*\)/g)!;
+      return Math.min(...stops.map(c => 1.05 / (luminance(c) + 0.05)));
+    });
+  const expectWhiteOnDark = async (button: import('@playwright/test').Locator) => {
+    expect(await minWhiteContrast(button)).toBeGreaterThan(4.5);
+    await button.hover();
+    await expect.poll(() => minWhiteContrast(button)).toBeGreaterThan(4.5);
+  };
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await expectWhiteOnDark(page.getByRole('button', { name: '+ Add project' }).first());
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const quarter = page.getByRole('dialog', { name: 'Quarter' });
+  await expectWhiteOnDark(quarter.getByRole('button', { name: 'Done', exact: true }));
+  await quarter.getByRole('button', { name: 'Done', exact: true }).click();
+
+  await page.goto(`/${slug}/p/x`);
+  const chip = page.getByRole('group', { name: 'Estimated EM' }).getByRole('button', { name: '3 EM', exact: true });
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expectWhiteOnDark(chip);
+
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Create a new plan' }).fill('Dark create');
+  await expectWhiteOnDark(page.getByRole('button', { name: 'Create plan' }));
+});
 
 for (const dark of [false, true]) {
   test(`the danger menu item and Delete project text are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {

@@ -140,7 +140,9 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
 /** Format an EM/week number for compact display. */
 export function fmtNum(n: number, maxDecimals = 1): string {
   if (!Number.isFinite(n)) return '—';
-  const rounded = Math.round(n * Math.pow(10, maxDecimals)) / Math.pow(10, maxDecimals);
+  const f = Math.pow(10, maxDecimals);
+  // Round halves away from zero so a negative gap rounds like a positive one.
+  const rounded = (Math.sign(n) * Math.round(Math.abs(n) * f)) / f || 0;
   if (Number.isInteger(rounded)) return `${rounded}`;
   return rounded.toString();
 }

@@ -116,7 +116,7 @@ export function Home() {
             <button
               type="submit"
               disabled={!name.trim() || submitting}
-              className="inline-flex h-[42px] items-center justify-center gap-1 rounded-lg bg-gradient-to-b from-brand-600 to-brand-700 px-5 text-[14px] font-semibold text-white shadow-sm transition enabled:hover:from-brand-700 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-[42px] items-center justify-center gap-1 rounded-lg bg-gradient-to-b from-brand-600 to-[#6d28d9] px-5 text-[14px] font-semibold text-[#fff] shadow-sm transition enabled:hover:from-[#6d28d9] enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? 'Creating…' : 'Create plan'}
             </button>

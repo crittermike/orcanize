@@ -26,6 +26,7 @@ import {
   removeMilestone as removeMilestoneFromState,
   projectLabel,
   filterPickerProjects,
+  noReleasesMessage,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
   withAssignmentAdded,
@@ -1159,7 +1160,7 @@ function PlanView({
       projects: state.projects,
     });
     if (ics === null) {
-      window.alert('No project or milestone has a ship date yet. Set one in a project’s editor, then download the calendar.');
+      window.alert(noReleasesMessage(state.projects));
       return;
     }
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
@@ -1557,7 +1558,7 @@ function PlanView({
                     setIsAddingProject(true);
                     setEditingProjectId(id);
                   }}
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand-600 px-3 text-[12px] font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand-600 px-3 text-[12px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98]"
                 >
                   <span className="text-[14px] leading-none">+</span> Add project
                 </button>
@@ -4060,10 +4061,10 @@ function Cell(props: {
         {props.assignments.length === 0 && !props.extendPreviewProject && (
           <span
             className={
-              'pointer-events-none w-full select-none text-center text-ink-300 transition ' +
+              'pointer-events-none w-full select-none text-center transition ' +
               (hover
                 ? 'text-[11px] italic font-medium text-brand-600 dark:text-brand-300 opacity-100'
-                : 'text-[18px] font-light opacity-0 group-hover/cell:opacity-60')
+                : 'text-[18px] font-light text-ink-300 opacity-0 group-hover/cell:opacity-60')
             }
           >
             {hover ? 'drop here' : '+'}
