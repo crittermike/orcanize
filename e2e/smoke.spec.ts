@@ -1449,6 +1449,45 @@ test('the estimated EM picker names its chips and marks the selected one', async
   await expect(group.getByRole('button', { name: '1.5 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('clearing a release date or estimate keeps keyboard focus next to it', async ({ page, request }) => {
+  const state = {
+    title: 'Clear focus',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'x', name: 'Exports', color: 'blue', estimateEM: 3, releaseDate: '2026-02-06', milestones: [{ id: 'm1', name: 'Beta', releaseDate: '2026-01-30' }] },
+      { id: 'y', name: 'Imports', color: 'green', releaseDate: '2026-02-13' },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Clear focus', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const panelClear = page.getByRole('button', { name: 'Clear release date for Imports', exact: true });
+  await panelClear.focus();
+  await panelClear.press('Enter');
+  await expect(page.getByRole('button', { name: 'Release date for Imports: none', exact: true })).toBeFocused();
+
+  await page.goto(`/${slug}/p/x`);
+  const dialog = page.getByRole('dialog', { name: 'Exports' });
+  const projectClear = dialog.getByRole('button', { name: 'Clear release date for Exports', exact: true });
+  await projectClear.focus();
+  await projectClear.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Release date for Exports: none', exact: true })).toBeFocused();
+
+  const milestoneClear = dialog.getByRole('button', { name: 'Clear release date for Exports · Beta', exact: true });
+  await milestoneClear.focus();
+  await milestoneClear.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Release date for Exports · Beta: none', exact: true })).toBeFocused();
+
+  const group = dialog.getByRole('group', { name: 'Estimated EM' });
+  const estimateClear = group.getByRole('button', { name: 'Clear estimate' });
+  await estimateClear.focus();
+  await estimateClear.press('Enter');
+  await expect(group.getByRole('button', { name: '3 EM', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(group.getByRole('spinbutton', { name: 'Custom estimate in EM' })).toBeFocused();
+});
+
 test('malformed custom EM input puts back the saved estimate', async ({ page, request }) => {
   const state = {
     title: 'Estimate',

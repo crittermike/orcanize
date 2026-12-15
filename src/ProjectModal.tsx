@@ -35,6 +35,7 @@ export function ReleaseDatePicker({ value, name, onChange, title = "The date you
   title?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const openPicker = () => {
     const input = inputRef.current;
     if (!input) return;
@@ -59,6 +60,7 @@ export function ReleaseDatePicker({ value, name, onChange, title = "The date you
         className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
       />
       <button
+        ref={buttonRef}
         type="button"
         onClick={openPicker}
         title={title}
@@ -77,7 +79,11 @@ export function ReleaseDatePicker({ value, name, onChange, title = "The date you
       {value && (
         <button
           type="button"
-          onClick={() => onChange(undefined)}
+          onClick={() => {
+            // The clear button unmounts, so keep keyboard focus on the date button.
+            buttonRef.current?.focus();
+            onChange(undefined);
+          }}
           title="Clear release date"
           aria-label={`Clear release date for ${name}`}
           className="relative mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
@@ -183,6 +189,7 @@ function EmPicker({
   labelledBy?: string;
 }) {
   const [customStr, setCustomStr] = useState<string>(() => customEmText(value, EM_CHIPS));
+  const customRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setCustomStr(customEmText(value, EM_CHIPS));
   }, [value]);
@@ -221,6 +228,7 @@ function EmPicker({
           </button>
         ))}
         <input
+          ref={customRef}
           type="number"
           step={0.5}
           min={0}
@@ -246,7 +254,11 @@ function EmPicker({
         {value != null && (
           <button
             type="button"
-            onClick={() => onChange(undefined)}
+            onClick={() => {
+              // The clear button unmounts, so keep keyboard focus on the custom box.
+              customRef.current?.focus();
+              onChange(undefined);
+            }}
             title="Clear estimate"
             aria-label="Clear estimate"
             className="ml-1 inline-flex h-7 items-center rounded border border-transparent px-1.5 text-[11px] text-ink-400 hover:border-ink-200 hover:text-ink-700"
