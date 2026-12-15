@@ -2454,7 +2454,7 @@ function Chart(props: {
                     </span>
                     {isCurrent && (
                       <span
-                        className="rounded-full bg-amber-500 px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.08em] text-[#fff]"
+                        className="rounded-full bg-[#b45309] px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.08em] text-[#fff]"
                         title="Today is in this iteration"
                       >
                         Now
@@ -3573,7 +3573,7 @@ function ChartTransposed(props: {
                   <span>Iter {iterIdx + 1}</span>
                   {isCurrent && (
                     <span
-                      className="rounded-full bg-amber-500 px-1.5 py-px text-[8px] font-bold uppercase tracking-[0.08em] text-[#fff]"
+                      className="rounded-full bg-[#b45309] px-1.5 py-px text-[8px] font-bold uppercase tracking-[0.08em] text-[#fff]"
                       title="Today is in this iteration"
                     >
                       Now
@@ -3642,7 +3642,7 @@ function ChartTransposed(props: {
                 <span>Iter {iterIdx + 1}</span>
                 {isCurrent && (
                   <span
-                    className="rounded-full bg-amber-500 px-1.5 py-px text-[8px] font-bold uppercase tracking-[0.08em] text-[#fff]"
+                    className="rounded-full bg-[#b45309] px-1.5 py-px text-[8px] font-bold uppercase tracking-[0.08em] text-[#fff]"
                     title="Today is in this iteration"
                   >
                     Now
