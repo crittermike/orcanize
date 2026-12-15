@@ -4,7 +4,9 @@ import type { Project } from './types.ts';
 
 /* iCalendar (RFC 5545) export of the plan's project and milestone ship dates:
  * one all-day event per release from scheduledReleases. UIDs are stable per
- * project/milestone so re-importing updates moved dates in most calendar apps. */
+ * project/milestone so re-importing updates moved dates in most calendar apps.
+ * Returns null when nothing has a ship date, so callers can say so instead
+ * of downloading an empty calendar. */
 
 /** Escape a TEXT value: backslash, semicolon, comma and newlines. */
 export function escapeIcsText(s: string): string {
@@ -50,7 +52,9 @@ export function exportReleasesIcs(opts: {
   planUrl: string;
   projects: Project[];
   now?: Date;
-}): string {
+}): string | null {
+  const releases = scheduledReleases(opts.projects);
+  if (releases.length === 0) return null;
   const stamp = icsTimestamp(opts.now ?? new Date());
   const lines: string[] = [
     'BEGIN:VCALENDAR',
@@ -60,7 +64,7 @@ export function exportReleasesIcs(opts: {
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapeIcsText(`${opts.title.trim() || opts.slug} releases`)}`,
   ];
-  for (const r of scheduledReleases(opts.projects)) {
+  for (const r of releases) {
     const name = r.project.name.trim() || 'Untitled project';
     const summary = r.milestone ? `${name} — ${milestoneLabel(r.milestone)} ships` : `${name} ships`;
     const link = safeHref(r.milestone?.url) ?? safeHref(r.project.url);

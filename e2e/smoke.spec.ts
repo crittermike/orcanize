@@ -906,6 +906,21 @@ test('the overflow menu exposes its open state and Escape returns focus to it', 
   await expect(trigger).toBeFocused();
 });
 
+test('the release calendar says so instead of downloading when nothing has a ship date', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'No releases' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  let downloaded = false;
+  page.on('download', () => { downloaded = true; });
+  let message = '';
+  page.once('dialog', dialog => { message = dialog.message(); void dialog.accept(); });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Download release calendar (.ics)' }).click();
+  await expect.poll(() => message).toContain('No project or milestone has a ship date yet');
+  expect(downloaded).toBe(false);
+});
+
 test('a plan name left blank goes back to its name without an undo step', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Q1 plan' } })).json();
   const titleOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.title;
