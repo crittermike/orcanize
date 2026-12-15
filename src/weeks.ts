@@ -47,3 +47,11 @@ export function completeDateInput(value: string): string | null {
   if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
   return value;
 }
+
+/** Milliseconds from `now` until the next local midnight. Builds the target
+ *  from calendar fields, so a DST change that day can't make it fire an hour
+ *  early or late. */
+export function msUntilNextDay(now: Date): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime();
+}

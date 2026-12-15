@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeDateInput, currentWeekId, withIterationStart } from '../src/weeks.ts';
+import { completeDateInput, currentWeekId, msUntilNextDay, withIterationStart } from '../src/weeks.ts';
 
 const weeks = [
   { id: 'it0:0', startDate: '2026-10-12' },
@@ -59,4 +59,12 @@ test('withIterationStart moves every iteration when the week changes', () => {
     { id: 'a', startDate: '2027-03-22' },
     { id: 'b', startDate: '2027-04-05' },
   ]);
+});
+
+test('msUntilNextDay counts down to the next local midnight', () => {
+  assert.equal(msUntilNextDay(new Date(2026, 11, 14, 0, 0, 0, 0)), 24 * 60 * 60 * 1000);
+  assert.equal(msUntilNextDay(new Date(2026, 11, 14, 23, 59, 59, 500)), 500);
+  const lateSunday = new Date(2026, 11, 13, 22, 30);
+  const monday = new Date(lateSunday.getTime() + msUntilNextDay(lateSunday));
+  assert.deepEqual([monday.getDate(), monday.getHours(), monday.getMinutes()], [14, 0, 0]);
 });

@@ -39,6 +39,7 @@ import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry 
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { completeDateInput, currentWeekId as findCurrentWeekId, withIterationStart } from './weeks';
+import { useToday } from './useToday';
 import { COLORS, darkBgFor, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
@@ -496,21 +497,22 @@ function PlanView({
     () => groupReleasesByWeek(state.projects, allWeeks, releaseForecasts),
     [state.projects, allWeeks, releaseForecasts],
   );
+  const today = useToday();
   const iterationToneById = useMemo(() => {
-    const today = startOfToday();
+    const todayDate = parseISODate(today);
     const tones: Record<ID, IterationTone> = {};
     for (const iter of state.iterations) {
-      tones[iter.id] = iterationTone(iter, today);
+      tones[iter.id] = iterationTone(iter, todayDate);
     }
     return tones;
-  }, [state.iterations]);
+  }, [state.iterations, today]);
   const currentIterationId = useMemo<ID | null>(
     () => state.iterations.find(iter => iterationToneById[iter.id] === 'current')?.id ?? null,
     [iterationToneById, state.iterations],
   );
   const currentWeekId = useMemo(
-    () => findCurrentWeekId(allWeeks, toISODate(startOfToday())),
-    [allWeeks],
+    () => findCurrentWeekId(allWeeks, today),
+    [allWeeks, today],
   );
   const cap = useMemo(() => deriveCapacity(state), [state]);
 
