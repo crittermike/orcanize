@@ -1,4 +1,4 @@
-# Allocation Planner
+# Orcanize
 
 A lightweight, real-time team allocation grid. People on rows, two-week iterations on columns, colored project chips in each cell. Live multi-user editing — share the URL, anyone with the link can edit.
 
