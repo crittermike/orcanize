@@ -1379,6 +1379,63 @@ test('the projects table numbers active projects by position after a descope', a
   await expect(bravo.getByRole('button', { name: 'Delete Bravo', exact: true })).toBeVisible();
 });
 
+test('restoring or deleting a descoped project keeps keyboard focus', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped focus' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const project = (id: string, name: string, extra: object) => ({ id, name, color: 'blue', driId: null, ...extra });
+  const next = {
+    ...state,
+    projects: [
+      project('a', 'Alpha', { descoped: true }),
+      project('b', 'Bravo', { descoped: true }),
+      project('c', 'Charlie', { descoped: true }),
+      project('d', 'Delta', { priority: 1 }),
+    ],
+  };
+
+  await page.goto('/');
+  await page.evaluate(
+    ({ slug, next }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+        ws.onmessage = e => {
+          if (JSON.parse(e.data).type !== 'hello') return;
+          ws.send(JSON.stringify({ type: 'update', state: next }));
+          ws.close();
+          resolve();
+        };
+        ws.onerror = () => reject(new Error('ws error'));
+      }),
+    { slug, next },
+  );
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.length)
+    .toBe(4);
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+
+  await page.getByRole('button', { name: 'Restore Alpha', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Restore Bravo', exact: true })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Delete Charlie', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Delete Bravo', exact: true })).toBeFocused();
+
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Descope Bravo', exact: true })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Descope Bravo', exact: true }).click();
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+  await page.getByRole('button', { name: 'Delete Bravo', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^\+ Add project$/ })).toBeFocused();
+});
+
 test('projects reorder by priority with the arrow keys on their handle', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keyboard priority' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();

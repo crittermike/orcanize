@@ -48,6 +48,7 @@ import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH } from './planName';
 import { useModalFocus } from './useModalFocus';
+import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
@@ -1132,6 +1133,28 @@ function PlanView({
     [state.projects],
   );
   const unrankedCount = activeInitiatives.filter(p => p.priority == null).length;
+  const addProjectButtonRef = useRef<HTMLButtonElement>(null);
+  /** A descoped project just restored or deleted from the Descoped drawer, so focus can move to what took its place. */
+  const descopedRemoval = useRef<{ index: number; action: 'restore' | 'delete'; id: ID } | null>(null);
+  useEffect(() => {
+    const removal = descopedRemoval.current;
+    if (!removal) return;
+    descopedRemoval.current = null;
+    const fallback = removal.action === 'restore'
+      ? document.querySelector<HTMLElement>(`[data-descope-project="${CSS.escape(removal.id)}"]`)
+      : addProjectButtonRef.current;
+    focusAfterRemoval(
+      document.querySelector('[data-descoped-drawer]'),
+      removal.action === 'restore' ? 'button[data-restore-descoped]' : 'button[data-delete-descoped]',
+      removal.index,
+      fallback,
+    );
+  }, [descopedInitiatives.length]);
+  const removeDescoped = (action: 'restore' | 'delete', id: ID) => {
+    descopedRemoval.current = { index: descopedInitiatives.findIndex(p => p.id === id), action, id };
+    if (action === 'restore') restoreProject(id);
+    else removeProject(id);
+  };
   const fitMarkerIndex = useMemo(
     () => fitCutoffIndex(activeInitiatives, p => p.estimateEM ?? 0, cap.capacityEM, cap.hasConfiguredQuarter),
     [activeInitiatives, cap.capacityEM, cap.hasConfiguredQuarter],
@@ -1555,6 +1578,7 @@ function PlanView({
                 </label>
                 <button
                   type="button"
+                  ref={addProjectButtonRef}
                   onClick={() => {
                     const id = addProject();
                     setIsAddingProject(true);
@@ -1607,8 +1631,8 @@ function PlanView({
               {descopedInitiatives.length > 0 && (
                 <DescopedDrawer
                   descoped={descopedInitiatives}
-                  restoreInitiative={restoreProject}
-                  removeInitiative={removeProject}
+                  restoreInitiative={id => removeDescoped('restore', id)}
+                  removeInitiative={id => removeDescoped('delete', id)}
                 />
               )}
             </div>
