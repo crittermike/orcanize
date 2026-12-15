@@ -124,6 +124,37 @@ test('removing a milestone or buffer by keyboard keeps focus in its list', async
   await focused('+ Buffer');
 });
 
+test('removing an iteration by keyboard keeps focus on the iteration headers in both orientations', async ({ page, request }) => {
+  const state = {
+    title: 'Iteration removals',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [
+      { id: 'i1', startDate: '2026-09-14' },
+      { id: 'i2', startDate: '2026-09-28' },
+      { id: 'i3', startDate: '2026-10-12' },
+    ],
+    assignments: [],
+  };
+  const focused = (name: string) => expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+
+  for (const transposed of [false, true]) {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration removals', state } })).json();
+    await page.goto(`/${slug}`);
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.getByRole('button', { name: 'Remove iteration 2', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await focused('Remove iteration 2');
+    await page.keyboard.press('Enter');
+    await focused('Remove iteration 1');
+    await page.keyboard.press('Enter');
+    await focused('Add iteration');
+  }
+});
+
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
