@@ -564,6 +564,21 @@ test('unlock rate limits wrong passwords and resets after a correct one', async 
   for (let i = 0; i < 8; i++) assert.equal((await unlock(resetSlug, 'nope')).status, 401);
 });
 
+test('a new plan at a deleted plan\'s slug does not inherit its unlock rate limit', async () => {
+  const slug = await createPlan('Reused lockout');
+  const unlock = (password: string) => api('POST', `/api/plans/${slug}/unlock`, { password });
+  const token = (await api('POST', `/api/plans/${slug}/password`, { newPassword: 'hunter2' })).body.token;
+  for (let i = 0; i < 8; i++) assert.equal((await unlock('nope')).status, 401);
+  assert.equal((await unlock('hunter2')).status, 429);
+
+  assert.equal((await api('DELETE', `/api/plans/${slug}`, undefined, token)).status, 200);
+  assert.equal(await createPlan('Reused lockout'), slug);
+  await api('POST', `/api/plans/${slug}/password`, { newPassword: 'swordfish' });
+  const unlocked = await unlock('swordfish');
+  assert.equal(unlocked.status, 200);
+  assert.equal(typeof unlocked.body.token, 'string');
+});
+
 test('unlock returns 404 for missing plans and a token for unprotected ones', async () => {
   const missing = await api('POST', '/api/plans/does-not-exist/unlock', { password: 'x' });
   assert.equal(missing.status, 404);
