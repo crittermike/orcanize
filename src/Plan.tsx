@@ -48,6 +48,7 @@ import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textE
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
 import { parseSlugInput } from './slugInput';
+import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { placePopover } from './popoverPosition';
 import {
@@ -1218,6 +1219,11 @@ function PlanView({
     const newSlug = parseSlugInput(input);
     if (newSlug === null) {
       window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+      return;
+    }
+    const reserved = reservedSlugMessage(newSlug);
+    if (reserved) {
+      window.alert(reserved);
       return;
     }
     const result = await renameSlug(newSlug);

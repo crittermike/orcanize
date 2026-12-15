@@ -3,6 +3,10 @@ import { MAX_SLUG_LENGTH } from './slugInput.ts';
 // Keep in sync with RESERVED_SLUGS in server/index.js: the server never gives a plan these slugs.
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set(['api', 'ws']);
 
+// The Change URL alert for a reserved slug, or null when the slug isn't reserved.
+export const reservedSlugMessage = (slug: string): string | null =>
+  RESERVED_SLUGS.has(slug) ? `“${slug}” is reserved. Pick another URL.` : null;
+
 // Mirrors the server's slugify.
 export const slugify = (s: string) =>
   s
