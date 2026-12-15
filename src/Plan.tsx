@@ -2176,7 +2176,7 @@ function IconButton(props: {
       title={props.title}
       aria-label={props.ariaLabel}
       className={
-        'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-400 transition ' +
+        'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-500 transition ' +
         (props.danger
           ? 'hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400'
           : 'hover:bg-ink-100 hover:text-ink-800') +
@@ -2787,7 +2787,7 @@ function Chart(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, rowIdx === 1)}
                       disabled={rowIdx === 0}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move up"
                       aria-label={`Move ${personLabel(person)} up`}
                     >▲</button>
@@ -2795,7 +2795,7 @@ function Chart(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, rowIdx === state.people.length - 2)}
                       disabled={rowIdx === state.people.length - 1}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move down"
                       aria-label={`Move ${personLabel(person)} down`}
                     >▼</button>
@@ -3689,7 +3689,7 @@ function ChartTransposed(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, colIdx === 1)}
                       disabled={colIdx === 0}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move left"
                       aria-label={`Move ${personLabel(person)} left`}
                     >◀</button>
@@ -3697,7 +3697,7 @@ function ChartTransposed(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, colIdx === state.people.length - 2)}
                       disabled={colIdx === state.people.length - 1}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move right"
                       aria-label={`Move ${personLabel(person)} right`}
                     >▶</button>
