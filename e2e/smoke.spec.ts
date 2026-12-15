@@ -2448,3 +2448,34 @@ test('with dark mode off, Home stays light after leaving a plan', async ({ page,
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
   await expect(html).not.toHaveClass(/\bdark\b/);
 });
+
+test('capacity bars open Quarter setup from the keyboard and name every segment', async ({ page, request }) => {
+  const state = {
+    title: 'Bars',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'big', name: 'Big', color: 'blue', driId: null, estimateEM: 5 },
+      { id: 'tiny', name: 'Tiny', color: 'green', driId: null, estimateEM: 0.1 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+    quarter: { engineers: 2, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Bars', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const estimate = page.getByRole('button', { name: /^Estimate: 5\.1 EM of [\d.]+ EM capacity\. Edit the quarter$/ });
+  await expect(estimate).toHaveAccessibleDescription('Big: 5 EM; Tiny: 0.1 EM');
+  await expect(page.getByRole('button', { name: /^Actual: 0 EM/ })).toHaveAccessibleDescription(/Nothing planned yet/);
+
+  await estimate.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(estimate).toBeFocused();
+
+  await page.keyboard.press(' ');
+  await expect(dialog).toBeVisible();
+});

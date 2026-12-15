@@ -98,6 +98,12 @@ function BarRow({
     };
   }, [hovered]);
 
+  const breakdownId = useId();
+  const barLabel =
+    `${label}: ${fmtNum(total, 1)} EM` +
+    (hasConfiguredQuarter ? ` of ${fmtNum(capacity, 1)} EM capacity` : '') +
+    (onClick ? '. Edit the quarter' : '');
+
   const handleSegmentEnter = (id: ID) => {
     setLocalHoverId(id);
     onHoverProject?.(id);
@@ -113,9 +119,19 @@ function BarRow({
         {label}
       </div>
       <div
-        className={'relative h-9 flex-1 overflow-visible rounded-lg bg-ink-100' + (onClick ? ' cursor-pointer' : '')}
+        role={onClick ? 'button' : 'img'}
+        tabIndex={onClick ? 0 : undefined}
+        aria-label={barLabel}
+        aria-describedby={breakdownId}
+        className={'relative h-9 flex-1 overflow-visible rounded-lg bg-ink-100' + (onClick ? ' cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600' : '')}
         onMouseLeave={handleBarLeave}
         onClick={onClick}
+        onKeyDown={onClick ? e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+          }
+        } : undefined}
       >
         {segments.map(seg => {
           const isHovered = highlightedProjectId === seg.id;
@@ -191,6 +207,11 @@ function BarRow({
           </div>
         )}
       </div>
+      <span id={breakdownId} className="sr-only">
+        {segments.length === 0
+          ? emptyMessage
+          : segments.map(seg => `${seg.name}: ${fmtNum(seg.em)} EM${seg.overCapacity ? ', over capacity' : ''}`).join('; ')}
+      </span>
       {hovered && tooltipBox && (
         <div
           className="pointer-events-none fixed z-50 whitespace-nowrap rounded-md bg-ink-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg"
