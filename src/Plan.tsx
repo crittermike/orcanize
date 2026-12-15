@@ -2117,11 +2117,13 @@ function IconButton(props: {
   ariaLabel?: string;
   danger?: boolean;
   className?: string;
+  dataAttrs?: Record<`data-${string}`, string>;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
+      {...props.dataAttrs}
       onClick={props.onClick}
       title={props.title}
       aria-label={props.ariaLabel}
@@ -2344,6 +2346,25 @@ function movePersonKeepingFocus(
   if (landsOnEdge && other) requestAnimationFrame(() => other.focus());
 }
 
+/**
+ * Returns a handler for a person's Remove button that, once the removal
+ * renders, moves focus to a neighboring person's Remove button, else the
+ * chart's Add person button, so keyboard users don't land on the page.
+ */
+function usePersonRemovalFocus(peopleCount: number) {
+  const pending = useRef<{ table: HTMLTableElement; index: number } | null>(null);
+  useEffect(() => {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    focusAfterRemoval(p.table, 'button[data-remove-person]', p.index, p.table.querySelector<HTMLElement>('button[data-add-person]'));
+  }, [peopleCount]);
+  return (e: React.MouseEvent, index: number) => {
+    const table = (e.currentTarget as HTMLElement).closest('table');
+    if (table) pending.current = { table, index };
+  };
+}
+
 function Chart(props: {
   state: State;
   allWeeks: WeekInfo[];
@@ -2374,6 +2395,7 @@ function Chart(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
@@ -2482,6 +2504,7 @@ function Chart(props: {
                 <button
                   type="button"
                   onClick={() => props.addPerson()}
+                  data-add-person
                   title="Add person"
                   aria-label="Add person"
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
@@ -2706,7 +2729,9 @@ function Chart(props: {
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
                     className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
-                    onClick={() => {
+                    dataAttrs={{ 'data-remove-person': '' }}
+                    onClick={e => {
+                      focusAfterPersonRemoval(e, rowIdx);
                       props.removePerson(person.id);
                     }}
                   >
@@ -3473,6 +3498,7 @@ function ChartTransposed(props: {
   onTextBlur: () => void;
 }) {
   const { state, allWeeks, projectsById } = props;
+  const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const iterationRows = useMemo(
@@ -3603,7 +3629,9 @@ function ChartTransposed(props: {
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
                     className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
-                    onClick={() => {
+                    dataAttrs={{ 'data-remove-person': '' }}
+                    onClick={e => {
+                      focusAfterPersonRemoval(e, colIdx);
                       props.removePerson(person.id);
                     }}
                   >
@@ -3617,6 +3645,7 @@ function ChartTransposed(props: {
               <button
                 type="button"
                 onClick={() => props.addPerson()}
+                data-add-person
                 title="Add person"
                 aria-label="Add person"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
