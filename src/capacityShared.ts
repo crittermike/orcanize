@@ -92,7 +92,8 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   // Planned-per-project: each distinct project in a person-week gets 1/N,
   // where N is the number of distinct non-sentinel projects that person has
   // that week. Milestone slots of one project don't add extra shares.
-  // A person-week marked N/A counts nothing: the chart hides its other work.
+  // A person-week marked N/A counts nothing, first-responder duty included:
+  // the chart hides its other work.
   const unavailableWeeks = new Set<string>();
   for (const a of state.assignments) {
     if (a.projectId === UNAVAILABLE_ID) unavailableWeeks.add(`${a.personId}\0${a.weekId}`);
@@ -100,10 +101,10 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   const projectsByPersonWeek = new Map<string, Set<string>>();
   let frWeeksInPlan = 0;
   for (const a of state.assignments) {
-    if (a.projectId === FR_ID) frWeeksInPlan += 1;
-    if (isSentinel(a.projectId)) continue;
     const key = `${a.personId}\0${a.weekId}`;
     if (unavailableWeeks.has(key)) continue;
+    if (a.projectId === FR_ID) frWeeksInPlan += 1;
+    if (isSentinel(a.projectId)) continue;
     let projects = projectsByPersonWeek.get(key);
     if (!projects) projectsByPersonWeek.set(key, projects = new Set());
     projects.add(a.projectId);
