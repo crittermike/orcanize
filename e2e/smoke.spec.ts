@@ -2536,6 +2536,43 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(menu).toBeFocused();
 });
 
+test('the password dialog closes on an unreadable success reply and shows Plan not found on a 404', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Odd replies' } })).json();
+  const errors: string[] = [];
+  page.on('pageerror', err => errors.push(err.message));
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.route(`**/api/plans/${slug}/password`, async route => {
+    const real = await route.fetch();
+    await route.fulfill({ status: real.status(), contentType: 'application/json', body: 'not json' });
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await dialog.getByLabel('New password', { exact: true }).fill('hunter2');
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
+  await dialog.getByRole('button', { name: 'Set password' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+  await page.getByLabel('Password', { exact: true }).fill('hunter2');
+  await page.getByLabel('Password', { exact: true }).press('Enter');
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.unroute(`**/api/plans/${slug}/password`);
+  await page.route(`**/api/plans/${slug}/password`, route =>
+    route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' }));
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Change password' }).click();
+  const change = page.getByRole('dialog', { name: 'Change password' });
+  await change.getByLabel('Current password', { exact: true }).fill('hunter2');
+  await change.getByLabel('New password', { exact: true }).fill('hunter3');
+  await change.getByLabel('Confirm new password', { exact: true }).fill('hunter3');
+  await change.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('password and new-plan errors are announced and point their field at the message', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Announced errors' } })).json();
 

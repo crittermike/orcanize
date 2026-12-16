@@ -393,8 +393,21 @@ export function usePlan(slug: string | null): UsePlan {
         const err = (body?.error as PasswordError) || 'unknown';
         return { ok: false as const, error: err, message: body?.message };
       }
+      if (r.status === 404) {
+        // Deleted or renamed while the dialog was open; retrying can't work.
+        setConn('missing');
+        return { ok: false as const, error: 'unknown' as const };
+      }
       if (!r.ok) return { ok: false as const, error: 'unknown' as const };
-      const body = await r.json();
+      let body: any;
+      try { body = await r.json(); } catch {
+        // The change went through but the new token is unknown: drop ours and reload,
+        // which asks for the password again if one is now set.
+        writeToken(slug, null);
+        tokenRef.current = null;
+        setReloadKey(k => k + 1);
+        return { ok: true as const };
+      }
       if (body?.token) {
         writeToken(slug, body.token);
         tokenRef.current = body.token;
