@@ -28,6 +28,16 @@ test('previewSlug folds accents like the server', () => {
   assert.equal(previewSlug('Ünïcödé Q3'), 'unicode-q3');
 });
 
+test('previewSlug spells out letters NFKD leaves alone', () => {
+  assert.equal(previewSlug('Øresund launch'), 'oresund-launch');
+  assert.equal(previewSlug('Straße plan'), 'strasse-plan');
+  assert.equal(previewSlug('Łódź team'), 'lodz-team');
+  assert.equal(previewSlug('Æther'), 'aether');
+  assert.equal(previewSlug('Đà Nẵng'), 'da-nang');
+  assert.equal(previewSlug('Þing'), 'thing');
+  assert.equal(previewSlug('Œuvre Ðone'), 'oeuvre-done');
+});
+
 test('previewSlug cuts at 80 characters without a trailing hyphen', () => {
   assert.equal(previewSlug('a'.repeat(79) + ' b'), 'a'.repeat(79));
   assert.equal(previewSlug('x'.repeat(77) + ' ' + 'y'.repeat(30)), 'x'.repeat(77) + '-yy');
