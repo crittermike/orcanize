@@ -375,8 +375,14 @@ test('derives the plan name from WebSocket titles like plan creation does', asyn
   const listedName = async () =>
     ((await api('GET', '/api/plans')).body as { slug: string; name: string }[]).find(p => p.slug === slug)?.name;
 
-  for (const [title, expected] of [['   ', 'Original'], [42, 'Original'], [{}, 'Original'], ['  Roadmap  ', 'Roadmap'], ['   ', 'Roadmap'], [42, 'Roadmap']]) {
-    const state = { ...b.hello.state, title };
+  const steps: [unknown, string][] = [
+    [42, 'Original'], [{}, 'Original'], [undefined, 'Original'], ['  Roadmap  ', 'Roadmap'], [42, 'Roadmap'],
+    // A cleared title saves a blank name (Home shows it as "Untitled plan"); a non-string one keeps it.
+    ['   ', ''], [42, ''], [undefined, ''], ['Back', 'Back'], ['', ''],
+  ];
+  for (const [title, expected] of steps) {
+    const state: Record<string, unknown> = { ...b.hello.state, title };
+    if (title === undefined) delete state.title;
     b.ws.send(JSON.stringify({ type: 'update', state }));
     assert.deepEqual((await a.next()).state, state);
     assert.equal(await listedName(), expected);
