@@ -3355,7 +3355,7 @@ function WeekNoteTextarea(props: {
         aria-label={name}
         rows={1}
         className={
-          'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-300/60 ' +
+          'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-500 ' +
           (props.muted ? 'text-ink-500' : 'text-ink-700')
         }
         style={{ overflow: 'hidden' }}
@@ -3389,7 +3389,7 @@ function WeekNoteTextarea(props: {
           <MarkdownText text={props.value} />
         </div>
       ) : (
-        <span aria-hidden="true" className="pointer-events-none relative text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
+        <span aria-hidden="true" className="pointer-events-none relative text-ink-500 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
       )}
     </div>
   );

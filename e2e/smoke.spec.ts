@@ -3522,3 +3522,63 @@ test('an Enter that confirms an IME composition keeps the project editor open', 
   await name.press('Enter');
   await expect(dialog).toHaveCount(0);
 });
+
+test('an empty week note’s Notes… hint and editor placeholder have readable contrast in both themes and orientations', async ({ page, request }) => {
+  const state = {
+    title: 'Week note hint',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2099-01-05' }],
+    assignments: [],
+  };
+  const placeholderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const rgba = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    };
+    const lum = (color: string) => {
+      const [r, g, b] = rgba(color).slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let bgEl: Element | null = el;
+    while (bgEl && rgba(getComputedStyle(bgEl).backgroundColor)[3] === 0) bgEl = bgEl.parentElement;
+    const bg = bgEl ? getComputedStyle(bgEl).backgroundColor : 'white';
+    const [hi, lo] = [lum(getComputedStyle(el, '::placeholder').color), lum(bg)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  for (const dark of [false, true]) {
+    for (const transposed of [false, true]) {
+      const { slug } = await (await request.post('/api/plans', { data: { name: 'Week note hint', state } })).json();
+      // Init scripts run in the order added, so the latest one sets the mode.
+      await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+      await page.goto(`/${slug}`);
+      if (transposed) {
+        await page.getByRole('button', { name: 'More options' }).click();
+        await page.getByRole('button', { name: 'Weeks as rows' }).click();
+      }
+      const note = page.getByRole('button', { name: /^Note for week of / }).first();
+      await note.hover();
+      const hint = note.locator('..').getByText('Notes…', { exact: true });
+      await expect(hint).toBeVisible();
+      const ratio = await hint.evaluate(contrast);
+      expect(ratio.ratio, `${ratio.label} (dark ${dark}, transposed ${transposed})`).toBeGreaterThan(4.5);
+
+      await note.click();
+      const editor = page.getByPlaceholder('Notes… (supports markdown)');
+      await expect(editor).toBeFocused();
+      expect(await editor.evaluate(placeholderContrast)).toBeGreaterThanOrEqual(4.5);
+      await page.keyboard.press('Escape');
+      if (transposed) {
+        await page.getByRole('button', { name: 'More options' }).click();
+        await page.getByRole('button', { name: 'People as rows' }).click();
+      }
+    }
+  }
+});
