@@ -33,6 +33,7 @@ import {
   type TargetStatus,
 } from './scope';
 import { timeAgo } from './editedTime';
+import { finishCellText, fmtDay, mondayOf, parseDay, weekOf } from './finishLabel';
 import { useNow } from './useNow';
 import { lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
@@ -46,29 +47,12 @@ type Target = { date: string; source: string };
 
 /* ---------- formatting ---------- */
 
-const parseDay = (s: string) => {
-  const [y, m, d] = s.split('-').map(Number);
-  return new Date(y, m - 1, d).getTime();
-};
-const startOfDay = (ms: number) => {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-const mondayOf = (ms: number) => {
-  const d = new Date(startOfDay(ms));
-  const day = d.getDay();
-  d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
-  return d.getTime();
-};
-const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const fmtWhen = (ms: number) =>
   new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const fmtRate = (n: number) => `${Math.round(n * 10) / 10}`;
 const fmtMult = (n: number) => `${Math.round(n * 100) / 100}×`;
 const roundWeeks = (w: number) => Math.max(1, Math.round(w));
-const weekOf = (date: string) => fmtDay(mondayOf(parseDay(date)));
 
 
 function listLabels(labels: string[]): string {
@@ -668,11 +652,7 @@ function FinishCell({ summary: s, target }: { summary: ScopeSummary; target: Tar
   const vs = versusTarget(f, target);
   const notFinishing = f.isRange ? !f.fastest : !f.central;
   const tone: Tone = notFinishing ? 'bad' : vs?.tone ?? 'neutral';
-  const text = f.isRange
-    ? f.fastest?.date
-      ? `${weekOf(f.fastest.date)}${f.slowest?.date && weekOf(f.slowest.date) !== weekOf(f.fastest.date) ? `–${weekOf(f.slowest.date).replace(/^[A-Za-z]+ /, '')}` : ''}`
-      : 'Not finishing'
-    : f.central?.date ? weekOf(f.central.date) : f.central ? '1 year+' : 'Not finishing';
+  const text = finishCellText(f);
   return (
     <span
       className={'tabular-nums ' + (tone === 'neutral' ? 'text-ink-700' : TONE_TEXT[tone] + ' font-medium')}
