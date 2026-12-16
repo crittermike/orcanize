@@ -43,7 +43,7 @@ import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry 
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
-import { completeDateInput, currentWeekId as findCurrentWeekId, startDateTitle, withIterationStart } from './weeks';
+import { completeDateInput, currentWeekId as findCurrentWeekId, shiftedDay, startDateTitle, withIterationStart } from './weeks';
 import { useToday } from './useToday';
 import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
@@ -53,7 +53,7 @@ import { useDocumentTitle } from './useDocumentTitle';
 import { useModalFocus } from './useModalFocus';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
-import { nextQuarterName, nextQuarterState } from './nextQuarter';
+import { NEXT_QUARTER_TOO_LATE_MESSAGE, nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
 import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
@@ -959,25 +959,34 @@ function PlanView({
       };
     });
   };
+  // The start of an iteration added after the last one, or null when it would
+  // fall after 9999-12-31 (such an iteration would be dropped on save).
+  const nextIterationStart = (iterations: readonly { startDate: string }[]) =>
+    iterations.length === 0
+      ? toISODate(mondayOf(new Date()))
+      : shiftedDay(iterations[iterations.length - 1].startDate, 14);
   const addIteration = () => {
+    if (nextIterationStart(stateRef.current.iterations) == null) return;
     pushUndo();
     setState(s => {
-      const nextStart =
-        s.iterations.length === 0
-          ? mondayOf(new Date())
-          : addDays(parseISODate(s.iterations[s.iterations.length - 1].startDate), 14);
-      const next = [...s.iterations, { id: uid(), startDate: toISODate(nextStart) }];
+      const startDate = nextIterationStart(s.iterations);
+      if (startDate == null) return s;
+      const next = [...s.iterations, { id: uid(), startDate }];
       next.sort((a, b) => a.startDate.localeCompare(b.startDate));
       return { ...s, iterations: next };
     });
   };
   const pastIterationStart = (iterations: readonly { startDate: string }[]) =>
-    toISODate(iterations.length === 0 ? mondayOf(new Date()) : addDays(parseISODate(iterations[0].startDate), -14));
+    iterations.length === 0 ? toISODate(mondayOf(new Date())) : shiftedDay(iterations[0].startDate, -14);
   const addPastIteration = () => {
+    const start = pastIterationStart(stateRef.current.iterations);
+    if (start == null) return;
     pushUndo();
-    showUndoToast(addedPastIterationMessage(pastIterationStart(stateRef.current.iterations)));
+    showUndoToast(addedPastIterationMessage(start));
     setState(s => {
-      const next = [{ id: uid(), startDate: pastIterationStart(s.iterations) }, ...s.iterations];
+      const startDate = pastIterationStart(s.iterations);
+      if (startDate == null) return s;
+      const next = [{ id: uid(), startDate }, ...s.iterations];
       next.sort((a, b) => a.startDate.localeCompare(b.startDate));
       return { ...s, iterations: next };
     });
@@ -1022,19 +1031,17 @@ function PlanView({
   };
   const duplicateIteration = (sourceId: ID) => {
     if (!stateRef.current.iterations.some(i => i.id === sourceId)) return;
+    if (nextIterationStart(stateRef.current.iterations) == null) return;
     pushUndo();
     showUndoToast(duplicatedIterationMessage(stateRef.current.iterations, sourceId));
     setState(s => {
       const src = s.iterations.find(i => i.id === sourceId);
-      if (!src) return s;
-      const lastStart =
-        s.iterations.length === 0
-          ? mondayOf(new Date())
-          : addDays(parseISODate(s.iterations[s.iterations.length - 1].startDate), 14);
+      const startDate = nextIterationStart(s.iterations);
+      if (!src || startDate == null) return s;
       const newId = uid();
       const newIter: Iteration = {
         id: newId,
-        startDate: toISODate(lastStart),
+        startDate,
         goal: src.goal,
       };
       const srcW0 = `${sourceId}:0`;
@@ -1310,6 +1317,11 @@ function PlanView({
   const startNextQuarter = useCallback(async () => {
     if (startingNextQuarterRef.current) return;
     const name = nextQuarterName(state.title);
+    const nextState = nextQuarterState(state, name, uid);
+    if (!nextState) {
+      window.alert(NEXT_QUARTER_TOO_LATE_MESSAGE);
+      return;
+    }
     const ok = window.confirm(
       `Create "${name}" with this plan's people, projects and quarter setup?\n\n` +
       'The chart and week notes start empty. ' +
@@ -1323,7 +1335,7 @@ function PlanView({
       const r = await fetch('/api/plans', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name, state: nextQuarterState(state, name, uid) }),
+        body: JSON.stringify({ name, state: nextState }),
       });
       if (!r.ok) {
         throw new CreatePlanError(createPlanErrorMessage(r.status, await r.text().catch(() => ''), NEXT_QUARTER_FALLBACK));

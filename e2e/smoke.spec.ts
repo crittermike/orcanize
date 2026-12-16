@@ -3692,6 +3692,25 @@ test('adding a past iteration shows an undo toast in both orientations', async (
   await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
 });
 
+test('adding, duplicating or prepending an iteration past years 0001–9999 changes nothing', async ({ page, request }) => {
+  const state = {
+    title: 'Year bounds',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '0001-01-01' }, { id: 'i2', startDate: '9999-12-27' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Year bounds', state } })).json();
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Add iteration' }).click();
+  await page.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Past iteration' }).click();
+  await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove iteration 3', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
 test('the estimated EM picker names its chips and marks the selected one', async ({ page, request }) => {
   const state = {
     title: 'Estimate',
