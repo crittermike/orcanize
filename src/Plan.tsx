@@ -1452,6 +1452,14 @@ function PlanView({
     () => state.projects.find(p => p.id === editingProjectId) ?? null,
     [state.projects, editingProjectId],
   );
+  // Close the editor once its project is gone (e.g. a collaborator deleted it or undid its
+  // creation), so the URL drops /p/<id> and the editor doesn't reopen if the project returns.
+  useEffect(() => {
+    if (editingProjectId && !editingProject) {
+      setEditingProjectId(null);
+      setIsAddingProject(false);
+    }
+  }, [editingProjectId, editingProject]);
   const assignedByMilestone = useMemo(() => {
     const counts: Record<ID, number> = {};
     for (const a of state.assignments) {
