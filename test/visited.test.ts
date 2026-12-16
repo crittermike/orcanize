@@ -92,3 +92,31 @@ test('malformed stored JSON is ignored and can be replaced by a new visit', (t) 
 
   assert.deepEqual(getVisited(), [{ slug: 'recovered', visitedAt: 100 }]);
 });
+
+test('a stored array is ignored and can be replaced by a new visit', (t) => {
+  const env = setup(JSON.stringify(['q1-plan', 'q2-plan']));
+  t.after(env.restore);
+
+  assert.deepEqual(getVisited(), []);
+
+  env.setNow(100);
+  recordVisit('recovered');
+
+  assert.deepEqual(getVisited(), [{ slug: 'recovered', visitedAt: 100 }]);
+});
+
+test('stored visits without a finite number timestamp are dropped', (t) => {
+  const env = setup('{"a":5,"b":"soon","c":null,"d":9}');
+  t.after(env.restore);
+
+  assert.deepEqual(getVisited().map((v) => v.slug), ['d', 'a']);
+
+  env.setNow(100);
+  recordVisit('new');
+
+  assert.deepEqual(getVisited(), [
+    { slug: 'new', visitedAt: 100 },
+    { slug: 'd', visitedAt: 9 },
+    { slug: 'a', visitedAt: 5 },
+  ]);
+});
