@@ -343,6 +343,29 @@ test('syncs updates between clients and saves them', async () => {
   b.ws.close();
 });
 
+test('closes a WebSocket update over the body limit with 1009 without saving it', { timeout: 10000 }, async () => {
+  const slug = await createPlan('Payload');
+  const a = await connect(slug);
+  const update = (state: unknown) => JSON.stringify({ type: 'update', state });
+  const padded = (bytes: number) => {
+    const base = { ...a.hello.state, projects: [{ id: 'big', name: 'Big', color: '#000', notes: '' }] };
+    const pad = bytes - Buffer.byteLength(update(base));
+    return { ...base, projects: [{ ...base.projects[0], notes: 'x'.repeat(pad) }] };
+  };
+
+  const fits = padded(JSON_BODY_LIMIT_BYTES);
+  assert.equal(Buffer.byteLength(update(fits)), JSON_BODY_LIMIT_BYTES);
+  a.ws.send(update(fits));
+  const saved = async () => (await api('GET', `/api/plans/${slug}`)).body.state;
+  for (let i = 0; i < 50 && (await saved()).projects[0]?.id !== 'big'; i++) await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(await saved(), fits);
+
+  const closed = new Promise<number>(resolve => a.ws.addEventListener('close', e => resolve(e.code)));
+  a.ws.send(update(padded(JSON_BODY_LIMIT_BYTES + 1)));
+  assert.equal(await closed, 1009);
+  assert.deepEqual(await saved(), fits);
+});
+
 test('derives the plan name from WebSocket titles like plan creation does', async () => {
   const slug = await createPlan('Original');
   const a = await connect(slug);
@@ -396,6 +419,23 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   const msg = await a.next();
   assert.deepEqual(msg.state, valid);
   assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, valid);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('ignores WebSocket messages that are not JSON objects without stopping the server', async () => {
+  const slug = await createPlan('Non-object');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  assert.equal((await a.next()).peers, 2);
+  const before = (await api('GET', `/api/plans/${slug}`)).body.state;
+
+  for (const raw of ['null', '5', '"update"', '[]', 'true']) b.ws.send(raw);
+  const state = { ...before, title: 'Still saving' };
+  b.ws.send(JSON.stringify({ type: 'update', state }));
+  assert.deepEqual((await a.next()).state, state);
+  assert.equal((await api('GET', '/api/health')).status, 200);
+  assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, state);
   a.ws.close();
   b.ws.close();
 });
