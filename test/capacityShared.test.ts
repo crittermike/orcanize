@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -365,4 +365,11 @@ test('descopedTitle shows the full name and the estimate when set', () => {
   assert.equal(descopedTitle({ name: 'Search', estimateEM: 1.25 }), 'Search — 1.3 EM');
   assert.equal(descopedTitle({ name: 'Search' }), 'Search');
   assert.equal(descopedTitle({ name: '  ' }), 'Untitled project');
+});
+
+test('estimate bar empty message asks for estimates once there are projects', () => {
+  assert.equal(estimateEmptyMessage(true, true), 'No estimates yet. Set one on a project below.');
+  assert.equal(estimateEmptyMessage(false, true), 'Set up the quarter to see capacity, then estimate projects.');
+  assert.equal(estimateEmptyMessage(true, false), 'No estimates yet. Add projects below.');
+  assert.equal(estimateEmptyMessage(false, false), 'Set up the quarter to see capacity, then add projects.');
 });

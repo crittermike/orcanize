@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -308,7 +308,7 @@ export function CapacityBars({
         capacityEM={capacityEM}
         capacityPct={capacityPct}
         hasConfiguredQuarter={hasConfiguredQuarter}
-        emptyMessage={hasConfiguredQuarter ? 'No estimates yet. Add projects below.' : 'Set up the quarter to see capacity, then add projects.'}
+        emptyMessage={estimateEmptyMessage(hasConfiguredQuarter, initiatives.length > 0)}
         total={demandEM}
         capacity={capacityEM}
         highlightedProjectId={highlightedProjectId}
