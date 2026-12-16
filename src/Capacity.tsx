@@ -415,7 +415,7 @@ export function QuarterModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop/40 dark:bg-backdrop/60 px-4 py-10 backdrop-blur-sm"
-      onClick={onClose}
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
         ref={dialogRef}
@@ -424,7 +424,6 @@ export function QuarterModal({
         aria-labelledby="quarter-modal-title"
         tabIndex={-1}
         className="w-full max-w-3xl rounded-2xl bg-white shadow-xl outline-none"
-        onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-ink-100 px-5 py-3.5">
           <h2 id="quarter-modal-title" className="text-[15px] font-semibold tracking-tight text-ink-900">Quarter</h2>

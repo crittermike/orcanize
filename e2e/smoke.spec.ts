@@ -4141,6 +4141,45 @@ test('capacity bars open Quarter setup from the keyboard and name every segment'
   await expect(dialog).toBeVisible();
 });
 
+test('a text selection drag that ends on the backdrop keeps Quarter setup open', async ({ page, request }) => {
+  const state = {
+    title: 'Drag',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'big', name: 'Big', color: 'blue', driId: null, estimateEM: 2 }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+    quarter: {
+      engineers: 2, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4,
+      buffers: [{ id: 'b1', label: 'Support rotation and interviews', pct: 10 }],
+    },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Drag', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const openQuarter = async () => {
+    await page.getByRole('button', { name: /^Estimate: / }).click();
+    await expect(dialog).toBeVisible();
+  };
+  await openQuarter();
+
+  const label = dialog.getByRole('textbox', { name: 'Label for buffer 1' });
+  const box = (await label.boundingBox())!;
+  const panel = (await dialog.boundingBox())!;
+  await page.mouse.move(box.x + 4, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(panel.x - 10, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+
+  await page.mouse.click(panel.x - 10, panel.y + 10);
+  await expect(dialog).toBeHidden();
+
+  await openQuarter();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test('an Enter that confirms an IME composition keeps the project editor open', async ({ page, request }) => {
   const state = {
     title: 'IME',
