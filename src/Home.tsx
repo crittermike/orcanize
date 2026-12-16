@@ -21,6 +21,7 @@ async function loadPlans(): Promise<{ slugs: string[]; data: PlanSummary[] }> {
 
 export function Home() {
   const [name, setName] = useState('');
+  const nameRef = useRef<HTMLInputElement>(null);
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   // Visited slugs sent with the last successful load; only these can be judged deleted.
   const [checkedSlugs, setCheckedSlugs] = useState<string[]>([]);
@@ -123,6 +124,8 @@ export function Home() {
       // Network failures and unreadable success bodies get the generic line.
       setError(e instanceof CreatePlanError && e.message ? e.message : CREATE_PLAN_FALLBACK);
       setSubmitting(false);
+      // The disabled Create button dropped focus to the page; put it back in the name field.
+      nameRef.current?.focus();
     }
   };
 
@@ -146,6 +149,7 @@ export function Home() {
             >
               <input
                 id="new-plan-name"
+                ref={nameRef}
                 autoFocus
                 placeholder="e.g. Q4 Big Orca Plan"
                 value={name}

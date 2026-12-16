@@ -386,6 +386,7 @@ function UnlockPrompt({
   const [pw, setPw] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -399,6 +400,8 @@ function UnlockPrompt({
       else if (result.error === 'too_many_attempts') setErr(result.message ?? 'Too many attempts. Wait a minute and try again.');
       else setErr(result.message ?? 'Something went wrong. Try again.');
       setPw('');
+      // The disabled Unlock button dropped focus to the page; put it back in the field.
+      inputRef.current?.focus();
     }
   };
 
@@ -428,6 +431,7 @@ function UnlockPrompt({
             type="password"
             autoComplete="current-password"
             autoFocus
+            ref={inputRef}
             value={pw}
             onChange={e => setPw(e.target.value)}
             placeholder="Password"
@@ -2060,8 +2064,16 @@ function PasswordDialog(props: {
   const [err, setErr] = useState<{ text: string; field?: 'current' | 'new' | 'confirm'; seq: number } | null>(null);
   // A fresh key per error remounts the alert, so a repeated message is announced again.
   const errSeq = useRef(0);
-  const showErr = (text: string, field?: 'current' | 'new' | 'confirm') =>
+  const currentRef = useRef<HTMLInputElement | null>(null);
+  const newRef = useRef<HTMLInputElement | null>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+  // Focus the field the error is about (else the first field), since a disabled
+  // submit button drops keyboard focus to the page.
+  const showErr = (text: string, field?: 'current' | 'new' | 'confirm') => {
     setErr({ text, field, seq: ++errSeq.current });
+    const target = field === 'current' ? currentRef : field === 'new' ? newRef : field === 'confirm' ? confirmRef : null;
+    (target?.current ?? currentRef.current ?? newRef.current)?.focus();
+  };
   const errProps = (field: 'current' | 'new' | 'confirm') =>
     err?.field === field ? { 'aria-invalid': true, 'aria-describedby': 'password-dialog-error' } : {};
   const [submitting, setSubmitting] = useState(false);
@@ -2070,7 +2082,7 @@ function PasswordDialog(props: {
   const accent = mode === 'remove' ? 'rose' : 'brand';
 
   const dialogRef = useRef<HTMLFormElement>(null);
-  const firstFieldRef = useRef<HTMLInputElement>(null);
+  const firstFieldRef = useRef<HTMLInputElement | null>(null);
   useModalFocus(dialogRef);
   // Focus the first field after useModalFocus has recorded the opener, so
   // closing returns focus there (an autoFocus prop would focus too early).
@@ -2158,7 +2170,7 @@ function PasswordDialog(props: {
             <input
               type="password"
               autoComplete="current-password"
-              ref={firstFieldRef}
+              ref={(el) => { firstFieldRef.current = el; currentRef.current = el; }}
               value={currentPw}
               onChange={e => setCurrentPw(e.target.value)}
               {...errProps('current')}
@@ -2174,7 +2186,7 @@ function PasswordDialog(props: {
               <input
                 type="password"
                 autoComplete="new-password"
-                ref={hasPassword ? undefined : firstFieldRef}
+                ref={(el) => { newRef.current = el; if (!hasPassword) firstFieldRef.current = el; }}
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
                 {...errProps('new')}
@@ -2186,6 +2198,7 @@ function PasswordDialog(props: {
               <input
                 type="password"
                 autoComplete="new-password"
+                ref={confirmRef}
                 value={confirmPw}
                 onChange={e => setConfirmPw(e.target.value)}
                 {...errProps('confirm')}
