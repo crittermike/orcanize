@@ -23,6 +23,8 @@ import { COLORS } from './palette.ts';
  *  and clear a DRI who is no longer one of the plan's people.
  *  Like the server's `isPlanState`, drop people, projects and iterations that aren't objects with a string `id`,
  *  keep only the first person, project and iteration with each `id` (every consumer keys on it),
+ *  drop projects whose `id` is a sentinel (`isSentinel`; their estimate would count but their assignments,
+ *  which are kept as sentinel work, never would),
  *  and assignments without string `id`, `personId`, `weekId` and `projectId`, give a person or project without
  *  a string `name` an empty one and a project without a string `color` the first palette color
  *  (plans saved before the server checked these would otherwise crash the planner). */
@@ -35,7 +37,7 @@ export function migrateState(raw: any): PlanState {
     ? new Set(people.map((p: any) => p.id))
     : null;
   const projects = Array.isArray(raw.projects)
-    ? firstOfEachId(raw.projects.filter(hasId)).map((p: any) => {
+    ? firstOfEachId(raw.projects.filter((p: any) => hasId(p) && !isSentinel(p.id))).map((p: any) => {
         const { estimatedWeeks: _legacyWeeks, ...rest } = p;
         if (rest.url !== undefined && typeof rest.url !== 'string') delete rest.url;
         if (rest.notes !== undefined && typeof rest.notes !== 'string') delete rest.notes;
