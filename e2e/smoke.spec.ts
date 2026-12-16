@@ -1072,6 +1072,47 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   expect(next.iterations).toHaveLength(sourceState.iterations.length);
 });
 
+test('start next quarter shows progress and sends one request while it runs', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Slow carryover' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  let posts = 0;
+  let release!: () => void;
+  const released = new Promise<void>(resolve => { release = resolve; });
+  let failNext = true;
+  await page.route('**/api/plans', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts++;
+    await released;
+    if (failNext) {
+      failNext = false;
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"server_error"}' });
+    }
+    return route.continue();
+  });
+  page.on('dialog', dialog => { void dialog.accept(); });
+
+  const more = page.getByRole('button', { name: 'More options' });
+  await more.click();
+  await page.getByRole('button', { name: 'Start next quarter' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Creating next quarter…' })).toHaveCount(1);
+  await more.click();
+  const creating = page.getByRole('button', { name: 'Creating next quarter…' });
+  await expect(creating).toBeDisabled();
+  await creating.click({ force: true });
+  await expect(page.getByRole('button', { name: 'Start next quarter' })).toHaveCount(0);
+  expect(posts).toBe(1);
+
+  // A failed request alerts and makes the item usable again.
+  release();
+  await expect(page.getByRole('status').filter({ hasText: 'Creating next quarter…' })).toHaveCount(0);
+  if (!(await page.getByRole('button', { name: 'Start next quarter' }).isVisible())) await more.click();
+  await page.getByRole('button', { name: 'Start next quarter' }).click();
+  await expect(page).not.toHaveURL(new RegExp(`/${slug}$`));
+  expect(posts).toBe(2);
+});
+
 test('start next quarter warns that the password is not copied only on a locked plan', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Locked carryover' } })).json();
   const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
