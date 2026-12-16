@@ -32,7 +32,7 @@ export type UsePlan = {
     { ok: true } | { ok: false; error: PasswordError; message?: string }
   >;
   renameSlug: (newSlug: string) => Promise<
-    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'unknown' }
+    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
 };
 
@@ -564,7 +564,11 @@ export function usePlan(slug: string | null): UsePlan {
       }
       if (r.status === 400) return { ok: false as const, error: 'invalid_slug' as const };
       if (r.status === 401) return { ok: false as const, error: 'auth_required' as const };
-      if (r.status === 404) return { ok: false as const, error: 'unknown' as const };
+      if (r.status === 404) {
+        // Deleted or renamed elsewhere without our socket hearing it; retrying can't work.
+        setConn('missing');
+        return { ok: false as const, error: 'missing' as const };
+      }
       if (r.status === 409) return { ok: false as const, error: 'slug_exists' as const };
       if (!r.ok) return { ok: false as const, error: 'unknown' as const };
       let body: { token?: string } | null = null;
