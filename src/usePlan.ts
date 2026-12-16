@@ -349,8 +349,16 @@ export function usePlan(slug: string | null): UsePlan {
         return { ok: false as const, error: 'too_many_attempts' as const, message: body?.message };
       }
       if (r.status === 401) return { ok: false as const, error: 'wrong_password' as const };
+      if (r.status === 404) {
+        // Deleted or renamed while this screen was open; no socket is open to hear the 4404.
+        setConn('missing');
+        return { ok: false as const, error: 'unknown' as const };
+      }
       if (!r.ok) return { ok: false as const, error: 'unknown' as const };
-      const body = await r.json();
+      let body: any;
+      try { body = await r.json(); } catch {
+        return { ok: false as const, error: 'unknown' as const };
+      }
       if (body?.token) {
         writeToken(slug, body.token);
         tokenRef.current = body.token;

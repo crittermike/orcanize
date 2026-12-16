@@ -1267,6 +1267,20 @@ test('a tab that misses the delete close shows the plan is gone instead of recon
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
 });
 
+test('unlocking a plan deleted while its unlock screen was open shows Plan not found', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Deleted while locked' } })).json();
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[type="password"]')).toBeVisible();
+
+  expect((await request.delete(`/api/plans/${slug}`, { headers: { authorization: `Bearer ${token}` } })).status()).toBe(200);
+  await page.locator('input[type="password"]').fill('hunter2');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '← Back to plans' })).toBeVisible();
+});
+
 test('"Back to plans" on the Plan not found screen is a link that opens in a new tab', async ({ page }) => {
   await page.goto('/no-such-plan-xyz');
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
