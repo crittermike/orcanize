@@ -2770,7 +2770,7 @@ function Chart(props: {
                     (isCurrent
                       ? 'border-amber-500 border-r-amber-400/70 bg-amber-100 text-amber-800'
                       : isPast
-                        ? 'border-ink-200 border-r-ink-300 bg-ink-100 text-ink-500'
+                        ? 'border-ink-200 border-r-ink-300 bg-ink-100 text-ink-600'
                         : (idx % 2 === 0
                             ? 'border-ink-200 border-r-ink-300 bg-brand-50 text-brand-700'
                             : 'border-ink-200 border-r-ink-300 bg-indigo-50 text-indigo-700'))
@@ -3936,7 +3936,7 @@ function ChartTransposed(props: {
             const iterBg = isCurrent
               ? 'bg-amber-100 text-amber-800'
               : isPast
-                ? 'bg-ink-100 text-ink-500'
+                ? 'bg-ink-100 text-ink-600'
                 : (iterIdx % 2 === 0 ? 'bg-brand-50 text-brand-700' : 'bg-indigo-50 text-indigo-700');
             const weekBg = isCurrent
               ? 'bg-amber-50 text-amber-800'
@@ -4775,7 +4775,7 @@ function MilestoneMenu(props: {
         }
       >
         <span className="w-3 shrink-0 text-center text-[11px] text-brand-600 dark:text-brand-300" aria-hidden>{selected ? '✓' : ''}</span>
-        <span className={'truncate' + (id ? '' : ' italic text-ink-500')}>{label}</span>
+        <span className={'truncate' + (id ? '' : ' italic text-ink-600')}>{label}</span>
         {extra}
       </button>
     );
