@@ -1036,6 +1036,29 @@ test('a week note link labeled with a URL renders one link, not a link inside a 
   expect(nested).toEqual([]);
 });
 
+test('week note links keep balanced parentheses in their URLs', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Paren links' } })).json();
+  await page.goto(`/${slug}`);
+  const note = page.getByRole('button', { name: /^Note for week of / }).first();
+  const label = (await note.getAttribute('aria-label'))!;
+  await note.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('textbox', { name: label }).fill(
+    'See https://en.wikipedia.org/wiki/Mercury_(planet) for info\n'
+      + '[Mercury](https://en.wikipedia.org/wiki/Mercury_(planet))\n'
+      + '(see https://example.com/a)',
+  );
+  await page.getByRole('textbox', { name: label }).blur();
+
+  const wiki = page.locator('a[href="https://en.wikipedia.org/wiki/Mercury_(planet)"]');
+  await expect(wiki).toHaveCount(2);
+  await expect(wiki.nth(0)).toHaveText('https://en.wikipedia.org/wiki/Mercury_(planet)');
+  await expect(wiki.nth(1)).toHaveText('Mercury');
+  await expect(wiki.nth(1).locator('..')).toHaveText('Mercury');
+  await expect(page.locator('a[href="https://example.com/a"]')).toHaveText('https://example.com/a');
+  await expect(page.getByText('(see https://example.com/a)')).toBeVisible();
+});
+
 test('Enter on a link inside a week note follows the link instead of opening the editor', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Note links' } })).json();
   const notes = page.getByRole('button', { name: /^Note for week of / });

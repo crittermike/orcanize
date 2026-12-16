@@ -59,6 +59,7 @@ import { personLabel } from './personLabel';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
+import { findBareUrl, findMarkdownLink } from './noteLinks';
 import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
@@ -3514,20 +3515,20 @@ const INLINE_FINDERS: InlineFinder[] = [
     };
   },
   linkFinder(s => {
-    const m = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/.exec(s);
+    const m = findMarkdownLink(s);
     if (!m) return null;
     return {
-      start: m.index,
-      end: m.index + m[0].length,
+      start: m.start,
+      end: m.end,
       node: (
         <a
-          href={m[2]}
+          href={m.href}
           target="_blank"
           rel="noopener noreferrer"
           onClick={e => e.stopPropagation()}
           className={linkClass}
         >
-          {renderInline(m[1], { noLinks: true })}
+          {renderInline(m.label, { noLinks: true })}
         </a>
       ),
     };
@@ -3560,24 +3561,20 @@ const INLINE_FINDERS: InlineFinder[] = [
     };
   },
   linkFinder(s => {
-    const m = /(https?:\/\/[^\s<>"')\]]+|www\.[^\s<>"')\]]+)/.exec(s);
+    const m = findBareUrl(s);
     if (!m) return null;
-    let url = m[1];
-    while (/[.,;:!?]$/.test(url)) url = url.slice(0, -1);
-    if (!url) return null;
-    const href = url.startsWith('http') ? url : `https://${url}`;
     return {
-      start: m.index,
-      end: m.index + url.length,
+      start: m.start,
+      end: m.end,
       node: (
         <a
-          href={href}
+          href={m.href}
           target="_blank"
           rel="noopener noreferrer"
           onClick={e => e.stopPropagation()}
           className={linkClass}
         >
-          {url}
+          {m.label}
         </a>
       ),
     };
