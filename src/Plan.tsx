@@ -61,6 +61,7 @@ import { personLabel } from './personLabel';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
+import { matchSentinelPick } from './sentinelPick';
 import { findBareUrl, findMarkdownLink } from './noteLinks';
 import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
@@ -4847,6 +4848,8 @@ function ProjectPicker(props: {
   }, [props]);
 
   const filtered = filterPickerProjects(props.projects, q);
+  // With no project or milestone match, the filter can still name a footer option.
+  const sentinelMatch = filtered.length === 0 ? matchSentinelPick(q) : null;
 
   const w = 280;
   const h = 340;
@@ -4876,16 +4879,23 @@ function ProjectPicker(props: {
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter' && !isImeEnter(e) && filtered[0]) {
+            if (e.key !== 'Enter' || isImeEnter(e)) return;
+            if (filtered[0]) {
               const { project, milestones, projectMatched } = filtered[0];
               props.onPick(project.id, projectMatched ? undefined : milestones[0]?.id);
+            } else if (sentinelMatch) {
+              props.onPick(sentinelMatch.id);
             }
           }}
           className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[13px] outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
         />
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
-        {filtered.length === 0 && props.projects.length > 0 && (
+        {sentinelMatch ? (
+          <div className="px-3 py-6 text-center text-[12px] text-ink-500">
+            Press Enter for <span className="font-semibold text-ink-700">{sentinelMatch.label}</span>
+          </div>
+        ) : filtered.length === 0 && props.projects.length > 0 && (
           <div className="px-3 py-6 text-center text-[12px] text-ink-500">No projects match.</div>
         )}
         {props.projects.length === 0 && (
@@ -4936,7 +4946,9 @@ function ProjectPicker(props: {
           <button
             key={opt.id}
             type="button"
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-600 transition hover:bg-ink-100"
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-600 transition hover:bg-ink-100 ${
+              sentinelMatch?.id === opt.id ? 'bg-ink-100 ring-2 ring-brand-300' : ''
+            }`}
             onClick={() => props.onPick(opt.id)}
             title={opt.title}
           >

@@ -900,6 +900,53 @@ test('chart cells open the project picker from the keyboard in both orientations
   await expect(filter).toBeFocused();
 });
 
+test('typing PTO, FR or N/A into the project picker filter picks it with Enter, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const state = {
+    title: 'Sentinel filter',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
+    projects: [{ id: 'x', name: 'FR launch', color: 'blue', driId: null }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Sentinel filter', state } })).json();
+  const assignments = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments
+    .map((a: { personId: string; weekId: string; projectId: string }) => `${a.personId}/${a.weekId}=${a.projectId}`).sort();
+
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const wid = transposed ? 'i1:1' : 'i1:0';
+    const cell = page.locator(`td[data-cell][data-pid="p1"][data-wid="${wid}"]`);
+    await cell.focus();
+    await page.keyboard.press('Enter');
+    await filter.fill('pto');
+    await expect(picker).toContainText('Press Enter for PTO');
+    await expect(picker).not.toContainText('No projects match.');
+    // Confirming an IME conversion doesn't pick.
+    await filter.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
+    await expect(filter).toBeVisible();
+    await filter.press('Enter');
+    await expect(filter).toBeHidden();
+    await expect(cell).toContainText('PTO');
+  }
+  await expect.poll(assignments).toEqual(['p1/i1:0=__pto__', 'p1/i1:1=__pto__']);
+
+  // A project named "FR launch" wins over the FR footer option.
+  const freeCell = page.locator('td[data-cell][data-pid="p2"][data-wid="i1:0"]');
+  await freeCell.focus();
+  await page.keyboard.press('Enter');
+  await filter.fill('fr');
+  await expect(picker).not.toContainText('Press Enter for');
+  await filter.press('Enter');
+  await expect.poll(assignments).toEqual(['p1/i1:0=__pto__', 'p1/i1:1=__pto__', 'p2/i1:0=x']);
+});
+
 test('an N/A cell takes no new work from clicks, keys or drops, in both orientations', async ({ page, request }) => {
   const startDate = new Date().toISOString().slice(0, 10);
   const state = {
