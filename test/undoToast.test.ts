@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName } from '../src/undoToast.ts';
+import { addedPastIterationMessage, canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName } from '../src/undoToast.ts';
 
 test('toast can undo while its checkpoint is the newest undo entry', () => {
   const before = { people: ['Alice', 'Bob'] };
@@ -42,4 +42,10 @@ test('duplicated iteration toast names the source and where the copy went', () =
   assert.equal(duplicatedIterationMessage(iterations, 'a'), 'Duplicated iteration 1 as iteration 4');
   assert.equal(duplicatedIterationMessage(iterations, 'c'), 'Duplicated iteration 3 as iteration 4');
   assert.equal(duplicatedIterationMessage(iterations, 'missing'), 'Duplicated iteration as iteration 4');
+});
+
+test('added past iteration toast names it iteration 1 and says when it starts', () => {
+  assert.equal(addedPastIterationMessage('2027-03-01'), 'Added iteration 1 (starts Mar 1)');
+  assert.equal(addedPastIterationMessage('2026-12-28'), 'Added iteration 1 (starts Dec 28)');
+  assert.equal(addedPastIterationMessage('not-a-date'), 'Added iteration 1');
 });
