@@ -276,11 +276,7 @@ export function CapacityBars({
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
 }) {
-  const { capacityEM, demandEM, hasConfiguredQuarter, plannedEMByProject: plannedEM } = info;
-  const totalPlanned = useMemo(
-    () => initiatives.reduce((s, p) => s + (plannedEM[p.id] ?? 0), 0),
-    [initiatives, plannedEM],
-  );
+  const { capacityEM, demandEM, hasConfiguredQuarter, plannedEMByProject, plannedEM: totalPlanned } = info;
 
   const max = Math.max(capacityEM, demandEM, totalPlanned, 1);
   const capacityPct = Math.min(100, (capacityEM / max) * 100);
@@ -294,7 +290,7 @@ export function CapacityBars({
   );
   const actualSegments = computeSegments(
     initiatives,
-    p => plannedEM[p.id] ?? 0,
+    p => plannedEMByProject[p.id] ?? 0,
     max,
     capacityEM,
     hasConfiguredQuarter,
