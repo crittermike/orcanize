@@ -619,6 +619,37 @@ test('iteration header controls show at full opacity once the header is hovered,
   await touch.close();
 });
 
+test('person Move and Remove buttons stay hidden for a mouse until hovered but show on touch screens, in both orientations', async ({ page, request, browser }) => {
+  const state = {
+    title: 'Person reveal',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Ben' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Person reveal', state } })).json();
+  const controls = (p: typeof page) => [
+    p.getByRole('button', { name: 'Remove Ada', exact: true }),
+    p.getByRole('button', { name: /^Move Ada (down|right)$/ }).locator('..'),
+  ];
+
+  await page.goto(`/${slug}`);
+  for (const control of controls(page)) await expect(control).toHaveCSS('opacity', '0');
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await touchPage.getByRole('button', { name: 'More options' }).click();
+      await touchPage.getByRole('button', { name: 'Weeks as rows' }).click();
+      await expect(touchPage.getByRole('button', { name: 'Move Ada right', exact: true })).toHaveCount(1);
+    }
+    for (const control of controls(touchPage)) await expect(control).toHaveCSS('opacity', '1');
+  }
+  await touch.close();
+});
+
 test('add person focuses the new name so typing renames it in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Add focus' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
