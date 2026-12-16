@@ -1564,7 +1564,9 @@ function PlanView({
               ? [{ label: 'Remove password', icon: <IconUnlock />, onClick: () => setPasswordDialog('remove'), title: 'Remove the password from this plan' } as OverflowItem]
               : []),
             { divider: true },
-            { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, danger: true, title: 'Remove all assignments' },
+            state.assignments.length === 0
+              ? { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, unavailable: true, title: 'The chart is already empty' }
+              : { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, danger: true, title: 'Remove all assignments' },
           ]}
         />
       </header>
@@ -1925,9 +1927,10 @@ function IconToolbarButton(props: {
 }
 
 type OverflowItem =
-  | { divider: true; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; icon?: undefined; sectionLabel?: undefined }
-  | { divider?: false; sectionLabel?: undefined; label: string; onClick: () => void; title?: string; danger?: boolean; disabled?: boolean; icon?: React.ReactNode }
-  | { sectionLabel: string; divider?: undefined; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; icon?: undefined };
+  | { divider: true; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; unavailable?: undefined; icon?: undefined; sectionLabel?: undefined }
+  // `unavailable` greys the item out like `disabled` but keeps it focusable (aria-disabled), ignoring clicks.
+  | { divider?: false; sectionLabel?: undefined; label: string; onClick: () => void; title?: string; danger?: boolean; disabled?: boolean; unavailable?: boolean; icon?: React.ReactNode }
+  | { sectionLabel: string; divider?: undefined; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; unavailable?: undefined; icon?: undefined };
 
 /* Compact 14×14 line icons used in the overflow menu. */
 const iconSvg = (path: React.ReactNode) => (
@@ -2063,12 +2066,18 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
                 type="button"
                 title={cutLabels.has(i) ? (item.title ? `${item.label}\n${item.title}` : item.label) : item.title}
                 disabled={item.disabled}
-                onClick={() => { setOpen(false); btnRef.current?.focus(); item.onClick?.(); }}
+                aria-disabled={item.unavailable || undefined}
+                onClick={() => {
+                  if (item.unavailable) return;
+                  setOpen(false); btnRef.current?.focus(); item.onClick?.();
+                }}
                 className={
                   // The panel's overflow-hidden clips an outside focus ring, so focus is drawn inside the item.
                   'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset ' +
                   (item.disabled
                     ? 'cursor-default text-ink-400'
+                    : item.unavailable
+                    ? 'cursor-default text-ink-400 focus-visible:bg-ink-100 focus-visible:ring-brand-400'
                     : item.danger
                     ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 focus-visible:bg-rose-50 focus-visible:ring-rose-400'
                     : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900 focus-visible:bg-ink-100 focus-visible:text-ink-900 focus-visible:ring-brand-400')

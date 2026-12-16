@@ -2225,7 +2225,8 @@ for (const dark of [false, true]) {
       people: [{ id: 'p1', name: 'Ada' }],
       projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
       iterations: [{ id: 'i1', startDate: '2026-01-05' }],
-      assignments: [],
+      // Clear chart is only a danger item while the chart has something to clear.
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
     };
     const { slug } = await (await request.post('/api/plans', { data: { name: 'Danger contrast', state } })).json();
     await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
@@ -2571,11 +2572,40 @@ test('clear chart on an empty chart does nothing', async ({ page, request }) => 
   await expect(undo).toBeDisabled();
 
   await page.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('button', { name: 'Clear chart' }).click();
+  const clear = page.getByRole('button', { name: 'Clear chart' });
+  await expect(clear).toHaveAttribute('aria-disabled', 'true');
+  await expect(clear).toHaveAttribute('title', 'The chart is already empty');
+  await clear.click({ force: true });
+  await expect(clear).toBeVisible();
   await expect(page.getByTestId('undo-toast')).toHaveCount(0);
   await expect(page.getByTestId('notice-status')).toHaveText('');
   await expect(redo).toBeEnabled();
   await expect(undo).toBeDisabled();
+});
+
+test('clear chart removes every assignment and offers undo', async ({ page, request }) => {
+  const state = {
+    title: 'Clear',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Clear', state } })).json();
+  const assignmentsOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments.length;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  const clear = page.getByRole('button', { name: 'Clear chart' });
+  await expect(clear).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(clear).toHaveAttribute('title', 'Remove all assignments');
+  await clear.click();
+  await expect(page.getByTestId('undo-toast')).toContainText('Cleared chart');
+  await expect.poll(assignmentsOf).toBe(0);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await expect(clear).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
