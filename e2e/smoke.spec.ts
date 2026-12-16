@@ -248,8 +248,8 @@ test("Couldn't load this plan explains itself and links back to the plans list",
   const alert = page.getByRole('alert');
   await expect(alert.getByRole('heading', { name: "Couldn't load this plan" })).toBeVisible();
   await expect(alert).toContainText('Check your connection and try again.');
-  await expect(alert.getByRole('button', { name: 'Retry' })).toBeVisible();
-  const back = alert.getByRole('link', { name: '← Back to plans' });
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  const back = page.getByRole('link', { name: '← Back to plans' });
   await expect(back).toHaveAttribute('href', '/');
 
   await page.evaluate(() => { (window as any).__noReload = true; });
@@ -257,6 +257,37 @@ test("Couldn't load this plan explains itself and links back to the plans list",
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('main')).toBeVisible();
   expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
+});
+
+test("Couldn't load this plan keeps keyboard focus on Retry while it retries and after it fails again", async ({ page }) => {
+  let release: (() => void) | null = null;
+  let calls = 0;
+  await page.route(/\/api\/plans\/load-retry-plan$/, async route => {
+    calls++;
+    if (calls > 1) await new Promise<void>(resolve => { release = resolve; });
+    await route.fulfill({ status: 500, json: { error: 'server_error' } });
+  });
+  await page.goto('/load-retry-plan');
+  await expect(page.getByRole('alert')).toContainText("Couldn't load this plan");
+
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await retry.focus();
+  await page.keyboard.press('Enter');
+
+  const retrying = page.getByRole('button', { name: 'Retrying…' });
+  await expect(retrying).toBeFocused();
+  await expect(retrying).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('status')).toHaveText('Retrying…');
+  await expect.poll(() => release !== null).toBe(true);
+  // Pressing it again while busy does nothing.
+  await page.keyboard.press('Enter');
+  release!();
+
+  await expect(retry).toBeFocused();
+  await expect(retry).not.toHaveAttribute('aria-disabled');
+  await expect(page.getByRole('alert')).toContainText("Couldn't load this plan");
+  await expect(page.getByRole('status')).toHaveText('');
+  expect(calls).toBe(2);
 });
 
 test('removing a milestone or buffer by keyboard keeps focus in its list', async ({ page, request }) => {
