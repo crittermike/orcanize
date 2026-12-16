@@ -2958,9 +2958,6 @@ function Chart(props: {
                 }
                 return weeks.map((w, weekIdx) => {
                   const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
-                  const isDri = cellAssigns.some(
-                    a => lookupProject(projectsById, a.projectId)?.driId === person.id,
-                  );
                   const visibleWeekIdx = visibleWeekIndexById[w.id] ?? -1;
                   const inExtendPreview =
                     !!extending &&
@@ -2980,7 +2977,6 @@ function Chart(props: {
                       weekLabel={w.label}
                       assignments={cellAssigns}
                       projectsById={projectsById}
-                      isDri={isDri}
                       isIterEnd={weekIdx === weeks.length - 1}
                       isCurrentWeek={tone === 'current'}
                       isPastWeek={tone === 'past'}
@@ -4106,9 +4102,6 @@ function ChartTransposed(props: {
                   </td>
                   {state.people.map((person, colIdx) => {
                     const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
-                    const isDri = cellAssigns.some(
-                      a => lookupProject(projectsById, a.projectId)?.driId === person.id,
-                    );
                     const inExtendPreview =
                       !!extending &&
                       extending.personId === person.id &&
@@ -4127,7 +4120,6 @@ function ChartTransposed(props: {
                         weekLabel={w.label}
                         assignments={cellAssigns}
                         projectsById={projectsById}
-                        isDri={isDri}
                         isIterEnd={false}
                         isCurrentWeek={isCurrent}
                         isPastWeek={isPast}
@@ -4215,7 +4207,6 @@ function Cell(props: {
   weekLabel: string;
   assignments: Assignment[];
   projectsById: Record<ID, Project>;
-  isDri: boolean;
   isIterEnd: boolean;
   isCurrentWeek: boolean;
   isPastWeek: boolean;
