@@ -56,7 +56,7 @@ import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from '
 import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
-import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
+import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
@@ -617,16 +617,25 @@ function PlanView({
     const checkpoint = undoStackRef.current[undoStackRef.current.length - 1];
     setUndoToast({ id: ++undoToastIdRef.current, message, checkpoint });
   };
-  // Announced only when the toast is actually shown with its Undo.
+  // Announced whenever the toast is shown with its Undo (again after undoing a later edit), and
+  // cleared once it's gone, unless a newer message replaced it.
   const undoToastId = undoToast?.id;
+  const undoToastShown = !!undoToast && canUndoToast(undoStackRef.current, undoToast);
+  const toastStatusRef = useRef('');
   useEffect(() => {
-    if (!undoToast || !canUndoToast(undoStackRef.current, undoToast)) return;
-    const message = `${undoToast.message}. Undo available.`;
-    setNoticeStatus(prev => repeatSafeStatus(prev, message));
-  }, [undoToastId]);
+    if (undoToastShown && undoToast) {
+      const message = `${undoToast.message}. Undo available.`;
+      toastStatusRef.current = message;
+      setNoticeStatus(prev => repeatSafeStatus(prev, message));
+    } else if (toastStatusRef.current) {
+      const message = toastStatusRef.current;
+      toastStatusRef.current = '';
+      setNoticeStatus(prev => clearedStatus(prev, message));
+    }
+  }, [undoToastId, undoToastShown]);
   const offline = useOffline(conn);
   useEffect(() => {
-    if (offline) setNoticeStatus(prev => repeatSafeStatus(prev, OFFLINE_MESSAGE));
+    setNoticeStatus(prev => offline ? repeatSafeStatus(prev, OFFLINE_MESSAGE) : clearedStatus(prev, OFFLINE_MESSAGE));
   }, [offline]);
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
   const undoFromToast = () => {

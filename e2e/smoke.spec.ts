@@ -3313,6 +3313,36 @@ test('undo toast stacks above the offline banner instead of covering it', async 
   expect(atBanner).toContain('Offline');
 });
 
+test('status region clears the offline text on reconnect and re-announces a toast whose Undo returns', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Status clears' } })).json();
+  let first: import('@playwright/test').WebSocketRoute | null = null;
+  let allow = false;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    if (first && !allow) return ws.close({ code: 4000, reason: 'still offline' });
+    first ??= ws;
+    ws.connectToServer();
+  });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect.poll(() => first !== null).toBe(true);
+  const status = page.getByTestId('notice-status');
+  await first!.close({ code: 4000, reason: 'connection lost' });
+  await expect(status).toHaveText('Offline — changes will sync when reconnected', { timeout: 10_000 });
+  allow = true;
+  await expect(page.getByTestId('offline-banner')).toHaveCount(0, { timeout: 20_000 });
+  await expect(status).toHaveText('');
+
+  await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  await expect(status).toHaveText('Removed Person 1. Undo available.');
+  await page.getByRole('button', { name: 'Add person' }).first().click();
+  await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+  await expect(status).toHaveText('');
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await expect(page.getByTestId('undo-toast')).toContainText('Removed Person 1');
+  await expect(status).toHaveText('Removed Person 1. Undo available.');
+});
+
 test('undo toast stays while hovered or focused', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo toast' } })).json();
   await page.clock.install();
