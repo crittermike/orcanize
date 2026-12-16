@@ -168,7 +168,8 @@ follow GitHub. Ship dates and assignments stay. A synced milestone that is no lo
 on the epic is kept and shown crossed out so nothing is lost; remove it by hand.
 Manually added milestones are never changed.
 In the chart's picker, a project's milestones are listed under it; choose the
-project itself for work that isn't tied to one milestone. Hover an assignment and
+project itself for work that isn't tied to one milestone. Typing in the picker's
+filter highlights the row Enter will pick. Hover an assignment and
 click ◆ to move it to a different milestone. Dragging, moving, and extending an
 assignment keep its milestone. A milestone's ship date is listed under its week's
 date in the week header as "Project · Milestone" and is the target for that milestone in the scope view.

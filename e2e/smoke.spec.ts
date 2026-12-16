@@ -947,6 +947,60 @@ test('typing PTO, FR or N/A into the project picker filter picks it with Enter, 
   await expect.poll(assignments).toEqual(['p1/i1:0=__pto__', 'p1/i1:1=__pto__', 'p2/i1:0=x']);
 });
 
+test('the project picker highlights and describes what Enter picks, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const state = {
+    title: 'Enter cue',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'a', name: 'API v2', color: 'blue', driId: null },
+      { id: 'b', name: 'Public API', color: 'green', driId: null, milestones: [{ id: 'm1', name: 'Launch' }] },
+    ],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Enter cue', state } })).json();
+  const assignments = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments
+    .map((a: { weekId: string; projectId: string; milestoneId?: string }) => `${a.weekId}=${a.projectId}/${a.milestoneId ?? '-'}`).sort();
+
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  const highlighted = picker.locator('button.ring-2');
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const cell = page.locator(`td[data-cell][data-pid="p1"][data-wid="${transposed ? 'i1:1' : 'i1:0'}"]`);
+    await cell.focus();
+    await page.keyboard.press('Enter');
+    await filter.fill('api');
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toHaveText('API v2');
+    await expect(filter).toHaveAccessibleDescription('Enter picks API v2');
+
+    await filter.fill('launch');
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toHaveText('Launch');
+    await expect(filter).toHaveAccessibleDescription('Enter picks Public API · Launch');
+
+    await filter.fill('pto');
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toHaveText('PTO');
+    await expect(filter).toHaveAccessibleDescription('Enter picks PTO');
+
+    await filter.fill('zzz');
+    await expect(highlighted).toHaveCount(0);
+    await expect(filter).toHaveAccessibleDescription('');
+
+    await filter.fill(transposed ? 'launch' : 'api');
+    await filter.press('Enter');
+    await expect(filter).toBeHidden();
+  }
+  await expect.poll(assignments).toEqual(['i1:0=a/-', 'i1:1=b/m1']);
+});
+
 test('an N/A cell takes no new work from clicks, keys or drops, in both orientations', async ({ page, request }) => {
   const startDate = new Date().toISOString().slice(0, 10);
   const state = {

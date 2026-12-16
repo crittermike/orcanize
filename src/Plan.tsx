@@ -26,6 +26,7 @@ import {
   removeMilestone as removeMilestoneFromState,
   projectLabel,
   filterPickerProjects,
+  pickerEnterChoice,
   noReleasesMessage,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
@@ -4865,6 +4866,10 @@ function ProjectPicker(props: {
   const filtered = filterPickerProjects(props.projects, q);
   // With no project or milestone match, the filter can still name a footer option.
   const sentinelMatch = filtered.length === 0 ? matchSentinelPick(q) : null;
+  const enterChoice = pickerEnterChoice(filtered);
+  const enterHintId = useId();
+  const enterHint = enterChoice ? `Enter picks ${enterChoice.label}` : sentinelMatch ? `Enter picks ${sentinelMatch.label}` : '';
+  const enterHighlight = 'bg-ink-100 ring-2 ring-brand-300';
 
   const w = 280;
   const h = 340;
@@ -4891,19 +4896,20 @@ function ProjectPicker(props: {
           autoFocus
           placeholder="Filter projects…"
           aria-label="Filter projects"
+          aria-describedby={enterHintId}
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key !== 'Enter' || isImeEnter(e)) return;
-            if (filtered[0]) {
-              const { project, milestones, projectMatched } = filtered[0];
-              props.onPick(project.id, projectMatched ? undefined : milestones[0]?.id);
+            if (enterChoice) {
+              props.onPick(enterChoice.projectId, enterChoice.milestoneId);
             } else if (sentinelMatch) {
               props.onPick(sentinelMatch.id);
             }
           }}
           className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[13px] outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
         />
+        <span id={enterHintId} className="sr-only">{enterHint}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
         {sentinelMatch ? (
@@ -4923,7 +4929,9 @@ function ProjectPicker(props: {
         {filtered.map(({ project: p, milestones }) => (
           <div key={p.id}>
             <button
-              className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] text-ink-800 transition hover:bg-ink-100"
+              className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] text-ink-800 transition hover:bg-ink-100 ${
+                enterChoice?.projectId === p.id && !enterChoice.milestoneId ? enterHighlight : ''
+              }`}
               onClick={() => props.onPick(p.id)}
               title={milestones.length ? `${projectLabel(p)} (no specific milestone)` : projectLabel(p)}
             >
@@ -4936,7 +4944,9 @@ function ProjectPicker(props: {
             {milestones.map(m => (
               <button
                 key={m.id}
-                className="group/ms flex w-full items-center gap-2 rounded-md py-1 pl-[30px] pr-2.5 text-left text-[12px] text-ink-600 transition hover:bg-ink-100 hover:text-ink-900"
+                className={`group/ms flex w-full items-center gap-2 rounded-md py-1 pl-[30px] pr-2.5 text-left text-[12px] text-ink-600 transition hover:bg-ink-100 hover:text-ink-900 ${
+                  enterChoice?.projectId === p.id && enterChoice.milestoneId === m.id ? enterHighlight : ''
+                }`}
                 onClick={() => props.onPick(p.id, m.id)}
                 title={`${projectLabel(p)} · ${milestoneLabel(m)}`}
               >
@@ -4962,7 +4972,7 @@ function ProjectPicker(props: {
             key={opt.id}
             type="button"
             className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-600 transition hover:bg-ink-100 ${
-              sentinelMatch?.id === opt.id ? 'bg-ink-100 ring-2 ring-brand-300' : ''
+              sentinelMatch?.id === opt.id ? enterHighlight : ''
             }`}
             onClick={() => props.onPick(opt.id)}
             title={opt.title}

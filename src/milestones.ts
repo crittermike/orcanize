@@ -292,3 +292,17 @@ export function filterPickerProjects(projects: Project[], query: string): Picker
     return matching.length ? [{ project, milestones: matching, projectMatched: false }] : [];
   });
 }
+
+export type PickerEnterChoice = { projectId: ID; milestoneId?: ID; label: string };
+
+/** What Enter in the project picker's filter picks from its matches: the first
+ * project, or that project's first matching milestone when only milestone names
+ * matched. Null when nothing matched. */
+export function pickerEnterChoice(matches: PickerMatch[]): PickerEnterChoice | null {
+  const first = matches[0];
+  if (!first) return null;
+  const { project, milestones, projectMatched } = first;
+  const milestone = projectMatched ? undefined : milestones[0];
+  if (!milestone) return { projectId: project.id, label: projectLabel(project) };
+  return { projectId: project.id, milestoneId: milestone.id, label: `${projectLabel(project)} · ${milestoneLabel(milestone)}` };
+}
