@@ -12,8 +12,12 @@ function read(): Stored {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') return parsed as Stored;
-    return {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Stored = {};
+    for (const [slug, visitedAt] of Object.entries(parsed)) {
+      if (typeof visitedAt === 'number' && Number.isFinite(visitedAt)) out[slug] = visitedAt;
+    }
+    return out;
   } catch {
     return {};
   }

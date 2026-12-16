@@ -64,11 +64,14 @@ const MAX_SLUG_LENGTH = 80;
 // Top-level server routes; a plan at one of these slugs would shadow its project links.
 const RESERVED_SLUGS = new Set(['api', 'ws']);
 
+// Letters NFKD doesn't split into a base letter plus an accent, spelled out in ASCII.
+const ASCII_SPELLINGS = { ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th' };
 const slugify = (s) =>
   s
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ßæøœłđðþ]/g, c => ASCII_SPELLINGS[c])
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, MAX_SLUG_LENGTH)
     .replace(/^-+|-+$/g, '') || 'plan';
@@ -315,6 +318,8 @@ app.post('/api/plans/:slug/password', (req, res) => {
 
   const after = getPlan(row.slug);
   if (!after) return res.status(500).json({ error: 'lost_row' });
+  // Open sockets were let in with tokens this change just invalidated.
+  if (!removing) closeForPassword(row.slug);
   if (removing) {
     return res.json({ token: null, hasPassword: false });
   }
@@ -368,6 +373,7 @@ app.delete('/api/plans/:slug', (req, res) => {
   }
   deletePlan.run(req.params.slug);
   closeRoom(row.slug);
+  clearRateLimitPrefix(`unlock:${row.slug}:`);
   res.json({ ok: true });
 });
 
@@ -462,7 +468,7 @@ app.use((err, req, res, next) => {
 /* ------------ WebSocket ------------ */
 
 const server = createServer(app);
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: JSON_BODY_LIMIT_BYTES });
 
 /** Map<slug, Set<WebSocket>> */
 const rooms = new Map();
@@ -575,6 +581,23 @@ function closeRoom(slug, reason = 'plan_deleted', renamedTo = null) {
   }
 }
 
+// Custom close code for sockets whose token a password change invalidated; tabs re-check access.
+const PASSWORD_CHANGED_CLOSE = 4401;
+function closeForPassword(slug) {
+  // Sockets still closing after a rename save to the plan they now point at; revoke those too.
+  for (const ws of closingSockets) {
+    if (ws._slug === slug) ws._revoked = true;
+  }
+  const set = rooms.get(slug);
+  if (!set) return;
+  rooms.delete(slug);
+  for (const ws of set) {
+    // An update the tab sent before it saw this close must not be saved.
+    ws._revoked = true;
+    ws.close(PASSWORD_CHANGED_CLOSE, 'password_changed');
+  }
+}
+
 server.on('upgrade', (req, socket, head) => {
   const m = req.url && req.url.match(/^\/ws\/([^/?#]+)/);
   if (!m) {
@@ -615,8 +638,9 @@ server.on('upgrade', (req, socket, head) => {
 
     ws.on('message', (raw) => {
       let msg;
+      if (ws._revoked) return;
       try { msg = JSON.parse(String(raw)); } catch { return; }
-      if (msg.type !== 'update') return;
+      if (!isRecord(msg) || msg.type !== 'update') return;
       const state = withoutMalformedIterations(msg.state);
       if (isPlanState(state)) {
         const title = state.title;
@@ -632,8 +656,14 @@ server.on('upgrade', (req, socket, head) => {
         broadcast(target, ws, { type: 'state', state });
         // The sender still holds what it sent, so show it what was saved.
         if (state !== msg.state) ws.send(JSON.stringify({ type: 'state', state }));
+        // Tells the sender this update was saved (see unackedRef in src/usePlan.ts).
+        ws.send(JSON.stringify({ type: 'ack' }));
       }
     });
+
+    // ws closes the socket itself (e.g. 1009 for a message over maxPayload);
+    // without a listener the 'error' event would crash the server.
+    ws.on('error', () => {});
 
     ws.on('close', () => {
       closingSockets.delete(ws);

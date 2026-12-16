@@ -153,6 +153,7 @@ test('creates plans with unique slugs and serves them', async () => {
   const slug = await createPlan('Team Plan');
   assert.equal(slug, 'team-plan');
   assert.equal(await createPlan('Team Plan'), 'team-plan-2');
+  assert.equal(await createPlan('Øresund launch'), 'oresund-launch');
 
   const { status, body } = await api('GET', `/api/plans/${slug}`);
   assert.equal(status, 200);
@@ -334,12 +335,36 @@ test('syncs updates between clients and saves them', async () => {
   const msg = await a.next();
   assert.equal(msg.type, 'state');
   assert.deepEqual(msg.state, state);
+  assert.deepEqual(await b.next(), { type: 'ack' });
 
   const saved = (await api('GET', `/api/plans/${slug}`)).body;
   assert.deepEqual(saved.state, state);
   assert.equal(saved.name, 'Renamed');
   a.ws.close();
   b.ws.close();
+});
+
+test('closes a WebSocket update over the body limit with 1009 without saving it', { timeout: 10000 }, async () => {
+  const slug = await createPlan('Payload');
+  const a = await connect(slug);
+  const update = (state: unknown) => JSON.stringify({ type: 'update', state });
+  const padded = (bytes: number) => {
+    const base = { ...a.hello.state, projects: [{ id: 'big', name: 'Big', color: '#000', notes: '' }] };
+    const pad = bytes - Buffer.byteLength(update(base));
+    return { ...base, projects: [{ ...base.projects[0], notes: 'x'.repeat(pad) }] };
+  };
+
+  const fits = padded(JSON_BODY_LIMIT_BYTES);
+  assert.equal(Buffer.byteLength(update(fits)), JSON_BODY_LIMIT_BYTES);
+  a.ws.send(update(fits));
+  const saved = async () => (await api('GET', `/api/plans/${slug}`)).body.state;
+  for (let i = 0; i < 50 && (await saved()).projects[0]?.id !== 'big'; i++) await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(await saved(), fits);
+
+  const closed = new Promise<number>(resolve => a.ws.addEventListener('close', e => resolve(e.code)));
+  a.ws.send(update(padded(JSON_BODY_LIMIT_BYTES + 1)));
+  assert.equal(await closed, 1009);
+  assert.deepEqual(await saved(), fits);
 });
 
 test('derives the plan name from WebSocket titles like plan creation does', async () => {
@@ -395,6 +420,23 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   const msg = await a.next();
   assert.deepEqual(msg.state, valid);
   assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, valid);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('ignores WebSocket messages that are not JSON objects without stopping the server', async () => {
+  const slug = await createPlan('Non-object');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  assert.equal((await a.next()).peers, 2);
+  const before = (await api('GET', `/api/plans/${slug}`)).body.state;
+
+  for (const raw of ['null', '5', '"update"', '[]', 'true']) b.ws.send(raw);
+  const state = { ...before, title: 'Still saving' };
+  b.ws.send(JSON.stringify({ type: 'update', state }));
+  assert.deepEqual((await a.next()).state, state);
+  assert.equal((await api('GET', '/api/health')).status, 200);
+  assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, state);
   a.ws.close();
   b.ws.close();
 });
@@ -564,6 +606,21 @@ test('unlock rate limits wrong passwords and resets after a correct one', async 
   for (let i = 0; i < 8; i++) assert.equal((await unlock(resetSlug, 'nope')).status, 401);
 });
 
+test('a new plan at a deleted plan\'s slug does not inherit its unlock rate limit', async () => {
+  const slug = await createPlan('Reused lockout');
+  const unlock = (password: string) => api('POST', `/api/plans/${slug}/unlock`, { password });
+  const token = (await api('POST', `/api/plans/${slug}/password`, { newPassword: 'hunter2' })).body.token;
+  for (let i = 0; i < 8; i++) assert.equal((await unlock('nope')).status, 401);
+  assert.equal((await unlock('hunter2')).status, 429);
+
+  assert.equal((await api('DELETE', `/api/plans/${slug}`, undefined, token)).status, 200);
+  assert.equal(await createPlan('Reused lockout'), slug);
+  await api('POST', `/api/plans/${slug}/password`, { newPassword: 'swordfish' });
+  const unlocked = await unlock('swordfish');
+  assert.equal(unlocked.status, 200);
+  assert.equal(typeof unlocked.body.token, 'string');
+});
+
 test('unlock returns 404 for missing plans and a token for unprotected ones', async () => {
   const missing = await api('POST', '/api/plans/does-not-exist/unlock', { password: 'x' });
   assert.equal(missing.status, 404);
@@ -638,6 +695,59 @@ test('deleting a plan closes its open sockets with 4404', { timeout: 5000 }, asy
   assert.equal((await api('DELETE', `/api/plans/${slug}`)).status, 200);
   assert.deepEqual(await codes, [4404, 4404]);
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
+});
+
+test('setting or changing a password closes open sockets and ignores their later updates', { timeout: 5000 }, async () => {
+  const slug = await createPlan('Locked later');
+  const ws = new WsClient(`ws://127.0.0.1:${port}/ws/${slug}`);
+  const hello = await new Promise<any>(resolve => ws.once('message', data => resolve(JSON.parse(String(data)))));
+  // Stop reading so this client sends its update before it sees the close.
+  (ws as any)._socket.pause();
+  const closed = new Promise<{ code: number; reason: string }>(resolve => {
+    ws.once('close', (code, reason) => resolve({ code, reason: String(reason) }));
+  });
+
+  const set = await api('POST', `/api/plans/${slug}/password`, { newPassword: 'secret1' });
+  assert.equal(set.status, 200);
+  ws.send(JSON.stringify({ type: 'update', state: { ...hello.state, title: 'hijacked' } }));
+  await new Promise(r => setTimeout(r, 150));
+  (ws as any)._socket.resume();
+  assert.deepEqual(await closed, { code: 4401, reason: 'password_changed' });
+  const saved = (await api('GET', `/api/plans/${slug}`, undefined, set.body.token)).body;
+  assert.equal(saved.name, 'Locked later');
+
+  // Changing it again closes sockets opened with the old token too.
+  const b = await connect(slug, set.body.token);
+  const bClosed = new Promise<number>(resolve => b.ws.addEventListener('close', e => resolve(e.code)));
+  assert.equal((await api('POST', `/api/plans/${slug}/password`, { newPassword: 'secret2' }, set.body.token)).status, 200);
+  assert.equal(await bClosed, 4401);
+
+  // Removing the password leaves open sockets alone.
+  const token = (await api('POST', `/api/plans/${slug}/unlock`, { password: 'secret2' })).body.token;
+  const c = await connect(slug, token);
+  assert.equal((await api('POST', `/api/plans/${slug}/password`, { newPassword: null }, token)).status, 200);
+  const state = { ...c.hello.state, title: 'Still open' };
+  c.ws.send(JSON.stringify({ type: 'update', state }));
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(c.ws.readyState, WebSocket.OPEN);
+  assert.equal((await api('GET', `/api/plans/${slug}`)).body.name, 'Still open');
+  c.ws.close();
+});
+
+test('setting a password revokes a socket still closing after a rename', { timeout: 5000 }, async () => {
+  const slug = await createPlan('Renamed then locked');
+  const ws = new WsClient(`ws://127.0.0.1:${port}/ws/${slug}`);
+  const hello = await new Promise<any>(resolve => ws.once('message', data => resolve(JSON.parse(String(data)))));
+  (ws as any)._socket.pause();
+
+  assert.equal((await api('POST', `/api/plans/${slug}/rename`, { slug: 'locked-after-rename' })).status, 200);
+  const set = await api('POST', '/api/plans/locked-after-rename/password', { newPassword: 'secret1' });
+  assert.equal(set.status, 200);
+  ws.send(JSON.stringify({ type: 'update', state: { ...hello.state, title: 'hijacked' } }));
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal((await api('GET', '/api/plans/locked-after-rename', undefined, set.body.token)).body.name, 'Renamed then locked');
+  (ws as any)._socket.resume();
+  ws.close();
 });
 
 test('plans and unlock tokens survive a restart', async () => {

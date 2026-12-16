@@ -47,6 +47,7 @@ import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
+import { useDocumentTitle } from './useDocumentTitle';
 import { useModalFocus } from './useModalFocus';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
@@ -316,29 +317,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     renameSlug,
   } = usePlan(slug);
 
-  if (conn === 'missing') {
-    return (
-      <div className="flex h-screen w-screen items-center justify-center p-6">
-        <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
-          <p className="mt-2 text-[13px] text-ink-500">
-            No plan exists at <span className="font-mono">/{slug}</span>.
-          </p>
-          <a
-            href="/"
-            className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
-            onClick={(e) => {
-              if (!isPlainLeftClick(e)) return;
-              e.preventDefault();
-              navigate('/');
-            }}
-          >
-            ← Back to plans
-          </a>
-        </div>
-      </div>
-    );
-  }
+  if (conn === 'missing') return <PlanNotFound slug={slug} />;
 
   if (passwordRequired) {
     return <UnlockPrompt slug={slug} name={planName} onSubmit={submitPassword} />;
@@ -369,6 +348,31 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
   );
 }
 
+function PlanNotFound({ slug }: { slug: string }) {
+  useDocumentTitle('Plan not found');
+  return (
+    <div className="flex h-screen w-screen items-center justify-center p-6">
+      <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
+        <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
+        <p className="mt-2 text-[13px] text-ink-500">
+          No plan exists at <span className="font-mono">/{slug}</span>.
+        </p>
+        <a
+          href="/"
+          className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            navigate('/');
+          }}
+        >
+          ← Back to plans
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function UnlockPrompt({
   slug,
   name,
@@ -378,6 +382,7 @@ function UnlockPrompt({
   name: string | null;
   onSubmit: (pw: string) => Promise<{ ok: true } | { ok: false; error: PasswordError; message?: string }>;
 }) {
+  useDocumentTitle(name?.trim() || slug);
   const [pw, setPw] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -481,15 +486,10 @@ function PlanView({
     { ok: true } | { ok: false; error: PasswordError; message?: string }
   >;
   renameSlug: (newSlug: string) => Promise<
-    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'unknown' }
+    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
 }) {
-  // Set page title to plan name
-  useEffect(() => {
-    const name = state.title.trim();
-    document.title = name ? `${name} — Orcanize` : 'Orcanize';
-    return () => { document.title = 'Orcanize'; };
-  }, [state.title]);
+  useDocumentTitle(planLabel(state.title));
 
   useEffect(watchPrintFit, []);
 
@@ -1298,6 +1298,8 @@ function PlanView({
     }
     const result = await renameSlug(newSlug);
     if (!result.ok) {
+      // The plan is gone from this URL; the Plan not found screen explains it.
+      if (result.error === 'missing') return;
       window.alert(
         result.error === 'slug_exists' ? 'That URL is already in use.'
           : result.error === 'invalid_slug' ? 'Use lowercase letters, numbers, and hyphens, up to 80 characters.'
@@ -2956,6 +2958,7 @@ function Chart(props: {
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
+          hasDescoped={state.projects.some(p => p.descoped)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -3360,7 +3363,7 @@ function WeekNoteTextarea(props: {
         aria-label={name}
         rows={1}
         className={
-          'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-300/60 ' +
+          'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-500 ' +
           (props.muted ? 'text-ink-500' : 'text-ink-700')
         }
         style={{ overflow: 'hidden' }}
@@ -3394,7 +3397,7 @@ function WeekNoteTextarea(props: {
           <MarkdownText text={props.value} />
         </div>
       ) : (
-        <span aria-hidden="true" className="pointer-events-none relative text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
+        <span aria-hidden="true" className="pointer-events-none relative text-ink-500 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
       )}
     </div>
   );
@@ -4090,6 +4093,7 @@ function ChartTransposed(props: {
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
+          hasDescoped={state.projects.some(p => p.descoped)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -4664,6 +4668,8 @@ function MilestoneMenu(props: {
 function ProjectPicker(props: {
   rect: DOMRect;
   projects: Project[];
+  /** The plan has projects, but every one is descoped. */
+  hasDescoped: boolean;
   onPick: (id: ID, milestoneId?: ID) => void;
   onClose: () => void;
 }) {
@@ -4745,7 +4751,9 @@ function ProjectPicker(props: {
         )}
         {props.projects.length === 0 && (
           <div className="px-3 py-4 text-center text-[12px] text-ink-500">
-            No projects yet — add one in the Projects panel below.
+            {props.hasDescoped
+              ? 'All projects are descoped — restore one from Descoped in the Projects panel below.'
+              : 'No projects yet — add one in the Projects panel below.'}
           </div>
         )}
         {filtered.map(({ project: p, milestones }) => (
