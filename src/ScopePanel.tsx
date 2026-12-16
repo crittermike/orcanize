@@ -417,8 +417,8 @@ function GitHubScope({
         ) : response?.status === 'unreadable' ? (
           <Unreadable issue={issue} at={response.at} />
         ) : response?.status === 'error' && (
-          <span className="text-[12px] text-ink-500" title={response.message}>
-            Couldn't load scope from GitHub
+          <span className="text-[12px] text-ink-500">
+            Couldn't load scope: {response.message}
             {response.code === undefined && (
               <>
                 {' · '}

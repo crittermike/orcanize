@@ -3888,3 +3888,28 @@ test('an empty week note’s Notes… hint and editor placeholder have readable 
     }
   }
 });
+
+test('the scope panel shows why it could not load scope as text', async ({ page, request }) => {
+  await page.route('**/api/config', route => route.fulfill({ json: { scope: { enabled: true, repos: [] } } }));
+  let fail: 'unauthorized' | 'network' = 'unauthorized';
+  await page.route('**/api/plans/*/scope**', route =>
+    fail === 'network' ? route.abort() : route.fulfill({ status: 401, json: { error: 'unauthorized' } }));
+  const state = {
+    title: 'Scope error',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', url: 'https://github.com/acme/app/issues/9' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Scope error', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const scope = page.getByRole('dialog', { name: 'Exports' }).getByRole('region', { name: 'Scope' });
+  await expect(scope.getByText("Couldn't load scope: Unlock this plan to see scope.")).toBeVisible();
+  await expect(scope.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+
+  fail = 'network';
+  await page.reload();
+  await expect(scope.getByText("Couldn't load scope: Couldn't reach the planner's server.")).toBeVisible();
+  await expect(scope.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
