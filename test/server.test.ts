@@ -334,6 +334,7 @@ test('syncs updates between clients and saves them', async () => {
   const msg = await a.next();
   assert.equal(msg.type, 'state');
   assert.deepEqual(msg.state, state);
+  assert.deepEqual(await b.next(), { type: 'ack' });
 
   const saved = (await api('GET', `/api/plans/${slug}`)).body;
   assert.deepEqual(saved.state, state);
@@ -690,6 +691,22 @@ test('setting or changing a password closes open sockets and ignores their later
   assert.equal(c.ws.readyState, WebSocket.OPEN);
   assert.equal((await api('GET', `/api/plans/${slug}`)).body.name, 'Still open');
   c.ws.close();
+});
+
+test('setting a password revokes a socket still closing after a rename', { timeout: 5000 }, async () => {
+  const slug = await createPlan('Renamed then locked');
+  const ws = new WsClient(`ws://127.0.0.1:${port}/ws/${slug}`);
+  const hello = await new Promise<any>(resolve => ws.once('message', data => resolve(JSON.parse(String(data)))));
+  (ws as any)._socket.pause();
+
+  assert.equal((await api('POST', `/api/plans/${slug}/rename`, { slug: 'locked-after-rename' })).status, 200);
+  const set = await api('POST', '/api/plans/locked-after-rename/password', { newPassword: 'secret1' });
+  assert.equal(set.status, 200);
+  ws.send(JSON.stringify({ type: 'update', state: { ...hello.state, title: 'hijacked' } }));
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal((await api('GET', '/api/plans/locked-after-rename', undefined, set.body.token)).body.name, 'Renamed then locked');
+  (ws as any)._socket.resume();
+  ws.close();
 });
 
 test('plans and unlock tokens survive a restart', async () => {

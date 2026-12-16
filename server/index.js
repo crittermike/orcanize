@@ -581,6 +581,10 @@ function closeRoom(slug, reason = 'plan_deleted', renamedTo = null) {
 // Custom close code for sockets whose token a password change invalidated; tabs re-check access.
 const PASSWORD_CHANGED_CLOSE = 4401;
 function closeForPassword(slug) {
+  // Sockets still closing after a rename save to the plan they now point at; revoke those too.
+  for (const ws of closingSockets) {
+    if (ws._slug === slug) ws._revoked = true;
+  }
   const set = rooms.get(slug);
   if (!set) return;
   rooms.delete(slug);
@@ -649,6 +653,8 @@ server.on('upgrade', (req, socket, head) => {
         broadcast(target, ws, { type: 'state', state });
         // The sender still holds what it sent, so show it what was saved.
         if (state !== msg.state) ws.send(JSON.stringify({ type: 'state', state }));
+        // Tells the sender this update was saved (see unackedRef in src/usePlan.ts).
+        ws.send(JSON.stringify({ type: 'ack' }));
       }
     });
 

@@ -93,6 +93,12 @@ export function usePlan(slug: string | null): UsePlan {
   const tokenRef = useRef<string | null>(slug ? readToken(slug) : null);
   // Slug this tab is renaming the plan to; its own socket close is then expected.
   const renamingToRef = useRef<string | null>(null);
+  // Updates sent over the open socket that the server hasn't acknowledged yet, from the state
+  // before the oldest of them. A password change makes the server drop later updates.
+  const unackedRef = useRef<{ base: PlanState; next: PlanState; count: number } | null>(null);
+  // Unacknowledged updates from a socket closed by a password change, merged into the next
+  // state loaded once this tab is authorized again.
+  const replayRef = useRef<{ base: PlanState; next: PlanState } | null>(null);
   const changingPasswordRef = useRef(false);
   const passwordCloseSkippedRef = useRef(false);
   // Set when the server's rename close arrives, so a failed request still follows it.
@@ -109,6 +115,12 @@ export function usePlan(slug: string | null): UsePlan {
     const next = pendingRef.current;
     if (!ws || ws.readyState !== ws.OPEN || !helloRef.current || !next) return;
     ws.send(JSON.stringify({ type: 'update', state: next }));
+    const unacked = unackedRef.current;
+    unackedRef.current = {
+      base: unacked?.base ?? pendingBaseRef.current ?? next,
+      next,
+      count: (unacked?.count ?? 0) + 1,
+    };
     pendingRef.current = null;
     pendingBaseRef.current = null;
     rebaseRef.current = false;
@@ -118,8 +130,22 @@ export function usePlan(slug: string | null): UsePlan {
   // win on the server, so keep showing it (rebased onto the server's state if carried).
   const withPending = useCallback((raw: unknown) => {
     const incoming = migrateState(raw);
+    let merged = incoming;
+    const replay = replayRef.current;
+    if (replay) {
+      replayRef.current = null;
+      // The server may have dropped these; where someone else changed a value since, theirs wins.
+      merged = rebasePlan(replay.base, replay.next, incoming, 'theirs');
+      if (merged !== incoming && !pendingRef.current) {
+        pendingRef.current = merged;
+        pendingBaseRef.current = incoming;
+        rebaseRef.current = true;
+        return merged;
+      }
+    }
     if (pendingRef.current && rebaseRef.current && pendingBaseRef.current) {
-      pendingRef.current = rebasePlan(pendingBaseRef.current, pendingRef.current, incoming);
+      pendingRef.current = rebasePlan(pendingBaseRef.current, pendingRef.current, merged);
+      // The server's state, so a later rebase still sends the replayed edits.
       pendingBaseRef.current = incoming;
     }
     return pendingRef.current ?? incoming;
@@ -176,6 +202,7 @@ export function usePlan(slug: string | null): UsePlan {
       const ws = new WebSocket(url);
       wsRef.current = ws;
       helloRef.current = false;
+      unackedRef.current = null;
       setConn('connecting');
 
       ws.onopen = () => {
@@ -198,6 +225,9 @@ export function usePlan(slug: string | null): UsePlan {
           setLocalState(withPending(msg.state));
         } else if (msg.type === 'peers') {
           setPeers(msg.peers ?? 1);
+        } else if (msg.type === 'ack') {
+          const unacked = unackedRef.current;
+          if (unacked && --unacked.count <= 0) unackedRef.current = null;
         }
       };
 
@@ -222,6 +252,17 @@ export function usePlan(slug: string | null): UsePlan {
           return;
         }
         setConn('closed');
+        if (ev.code === PASSWORD_CHANGED_CLOSE) {
+          const unacked = unackedRef.current;
+          unackedRef.current = null;
+          if (unacked) {
+            replayRef.current = replayRef.current
+              ? { base: replayRef.current.base, next: unacked.next }
+              : { base: unacked.base, next: unacked.next };
+          }
+          // Edits made from here on are rebased onto the state loaded after re-authorizing.
+          rebaseRef.current = true;
+        }
         // This tab's own password change reconnects with its new token once the request resolves;
         // probing now, with the old token, would show the unlock screen.
         if (ev.code === PASSWORD_CHANGED_CLOSE && changingPasswordRef.current) {
@@ -236,17 +277,34 @@ export function usePlan(slug: string | null): UsePlan {
       ws.onerror = () => { /* onclose follows */ };
     };
 
+    // After a 401: true (and retry) when a tab in this browser has since saved a different
+    // token, e.g. by setting the password. The stored token is cleared only if it's the one that failed.
+    const adoptStoredToken = (used: string | null) => {
+      const stored = readToken(slug);
+      if (stored && stored !== used) {
+        tokenRef.current = stored;
+        return true;
+      }
+      if (stored) writeToken(slug, null);
+      tokenRef.current = null;
+      return false;
+    };
+
     const probeAuth = async () => {
       try {
+        const used = tokenRef.current;
         const headers: Record<string, string> = {};
-        if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
+        if (used) headers.Authorization = `Bearer ${used}`;
         const r = await fetch(`/api/plans/${encodeURIComponent(slug)}`, { headers });
         if (stopped) return;
         if (r.status === 404) {
           setConn('missing');
         } else if (r.status === 401) {
-          writeToken(slug, null);
-          tokenRef.current = null;
+          // Load again with it, which also picks up that the plan now has a password.
+          if (adoptStoredToken(used)) {
+            setReloadKey(k => k + 1);
+            return;
+          }
           setPasswordRequired(true);
           try {
             const body = await r.json();
@@ -268,8 +326,9 @@ export function usePlan(slug: string | null): UsePlan {
 
     const load = async () => {
       try {
+        const used = tokenRef.current;
         const headers: Record<string, string> = {};
-        if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
+        if (used) headers.Authorization = `Bearer ${used}`;
         const r = await fetch(`/api/plans/${encodeURIComponent(slug)}`, { headers });
         if (stopped) return;
         if (r.status === 404) {
@@ -278,8 +337,10 @@ export function usePlan(slug: string | null): UsePlan {
         }
         if (r.status === 401) {
           // Token absent or stale — require password.
-          writeToken(slug, null);
-          tokenRef.current = null;
+          if (adoptStoredToken(used)) {
+            load();
+            return;
+          }
           let body: any = null;
           try { body = await r.json(); } catch {}
           if (body?.name) setPlanName(body.name);
@@ -334,6 +395,19 @@ export function usePlan(slug: string | null): UsePlan {
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [flush]);
+
+  // Another tab in this browser saved a token (unlocked or set the password): use it.
+  useEffect(() => {
+    if (!slug || !passwordRequired) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== tokenKey(slug) || !e.newValue || e.newValue === tokenRef.current) return;
+      tokenRef.current = e.newValue;
+      setPasswordRequired(false);
+      setReloadKey(k => k + 1);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [slug, passwordRequired]);
 
   const retryLoad = useCallback(() => {
     setLoadFailed(false);
