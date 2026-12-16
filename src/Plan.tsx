@@ -3108,11 +3108,12 @@ function WeekReleases({ releases, when, center, onEdit }: {
   const name = `Releases, ${when}`;
   return (
     <ul aria-label={name} className={'mt-0.5 flex min-w-0 flex-col pb-1 ' + (center ? 'items-center' : 'items-start')}>
-      {shown.map(r => {
+      {/* Releases past the first two show only in print, where the "+N more" popover can't open. */}
+      {releases.map((r, i) => {
         const d = describeRelease(r);
         const status = r.forecast?.status;
         return (
-          <li key={r.key} className="flex max-w-full min-w-0">
+          <li key={r.key} className={'max-w-full min-w-0 ' + (i < shown.length ? 'flex' : 'hidden print:flex')}>
             <button
               type="button"
               onClick={e => { e.stopPropagation(); onEdit(r.project.id); }}
@@ -3131,7 +3132,7 @@ function WeekReleases({ releases, when, center, onEdit }: {
         );
       })}
       {shown.length < releases.length && (
-        <li>
+        <li className="print:hidden">
           <button
             ref={moreRef}
             type="button"

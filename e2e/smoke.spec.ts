@@ -2975,6 +2975,31 @@ test('the +N more releases popover names its week and closes when keyboard focus
   await expect(popover).toBeVisible();
 });
 
+test('printing lists every release of a week instead of +N more', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Printed releases',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['A', 'B', 'C', 'D'].map((n, i) => ({ id: `x${i}`, name: `Project ${n}`, color: 'blue', releaseDate: friday })),
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Printed releases', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const list = page.getByRole('list', { name: `Releases, ${weekOf(monday)}`, exact: true });
+  const more = list.getByRole('button', { name: /^2 more releases, / });
+  await expect(more).toBeVisible();
+  await expect(list.getByText('Project D')).toBeHidden();
+
+  await page.emulateMedia({ media: 'print' });
+  for (const n of ['A', 'B', 'C', 'D']) await expect(list.getByText(`Project ${n}`)).toBeVisible();
+  await expect(more).toBeHidden();
+});
+
 test('the +N more releases popover fits a window narrower than itself', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
