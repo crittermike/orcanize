@@ -1005,7 +1005,7 @@ function InitiativeRow({
             }
           >
             {emBadgeText}
-            <span className="text-[10px] opacity-70">EM</span>
+            <span className="text-[10px]">EM</span>
           </button>
         </td>
         <td className="px-2 py-2 align-middle">
