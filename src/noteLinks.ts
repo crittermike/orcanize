@@ -1,0 +1,64 @@
+export type LinkMatch = { start: number; end: number; label: string; href: string };
+
+// Reads a link target from `s` at `from` up to the `)` that closes its `(`, keeping balanced pairs inside it.
+function readTarget(s: string, from: number): number | null {
+  let depth = 0;
+  for (let i = from; i < s.length; i++) {
+    const c = s[i];
+    if (/\s/.test(c)) return null;
+    if (c === '(') depth++;
+    else if (c === ')') {
+      if (depth === 0) return i;
+      depth--;
+    }
+  }
+  return null;
+}
+
+/** The first `[label](url)` link in `s`, where url is http(s) or mailto and may hold balanced parentheses. */
+export function findMarkdownLink(s: string): LinkMatch | null {
+  const re = /\[([^\]\n]+)\]\((?=https?:\/\/|mailto:)/g;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    const from = m.index + m[0].length;
+    const close = readTarget(s, from);
+    if (close === null || close === from) continue;
+    return { start: m.index, end: close + 1, label: m[1], href: s.slice(from, close) };
+  }
+  return null;
+}
+
+// The length of `url` up to its first unmatched `)`, so balanced pairs stay and an enclosing `)` is left out.
+function balancedLength(url: string): number {
+  let depth = 0;
+  for (let i = 0; i < url.length; i++) {
+    if (url[i] === '(') depth++;
+    else if (url[i] === ')') {
+      if (depth === 0) return i;
+      depth--;
+    }
+  }
+  return url.length;
+}
+
+/** The first bare http(s) or www. URL in `s`, ending before an unmatched closing `)` and without trailing punctuation. */
+export function findBareUrl(s: string): LinkMatch | null {
+  const re = /(https?:\/\/[^\s<>"'\]]+|www\.[^\s<>"'\]]+)/g;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    const cut = balancedLength(m[1]);
+    let end = cut;
+    while (end > 0 && '.,;:!?'.includes(m[1][end - 1])) end--;
+    const url = m[1].slice(0, end);
+    if (!/^(https?:\/\/|www\.)./.test(url)) {
+      // Resume after the cut, so a URL following an unmatched `)` in this candidate is still found.
+      re.lastIndex = m.index + Math.max(cut, 1);
+      continue;
+    }
+    return {
+      start: m.index,
+      end: m.index + url.length,
+      label: url,
+      href: url.startsWith('http') ? url : `https://${url}`,
+    };
+  }
+  return null;
+}
