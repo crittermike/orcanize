@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 test('adds an assignment that survives a reload', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Smoke' } })).json();
@@ -4143,7 +4143,7 @@ test('the scope panel shows why it could not load scope as text', async ({ page,
   await expect(scope.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
-test('the scope panel keeps keyboard focus on Refresh and moves it from Try again to Refresh', async ({ page, request }) => {
+async function openScopeFocusPlan(page: Page, request: APIRequestContext) {
   await page.route('**/api/config', route => route.fulfill({ json: { scope: { enabled: true, repos: [] } } }));
   const url = 'https://github.com/acme/app/issues/9';
   const at = '2026-01-05T00:00:00Z';
@@ -4183,6 +4183,16 @@ test('the scope panel keeps keyboard focus on Refresh and moves it from Try agai
   const scope = page.getByRole('dialog', { name: 'Exports' }).getByRole('region', { name: 'Scope' });
   const tryAgain = scope.getByRole('button', { name: /^(Try again|Trying again…)$/ });
   await expect(tryAgain).toHaveText('Try again');
+  return {
+    scope,
+    tryAgain,
+    succeed: () => { mode = 'ok'; },
+    release: () => release(),
+  };
+}
+
+test('the scope panel keeps keyboard focus on Refresh and moves it from Try again to Refresh', async ({ page, request }) => {
+  const { scope, tryAgain, succeed, release } = await openScopeFocusPlan(page, request);
 
   // A retry that fails again leaves focus on Try again.
   await tryAgain.focus();
@@ -4191,7 +4201,7 @@ test('the scope panel keeps keyboard focus on Refresh and moves it from Try agai
   await expect(tryAgain).toBeFocused();
 
   // A retry that succeeds moves focus to the Refresh button replacing it.
-  mode = 'ok';
+  succeed();
   await page.keyboard.press('Enter');
   await expect(tryAgain).toHaveText('Trying again…');
   await expect(tryAgain).toBeFocused();
@@ -4209,4 +4219,17 @@ test('the scope panel keeps keyboard focus on Refresh and moves it from Try agai
   await expect(refresh).toContainText('Updated');
   await expect(refresh).not.toHaveAttribute('aria-disabled');
   await expect(refresh).toBeFocused();
+});
+
+test('a successful scope Try again leaves focus where the user moved it meanwhile', async ({ page, request }) => {
+  const { scope, tryAgain, succeed, release } = await openScopeFocusPlan(page, request);
+  succeed();
+  await tryAgain.focus();
+  await page.keyboard.press('Enter');
+  await expect(tryAgain).toHaveText('Trying again…');
+  const notes = page.getByRole('dialog', { name: 'Exports' }).getByRole('textbox', { name: 'Notes' });
+  await notes.focus();
+  release();
+  await expect(scope.getByRole('button', { name: 'Refresh scope from GitHub' })).toContainText('Updated');
+  await expect(notes).toBeFocused();
 });

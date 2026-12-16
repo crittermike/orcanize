@@ -384,6 +384,9 @@ function GitHubScope({
   useEffect(() => {
     if (!focusRefresh.current || refreshing) return;
     focusRefresh.current = false;
+    // Removing Try again leaves focus on the body; anything else means the user moved on meanwhile.
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
     refreshButton.current?.focus();
   }, [refreshing, response]);
 
