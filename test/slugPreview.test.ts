@@ -28,6 +28,11 @@ test('previewSlug folds accents like the server', () => {
   assert.equal(previewSlug('Ünïcödé Q3'), 'unicode-q3');
 });
 
+test('previewSlug keeps styled capital letters like the server', () => {
+  assert.equal(previewSlug('𝐐𝟒 𝐑𝐨𝐚𝐝𝐦𝐚𝐩'), 'q4-roadmap');
+  assert.equal(previewSlug('ℌello team'), 'hello-team');
+});
+
 test('previewSlug spells out letters NFKD leaves alone', () => {
   assert.equal(previewSlug('Øresund launch'), 'oresund-launch');
   assert.equal(previewSlug('Straße plan'), 'strasse-plan');
