@@ -142,6 +142,23 @@ test('plannedEMByProject is planned weeks divided by WEEKS_PER_EM', () => {
   for (const id of ['__pto__', '__fr__']) assert.equal(id in capacity.plannedEMByProject, false);
 });
 
+test('plannedEM sums planned EM over non-descoped projects only', () => {
+  const week = (id: string, weekId: string, projectId: string) => ({ id, personId: 'p1', weekId, projectId });
+  const capacity = deriveCapacity(state({
+    projects: [
+      { id: 'a', name: 'Active', color: '#000' },
+      { id: 'd', name: 'Descoped', color: '#000', descoped: true },
+    ],
+    assignments: [
+      ...['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'].map((w, i) => week(`a${i}`, w, 'a')),
+      ...['w9', 'w10', 'w11', 'w12'].map((w, i) => week(`d${i}`, w, 'd')),
+    ],
+  }));
+
+  assert.equal(capacity.plannedEMByProject.d, 1);
+  assert.equal(capacity.plannedEM, 2);
+});
+
 test('fmtNum shows a dash for non-finite input', () => {
   assert.equal(fmtNum(NaN), '—');
   assert.equal(fmtNum(Infinity), '—');
