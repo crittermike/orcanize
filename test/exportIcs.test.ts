@@ -44,7 +44,7 @@ test('one all-day event per project and milestone ship date, CRLF line endings',
   assert.match(exportsEvent, /DESCRIPTION:Plan: https:\/\/example\.com\/q3\\nLink: https:\/\/github\.com\/o\/r\/issues\/1\r\n/);
   assert.match(exportsEvent, /URL:https:\/\/github\.com\/o\/r\/issues\/1\r\n/);
   assert.match(searchEvent, /UID:b-m1@q3\.orcanize\r\n/);
-  assert.match(searchEvent, /SUMMARY:Search — M1: Backend ships\r\n/);
+  assert.match(searchEvent, /SUMMARY:Search · M1: Backend ships\r\n/);
   assert.doesNotMatch(searchEvent, /URL:/);
 });
 
@@ -85,4 +85,14 @@ test('returns null when no active project or milestone has a ship date', () => {
   assert.equal(ics([project('a'), project('b', { milestones: [{ id: 'm', name: 'M1' }] })]), null);
   assert.equal(ics([project('a', { descoped: true, releaseDate: '2026-12-10', milestones: [{ id: 'm', name: 'M1', releaseDate: '2026-12-11' }] })]), null);
   assert.equal(events(ics([project('a', { releaseDate: '2026-12-10' })]) ?? '').length, 1);
+});
+
+test('a blank plan title names the calendar "Untitled plan releases"', () => {
+  const out = exportReleasesIcs({
+    title: '  ',
+    slug: 'q4-big-orca-plan',
+    planUrl: 'https://example.com/q4-big-orca-plan',
+    projects: [project('a', { releaseDate: '2026-12-31' })],
+  });
+  assert.match(out ?? '', /X-WR-CALNAME:Untitled plan releases\r\n/);
 });

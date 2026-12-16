@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { findBareUrl, findMarkdownLink } from '../src/noteLinks.ts';
+
+const wiki = 'https://en.wikipedia.org/wiki/Mercury_(planet)';
+
+test('findMarkdownLink keeps balanced parentheses in the URL', () => {
+  const s = `[Mercury](${wiki}) x`;
+  assert.deepEqual(findMarkdownLink(s), { start: 0, end: s.length - 2, label: 'Mercury', href: wiki });
+  assert.equal(findMarkdownLink('[a](https://example.com/a) b')?.href, 'https://example.com/a');
+  assert.equal(findMarkdownLink('[mail](mailto:a@example.com)')?.href, 'mailto:a@example.com');
+});
+
+test('findMarkdownLink skips links without a closing parenthesis or safe scheme', () => {
+  assert.equal(findMarkdownLink('[a](https://example.com/a b)'), null);
+  assert.equal(findMarkdownLink('[a](https://example.com/(a)'), null);
+  assert.equal(findMarkdownLink('[a](javascript:alert(1))'), null);
+  assert.equal(findMarkdownLink('[a](https://x.com/(a) [b](https://example.com/b)')?.href, 'https://example.com/b');
+});
+
+test('findBareUrl keeps balanced parentheses and drops an unbalanced trailing one', () => {
+  assert.equal(findBareUrl(`See ${wiki} for info`)?.href, wiki);
+  assert.equal(findBareUrl(`(see ${wiki})`)?.href, wiki);
+  const s = '(see https://example.com/a)';
+  assert.deepEqual(findBareUrl(s), { start: 5, end: s.length - 1, label: 'https://example.com/a', href: 'https://example.com/a' });
+});
+
+test('findBareUrl still trims trailing punctuation and adds https to www links', () => {
+  assert.equal(findBareUrl('go to https://example.com/a.')?.href, 'https://example.com/a');
+  assert.equal(findBareUrl(`read ${wiki}).`)?.href, wiki);
+  assert.deepEqual(findBareUrl('www.example.com!'), { start: 0, end: 15, label: 'www.example.com', href: 'https://www.example.com' });
+  assert.equal(findBareUrl('no links here'), null);
+});
+
+test('findBareUrl skips an empty candidate and finds a later URL on the line', () => {
+  assert.equal(findBareUrl('Use https://... as a placeholder; docs at https://example.com/docs')?.href, 'https://example.com/docs');
+  assert.equal(findBareUrl('just https://...'), null);
+  assert.equal(findBareUrl('www.)https://example.com/x')?.href, 'https://example.com/x');
+});
+
+test('findBareUrl ends at the first unmatched ) so adjacent parenthesized links stay separate', () => {
+  const s = '(https://example.com/a),(https://example.org/b)';
+  const first = findBareUrl(s);
+  assert.deepEqual(first, { start: 1, end: 22, label: 'https://example.com/a', href: 'https://example.com/a' });
+  assert.equal(findBareUrl(s.slice(first!.end))?.href, 'https://example.org/b');
+  assert.equal(findBareUrl(`https://example.com/a${')'.repeat(50000)}`)?.href, 'https://example.com/a');
+});

@@ -201,8 +201,8 @@ export function noReleasesMessage(projects: Project[]): string {
   const descopedDated = projects.some(p => p.descoped
     && (p.releaseDate || (p.milestones ?? []).some(m => m.releaseDate)));
   return descopedDated
-    ? 'No active project or milestone has a ship date. Descoped projects aren’t included in the calendar.'
-    : 'No project or milestone has a ship date yet. Set one in a project’s editor, then download the calendar.';
+    ? "No active project or milestone has a ship date. Descoped projects aren't included in the calendar."
+    : "No project or milestone has a ship date yet. Set one in a project's editor, then download the calendar.";
 }
 
 /** Releases per chart week. A week runs from its Monday through the following Sunday. */
@@ -221,13 +221,20 @@ export function releasesByWeek(
   }));
 }
 
+/** Whether a person and chart week (`<iterationId>:0` or `:1`) are still in the plan, so an assignment there is drawn and counted. */
+export function isChartCell(s: PlanState, personId: ID, weekId: string): boolean {
+  const match = /^(.*):[01]$/s.exec(weekId);
+  return !!match && s.people.some(p => p.id === personId) && s.iterations.some(i => i.id === match[1]);
+}
+
 /** The plan with a new assignment, or the same plan when that slot is already
- * taken. A milestone that isn't one of the project's is dropped. */
+ * taken or its person or week is no longer in the plan. A milestone that isn't one of the project's is dropped. */
 export function withAssignmentAdded(
   s: PlanState,
   a: Pick<Assignment, 'personId' | 'weekId' | 'projectId' | 'milestoneId'>,
   newId: ID,
 ): PlanState {
+  if (!isChartCell(s, a.personId, a.weekId)) return s;
   const valid = milestoneOf(s.projects.find(p => p.id === a.projectId), a.milestoneId) ? a.milestoneId : undefined;
   const next: Assignment = valid
     ? { id: newId, personId: a.personId, weekId: a.weekId, projectId: a.projectId, milestoneId: valid }
@@ -237,10 +244,11 @@ export function withAssignmentAdded(
 }
 
 /** The plan with an assignment moved to another person and week (merged into an
- * existing same-slot assignment there), or the same plan when nothing moves. */
+ * existing same-slot assignment there), or the same plan when nothing moves or the
+ * target person or week is no longer in the plan. */
 export function withAssignmentMoved(s: PlanState, assignmentId: ID, personId: ID, weekId: string): PlanState {
   const a = s.assignments.find(x => x.id === assignmentId);
-  if (!a || (a.personId === personId && a.weekId === weekId)) return s;
+  if (!a || (a.personId === personId && a.weekId === weekId) || !isChartCell(s, personId, weekId)) return s;
   const dup = s.assignments.some(x => x.id !== assignmentId && sameSlot(x, { ...a, personId, weekId }));
   if (dup) return { ...s, assignments: s.assignments.filter(x => x.id !== assignmentId) };
   return {

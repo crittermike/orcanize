@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -162,8 +162,12 @@ function BarRow({
                 left: `${seg.startPct}%`,
                 width: `${seg.pct}%`,
                 backgroundColor: seg.color,
+                // Over capacity: lighter stripes on the background only, so the dark ink keeps its contrast.
+                backgroundImage: seg.overCapacity
+                  ? 'repeating-linear-gradient(135deg, rgb(255 255 255 / 0.6) 0 4px, transparent 4px 8px)'
+                  : undefined,
                 color: inkFor(seg.color),
-                opacity: isDimmed ? 0.35 : seg.overCapacity ? 0.55 : 1,
+                opacity: isDimmed ? 0.35 : 1,
                 justifyContent: roomPct > 10 || split != null ? 'flex-start' : 'center',
               }}
             >
@@ -276,11 +280,7 @@ export function CapacityBars({
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
 }) {
-  const { capacityEM, demandEM, hasConfiguredQuarter, plannedEMByProject: plannedEM } = info;
-  const totalPlanned = useMemo(
-    () => initiatives.reduce((s, p) => s + (plannedEM[p.id] ?? 0), 0),
-    [initiatives, plannedEM],
-  );
+  const { capacityEM, demandEM, hasConfiguredQuarter, plannedEMByProject, plannedEM: totalPlanned } = info;
 
   const max = Math.max(capacityEM, demandEM, totalPlanned, 1);
   const capacityPct = Math.min(100, (capacityEM / max) * 100);
@@ -294,7 +294,7 @@ export function CapacityBars({
   );
   const actualSegments = computeSegments(
     initiatives,
-    p => plannedEM[p.id] ?? 0,
+    p => plannedEMByProject[p.id] ?? 0,
     max,
     capacityEM,
     hasConfiguredQuarter,
@@ -308,7 +308,7 @@ export function CapacityBars({
         capacityEM={capacityEM}
         capacityPct={capacityPct}
         hasConfiguredQuarter={hasConfiguredQuarter}
-        emptyMessage={hasConfiguredQuarter ? 'No estimates yet. Add projects below.' : 'Set up the quarter to see capacity, then add projects.'}
+        emptyMessage={estimateEmptyMessage(hasConfiguredQuarter, initiatives.length > 0)}
         total={demandEM}
         capacity={capacityEM}
         highlightedProjectId={highlightedProjectId}
@@ -400,7 +400,15 @@ export function QuarterModal({
   const addBufferRef = useRef<HTMLButtonElement>(null);
   /** Index of a buffer just removed by its Remove button, so focus can move to the row that took its place. */
   const removedBufferAt = useRef<number | null>(null);
+  /** Set by Install defaults, whose button unmounts once the buffers exist. */
+  const installedDefaults = useRef(false);
   useEffect(() => {
+    if (installedDefaults.current) {
+      installedDefaults.current = false;
+      const first = bufferListRef.current?.querySelector<HTMLInputElement>('input');
+      (first ?? addBufferRef.current)?.focus();
+      return;
+    }
     if (removedBufferAt.current === null) return;
     const i = removedBufferAt.current;
     removedBufferAt.current = null;
@@ -415,7 +423,7 @@ export function QuarterModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop/40 dark:bg-backdrop/60 px-4 py-10 backdrop-blur-sm"
-      onClick={onClose}
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
         ref={dialogRef}
@@ -424,10 +432,9 @@ export function QuarterModal({
         aria-labelledby="quarter-modal-title"
         tabIndex={-1}
         className="w-full max-w-3xl rounded-2xl bg-white shadow-xl outline-none"
-        onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-ink-100 px-5 py-3.5">
-          <h2 id="quarter-modal-title" className="text-[15px] font-semibold tracking-tight text-ink-900">Quarter</h2>
+          <h2 id="quarter-modal-title" className="text-[15px] font-semibold tracking-tight text-ink-900">Quarter setup</h2>
           {!hasConfiguredQuarter && (
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-amber-700">
               Defaults
@@ -514,7 +521,10 @@ export function QuarterModal({
               {quarter.buffers.length === 0 && (
                 <button
                   type="button"
-                  onClick={installDefaultBuffers}
+                  onClick={() => {
+                    installedDefaults.current = true;
+                    installDefaultBuffers();
+                  }}
                   className="inline-flex h-6 items-center gap-1 rounded-md border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 hover:bg-ink-50"
                 >
                   Install defaults
@@ -662,6 +672,7 @@ export function QuarterModal({
 
 export function PrioritizationTable({
   initiatives,
+  descopedCount = 0,
   people,
   peopleById,
   capacityEM,
@@ -680,6 +691,7 @@ export function PrioritizationTable({
   onHoverProject,
 }: {
   initiatives: Project[];
+  descopedCount?: number;
   people: Person[];
   peopleById: Record<ID, Person>;
   capacityEM: number;
@@ -711,15 +723,15 @@ export function PrioritizationTable({
   if (initiatives.length === 0) {
     return (
       <div className="px-6 py-12 text-center text-[13px] text-ink-500">
-        No projects yet. Click{' '}
+        {descopedCount > 0 ? 'All projects are descoped. Restore one from Descoped below, or click' : 'No projects yet. Click'}{' '}
         <button
           type="button"
           onClick={addInitiative}
           className="rounded bg-ink-100 px-1.5 py-0.5 font-semibold text-ink-700 hover:bg-ink-200"
         >
           + Add project
-        </button>{' '}
-        to start.
+        </button>
+        {descopedCount > 0 ? '.' : <>{' '}to start.</>}
       </div>
     );
   }
@@ -844,10 +856,13 @@ function InitiativeRow({
   onDragOverRow: (pos: 'before' | 'after') => void;
   onDropRow: () => void;
 }) {
-  const fadedClass = (showWhatFits && pastFitLine ? 'opacity-50' : '') + (isDimmed ? ' opacity-60' : '');
+  const fadedClass = isDimmed ? 'opacity-60' : '';
+  // A tint, not opacity, so over-capacity rows stay readable and editable.
   const highlightClass = isHighlighted
     ? 'bg-amber-50/70 ring-1 ring-inset ring-amber-300/70'
-    : '';
+    : showWhatFits && pastFitLine
+      ? 'bg-ink-50/70'
+      : '';
   const draggingClass = isBeingDragged ? 'opacity-40' : '';
   const handleRef = useRef<HTMLButtonElement>(null);
   const refocusHandle = useRef(false);
@@ -954,6 +969,7 @@ function InitiativeRow({
             onClick={onEdit}
             data-edit-project
             title={`${label} — click to edit`}
+            aria-label={label + (showWhatFits && pastFitLine ? ', over capacity' : '') + (isDone ? ', done' : '')}
             className="inline-flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left"
           >
             <span
@@ -1005,7 +1021,7 @@ function InitiativeRow({
             }
           >
             {emBadgeText}
-            <span className="text-[10px] opacity-70">EM</span>
+            <span className="text-[10px]">EM</span>
           </button>
         </td>
         <td className="px-2 py-2 align-middle">
@@ -1091,15 +1107,17 @@ function InitiativeRow({
 
 export function DescopedDrawer({
   descoped,
+  descopedEM,
   restoreInitiative,
   removeInitiative,
 }: {
   descoped: Project[];
+  /** From `deriveCapacity`'s `descopedEM`. */
+  descopedEM: number;
   restoreInitiative: (id: ID) => void;
   removeInitiative: (id: ID) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const totalEM = descoped.reduce((s, p) => s + (p.estimateEM ?? 0), 0);
   return (
     <section className="border-t border-ink-200 bg-white" data-descoped-drawer>
       <button
@@ -1112,8 +1130,8 @@ export function DescopedDrawer({
         <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-600">
           {descoped.length}
         </span>
-        {totalEM > 0 && (
-          <span className="text-[12px] text-ink-500">≈ {fmtNum(totalEM, 1)} EM cut</span>
+        {descopedEM > 0 && (
+          <span className="text-[12px] text-ink-500">≈ {fmtNum(descopedEM, 1)} EM cut</span>
         )}
         <span className="flex-1" />
         <span className="text-[12px] text-ink-500">{open ? 'Hide' : 'Show'}</span>
@@ -1285,7 +1303,11 @@ function NumberField({
           <button
             id={hintId}
             type="button"
-            onClick={onHintClick}
+            onClick={() => {
+              onHintClick();
+              // The hint stops being a button once synced; keep focus in the field it describes.
+              field.ref.current?.focus();
+            }}
             className={`mt-1 inline-flex cursor-pointer rounded text-left text-[11px] underline-offset-2 transition hover:underline ${hintColor}`}
           >
             {hint}

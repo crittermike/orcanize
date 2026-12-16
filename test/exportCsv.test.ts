@@ -51,7 +51,7 @@ test('cells list projects, milestones, descoped projects and sentinels', () => {
       { id: '7', personId: 'p2', weekId: 'i1:0', projectId: 'gone' },
     ],
   })));
-  assert.equal(r[1], 'Ada,Exports; Exports – Beta,Search,PTO,First responder');
+  assert.equal(r[1], 'Ada,Exports; Exports · Beta,Search,PTO,First responder');
   assert.equal(r[2], '"Lovelace, ""Countess""",,,,Unavailable');
 });
 

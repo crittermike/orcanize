@@ -29,6 +29,7 @@ import {
   noReleasesMessage,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
+  isChartCell,
   withAssignmentAdded,
   withAssignmentMoved,
   type ScheduledRelease,
@@ -37,10 +38,11 @@ import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { CopyMarkdownDialog } from './CopyMarkdownDialog';
-import { canUndoToast, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
+import { canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
+import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
 import { completeDateInput, currentWeekId as findCurrentWeekId, withIterationStart } from './weeks';
 import { useToday } from './useToday';
 import { darkBgFor, inkFor, nextProjectColor } from './palette';
@@ -53,13 +55,15 @@ import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
-import { parseSlugInput } from './slugInput';
+import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { pastedNames } from './pasteNames';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
+import { matchSentinelPick } from './sentinelPick';
+import { findBareUrl, findMarkdownLink } from './noteLinks';
 import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
@@ -99,6 +103,7 @@ type State = {
 
 const PANEL_KEY = 'gantt-maker-panel-v1';
 const TRANSPOSED_KEY = 'gantt-maker-transposed-v1';
+const COPIED_MESSAGE = 'Copied!';
 
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -260,30 +265,6 @@ const iterationDateRange = (iter: Iteration): string => {
     : `${m1} ${start.getDate()}–${m2} ${end.getDate()}`;
 };
 
-type CollapsedAssignmentSummary = { projectId: ID; weeks: number; milestoneIds: ID[] };
-
-const summarizeIterationAssignments = (
-  assignments: Assignment[],
-  personId: ID,
-  iterationId: ID,
-): CollapsedAssignmentSummary[] => {
-  const byProject = new Map<ID, { weeks: Set<string>; milestoneIds: Set<ID> }>();
-  const prefix = `${iterationId}:`;
-  for (const a of assignments) {
-    if (a.personId !== personId) continue;
-    if (!a.weekId.startsWith(prefix)) continue;
-    const entry = byProject.get(a.projectId) ?? { weeks: new Set(), milestoneIds: new Set() };
-    entry.weeks.add(a.weekId);
-    if (a.milestoneId) entry.milestoneIds.add(a.milestoneId);
-    byProject.set(a.projectId, entry);
-  }
-  return Array.from(byProject.entries()).map(([projectId, { weeks, milestoneIds }]) => ({
-    projectId,
-    weeks: weeks.size,
-    milestoneIds: [...milestoneIds],
-  }));
-};
-
 const collectIterationNotes = (
   weekNotes: Record<string, string> | undefined,
   weeks: WeekInfo[],
@@ -316,6 +297,17 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     changePassword,
     renameSlug,
   } = usePlan(slug);
+  // Keeps `LoadError` (and its focused Retry button) mounted while a retry runs.
+  const [retrying, setRetrying] = useState(false);
+  const [loadFailures, setLoadFailures] = useState(0);
+  useEffect(() => {
+    if (!loadFailed) return;
+    setRetrying(false);
+    setLoadFailures(n => n + 1);
+  }, [loadFailed]);
+  useEffect(() => {
+    if (liveState || passwordRequired || conn === 'missing') setRetrying(false);
+  }, [liveState, passwordRequired, conn]);
 
   if (conn === 'missing') return <PlanNotFound slug={slug} />;
 
@@ -323,11 +315,22 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     return <UnlockPrompt slug={slug} name={planName} onSubmit={submitPassword} />;
   }
 
-  if (loadFailed && !liveState) return <LoadError onRetry={retryLoad} />;
+  if ((loadFailed || retrying) && !liveState) {
+    return (
+      <LoadError
+        retrying={retrying && !loadFailed}
+        attempt={loadFailures}
+        onRetry={() => {
+          setRetrying(true);
+          retryLoad();
+        }}
+      />
+    );
+  }
 
   if (!liveState) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center text-[13px] text-ink-500">
+      <div role="status" className="flex h-screen w-screen items-center justify-center text-[13px] text-ink-500">
         Loading…
       </div>
     );
@@ -359,7 +362,7 @@ function PlanNotFound({ slug }: { slug: string }) {
         </p>
         <a
           href="/"
-          className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+          className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98]"
           onClick={(e) => {
             if (!isPlainLeftClick(e)) return;
             e.preventDefault();
@@ -386,6 +389,7 @@ function UnlockPrompt({
   const [pw, setPw] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -399,6 +403,8 @@ function UnlockPrompt({
       else if (result.error === 'too_many_attempts') setErr(result.message ?? 'Too many attempts. Wait a minute and try again.');
       else setErr(result.message ?? 'Something went wrong. Try again.');
       setPw('');
+      // The disabled Unlock button dropped focus to the page; put it back in the field.
+      inputRef.current?.focus();
     }
   };
 
@@ -428,6 +434,7 @@ function UnlockPrompt({
             type="password"
             autoComplete="current-password"
             autoFocus
+            ref={inputRef}
             value={pw}
             onChange={e => setPw(e.target.value)}
             placeholder="Password"
@@ -443,7 +450,7 @@ function UnlockPrompt({
         <button
           type="submit"
           disabled={submitting || !pw}
-          className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? 'Unlocking…' : 'Unlock'}
         </button>
@@ -1027,7 +1034,9 @@ function PlanView({
     }));
   };
   const duplicateIteration = (sourceId: ID) => {
+    if (!stateRef.current.iterations.some(i => i.id === sourceId)) return;
     pushUndo();
+    showUndoToast(duplicatedIterationMessage(stateRef.current.iterations, sourceId));
     setState(s => {
       const src = s.iterations.find(i => i.id === sourceId);
       if (!src) return s;
@@ -1178,12 +1187,29 @@ function PlanView({
   // set up capacity, they probably want to see the over/under-capacity cut line.
   const [showWhatFits, setShowWhatFits] = useState<boolean>(() => !!state.quarter);
   const [copiedMd, setCopiedMd] = useState(false);
+  const [copiedMdStatus, setCopiedMdStatus] = useState('');
   const [markdownToCopy, setMarkdownToCopy] = useState<string | null>(null);
   const closeCopyMarkdown = useCallback(() => setMarkdownToCopy(null), []);
   const copiedMdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (copiedMdTimer.current) clearTimeout(copiedMdTimer.current);
   }, []);
+  // Change URL remounts the plan at its new slug; the view mounted there confirms the rename.
+  const [renamedTo] = useState(() => hasPendingRename(slug) ? slug : null);
+  const [renamedShown, setRenamedShown] = useState(false);
+  const [renamedStatus, setRenamedStatus] = useState('');
+  useEffect(() => {
+    if (!renamedTo) return;
+    clearPendingRename();
+    const message = renamedUrlMessage(renamedTo);
+    setRenamedShown(true);
+    setRenamedStatus(prev => repeatSafeStatus(prev, message));
+    const timer = setTimeout(() => {
+      setRenamedShown(false);
+      setRenamedStatus(prev => clearedStatus(prev, message));
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [renamedTo]);
 
   const editProject = (id: ID) => {
     setIsAddingProject(false);
@@ -1244,10 +1270,12 @@ function PlanView({
     try {
       await navigator.clipboard.writeText(md);
       setCopiedMd(true);
+      setCopiedMdStatus(prev => repeatSafeStatus(prev, COPIED_MESSAGE));
       if (copiedMdTimer.current) clearTimeout(copiedMdTimer.current);
       copiedMdTimer.current = setTimeout(() => {
         copiedMdTimer.current = null;
         setCopiedMd(false);
+        setCopiedMdStatus(prev => clearedStatus(prev, COPIED_MESSAGE));
       }, 1800);
     } catch {
       // The clipboard is missing or denied: show the Markdown, selected, to copy by hand.
@@ -1323,34 +1351,45 @@ function PlanView({
     }
   }, [state, hasPassword]);
   const changeUrl = useCallback(async () => {
-    const input = window.prompt(
-      'Change this plan’s URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):',
-      slug,
-    );
-    if (input === null || input.trim().toLowerCase() === slug) return;
-    const newSlug = parseSlugInput(input);
-    if (newSlug === null) {
-      window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
-      return;
-    }
-    const reserved = reservedSlugMessage(newSlug);
-    if (reserved) {
-      window.alert(reserved);
-      return;
-    }
-    const result = await renameSlug(newSlug);
-    if (!result.ok) {
-      // The plan is gone from this URL; the Plan not found screen explains it.
-      if (result.error === 'missing') return;
-      window.alert(
-        result.error === 'slug_exists' ? 'That URL is already in use.'
-          : result.error === 'invalid_slug' ? 'Use lowercase letters, numbers, and hyphens, up to 80 characters.'
-          : result.error === 'auth_required' ? 'Unlock this plan before changing its URL.'
-          : 'Could not change the plan URL. Try again.',
+    // After a rejected slug the prompt reopens with what was typed, so it can be fixed.
+    let suggested = slug;
+    for (;;) {
+      const input = window.prompt(
+        "Change this plan's URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):",
+        suggested,
       );
+      if (input === null) return;
+      suggested = input.trim().toLowerCase();
+      if (suggested === slug) return;
+      const newSlug = parseSlugInput(input);
+      if (newSlug === null) {
+        window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+        continue;
+      }
+      const reserved = reservedSlugMessage(newSlug);
+      if (reserved) {
+        window.alert(reserved);
+        continue;
+      }
+      const result = await renameSlug(newSlug);
+      if (!result.ok) {
+        // The plan is gone from this URL; the Plan not found screen explains it.
+        if (result.error === 'missing') return;
+        if (result.error === 'slug_exists' || result.error === 'invalid_slug') {
+          window.alert(result.error === 'slug_exists' ? 'That URL is already in use.'
+            : 'Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+          continue;
+        }
+        window.alert(
+          result.error === 'auth_required' ? 'Unlock this plan before changing its URL.'
+            : 'Could not change the plan URL. Try again.',
+        );
+        return;
+      }
+      notePendingRename(newSlug);
+      replaceSlug(newSlug);
       return;
     }
-    replaceSlug(newSlug);
   }, [renameSlug, slug]);
   useEffect(() => {
     try { localStorage.setItem(TRANSPOSED_KEY, transposed ? '1' : '0'); } catch {}
@@ -1445,6 +1484,14 @@ function PlanView({
     () => state.projects.find(p => p.id === editingProjectId) ?? null,
     [state.projects, editingProjectId],
   );
+  // Close the editor once its project is gone (e.g. a collaborator deleted it or undid its
+  // creation), so the URL drops /p/<id> and the editor doesn't reopen if the project returns.
+  useEffect(() => {
+    if (editingProjectId && !editingProject) {
+      setEditingProjectId(null);
+      setIsAddingProject(false);
+    }
+  }, [editingProjectId, editingProject]);
   const assignedByMilestone = useMemo(() => {
     const counts: Record<ID, number> = {};
     for (const a of state.assignments) {
@@ -1481,13 +1528,19 @@ function PlanView({
           onFocus={onTextFocus}
           onBlur={onTitleBlur}
         />
-        <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
+        <span role="status" className="sr-only">{copiedMdStatus}</span>
+        <span role="status" className="sr-only" data-testid="renamed-status">{renamedStatus}</span>
         <span role="status" className="sr-only">{personMoveStatus}</span>
         <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
         <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
+          </span>
+        )}
+        {renamedShown && renamedTo && (
+          <span aria-hidden="true" data-testid="renamed-url" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
+            {renamedUrlMessage(renamedTo)}
           </span>
         )}
         {hasPassword && (
@@ -1523,13 +1576,13 @@ function PlanView({
             { label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' },
             { label: 'Download allocation (.csv)', icon: <IconDownload />, onClick: downloadAllocationCsv, title: 'Download who works on what each week as a spreadsheet' },
             startingNextQuarter
-              ? { label: 'Creating next quarter…', icon: <IconArrowRight />, onClick: startNextQuarter, disabled: true, title: 'Creating the next quarter’s plan' }
+              ? { label: 'Creating next quarter…', icon: <IconArrowRight />, onClick: startNextQuarter, disabled: true, title: "Creating the next quarter's plan" }
               : { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
             { sectionLabel: 'Sharing' },
-            { label: 'Change URL', icon: <IconArrowRight />, onClick: changeUrl, title: 'Change this plan’s URL slug' },
+            { label: 'Change URL', icon: <IconLink />, onClick: changeUrl, title: "Change this plan's URL slug" },
             hasPassword
               ? { label: 'Change password', icon: <IconLock />, onClick: () => setPasswordDialog('change'), title: 'Change the password required to view this plan' }
               : { label: 'Set password', icon: <IconLock />, onClick: () => setPasswordDialog('set'), title: 'Require a password to view this plan' },
@@ -1537,7 +1590,9 @@ function PlanView({
               ? [{ label: 'Remove password', icon: <IconUnlock />, onClick: () => setPasswordDialog('remove'), title: 'Remove the password from this plan' } as OverflowItem]
               : []),
             { divider: true },
-            { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, danger: true, title: 'Remove all assignments' },
+            state.assignments.length === 0
+              ? { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, unavailable: true, title: 'The chart is already empty' }
+              : { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, danger: true, title: 'Remove all assignments' },
           ]}
         />
       </header>
@@ -1708,6 +1763,7 @@ function PlanView({
             <div ref={projectListRef} className="flex-1 overflow-auto">
               <PrioritizationTable
                 initiatives={activeInitiatives}
+                descopedCount={descopedInitiatives.length}
                 people={state.people}
                 peopleById={peopleById}
                 capacityEM={cap.capacityEM}
@@ -1739,6 +1795,7 @@ function PlanView({
               {descopedInitiatives.length > 0 && (
                 <DescopedDrawer
                   descoped={descopedInitiatives}
+                  descopedEM={cap.descopedEM}
                   restoreInitiative={id => removeDescoped('restore', id)}
                   removeInitiative={id => removeDescoped('delete', id)}
                 />
@@ -1899,9 +1956,10 @@ function IconToolbarButton(props: {
 }
 
 type OverflowItem =
-  | { divider: true; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; icon?: undefined; sectionLabel?: undefined }
-  | { divider?: false; sectionLabel?: undefined; label: string; onClick: () => void; title?: string; danger?: boolean; disabled?: boolean; icon?: React.ReactNode }
-  | { sectionLabel: string; divider?: undefined; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; icon?: undefined };
+  | { divider: true; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; unavailable?: undefined; icon?: undefined; sectionLabel?: undefined }
+  // `unavailable` greys the item out like `disabled` but keeps it focusable (aria-disabled), ignoring clicks.
+  | { divider?: false; sectionLabel?: undefined; label: string; onClick: () => void; title?: string; danger?: boolean; disabled?: boolean; unavailable?: boolean; icon?: React.ReactNode }
+  | { sectionLabel: string; divider?: undefined; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; unavailable?: undefined; icon?: undefined };
 
 /* Compact 14×14 line icons used in the overflow menu. */
 const iconSvg = (path: React.ReactNode) => (
@@ -1914,6 +1972,10 @@ const IconRedo = () => iconSvg(<><path d="M10.5 3.5l3 3-3 3" /><path d="M13.5 6.
 const IconDownload = () => iconSvg(<><path d="M8 2.5v8" /><path d="M4.5 7L8 10.5 11.5 7" /><path d="M3 13.5h10" /></>);
 const IconArrowLeft = () => iconSvg(<><path d="M12.5 8H3.5" /><path d="M7 4l-3.5 4L7 12" /></>);
 const IconArrowRight = () => iconSvg(<><path d="M3.5 8h9" /><path d="M9 4l3.5 4L9 12" /></>);
+const IconLink = () => iconSvg(<>
+  <path d="M6.75 9.25a2.75 2.75 0 0 0 3.9 0l2.1-2.1a2.75 2.75 0 0 0-3.9-3.9l-.85.85" />
+  <path d="M9.25 6.75a2.75 2.75 0 0 0-3.9 0l-2.1 2.1a2.75 2.75 0 0 0 3.9 3.9l.85-.85" />
+</>);
 const IconGear = () => iconSvg(<>
   <circle cx="8" cy="8" r="2.25" />
   <path d="M8 1.5v1.7M8 12.8v1.7M14.5 8h-1.7M3.2 8H1.5M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2M12.6 12.6l-1.2-1.2M4.6 4.6L3.4 3.4" />
@@ -1960,6 +2022,17 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
+  // Indexes of items whose label still doesn't fit (e.g. at a larger font size); their tooltip leads with the full label.
+  const [cutLabels, setCutLabels] = useState<ReadonlySet<number>>(() => new Set());
+
+  useLayoutEffect(() => {
+    if (!open || !popRef.current) return;
+    const cut = new Set<number>();
+    popRef.current.querySelectorAll<HTMLElement>('[data-menu-label]').forEach(span => {
+      if (span.scrollWidth > span.clientWidth) cut.add(Number(span.dataset.menuLabel));
+    });
+    setCutLabels(prev => (prev.size === cut.size && [...cut].every(i => prev.has(i)) ? prev : cut));
+  }, [open, props.items]);
 
   useEffect(() => {
     if (!open) return;
@@ -2005,7 +2078,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
       {open && (
         <div
           ref={popRef}
-          className="anim-pop-in absolute right-0 top-9 z-50 w-60 overflow-hidden rounded-xl border border-ink-200 bg-white py-1.5 shadow-xl shadow-backdrop/10"
+          className="anim-pop-in absolute right-0 top-9 z-50 w-68 max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-ink-200 bg-white py-1.5 shadow-xl shadow-backdrop/10"
         >
           {props.items.map((item, i) => {
             if (item.divider) return <div key={i} className="my-1 border-t border-ink-100" />;
@@ -2020,22 +2093,29 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
               <button
                 key={i}
                 type="button"
-                title={item.title}
+                title={cutLabels.has(i) ? (item.title ? `${item.label}\n${item.title}` : item.label) : item.title}
                 disabled={item.disabled}
-                onClick={() => { setOpen(false); btnRef.current?.focus(); item.onClick?.(); }}
+                aria-disabled={item.unavailable || undefined}
+                onClick={() => {
+                  if (item.unavailable) return;
+                  setOpen(false); btnRef.current?.focus(); item.onClick?.();
+                }}
                 className={
-                  'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition ' +
+                  // The panel's overflow-hidden clips an outside focus ring, so focus is drawn inside the item.
+                  'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset ' +
                   (item.disabled
                     ? 'cursor-default text-ink-400'
+                    : item.unavailable
+                    ? 'cursor-default text-ink-400 focus-visible:bg-ink-100 focus-visible:ring-brand-400'
                     : item.danger
-                    ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50'
-                    : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900')
+                    ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 focus-visible:bg-rose-50 focus-visible:ring-rose-400'
+                    : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900 focus-visible:bg-ink-100 focus-visible:text-ink-900 focus-visible:ring-brand-400')
                 }
               >
                 <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-ink-500" aria-hidden>
                   {item.icon}
                 </span>
-                <span className="flex-1 truncate">{item.label}</span>
+                <span className="flex-1 truncate" data-menu-label={i}>{item.label}</span>
               </button>
             );
           })}
@@ -2060,8 +2140,16 @@ function PasswordDialog(props: {
   const [err, setErr] = useState<{ text: string; field?: 'current' | 'new' | 'confirm'; seq: number } | null>(null);
   // A fresh key per error remounts the alert, so a repeated message is announced again.
   const errSeq = useRef(0);
-  const showErr = (text: string, field?: 'current' | 'new' | 'confirm') =>
+  const currentRef = useRef<HTMLInputElement | null>(null);
+  const newRef = useRef<HTMLInputElement | null>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+  // Focus the field the error is about (else the first field), since a disabled
+  // submit button drops keyboard focus to the page.
+  const showErr = (text: string, field?: 'current' | 'new' | 'confirm') => {
     setErr({ text, field, seq: ++errSeq.current });
+    const target = field === 'current' ? currentRef : field === 'new' ? newRef : field === 'confirm' ? confirmRef : null;
+    (target?.current ?? currentRef.current ?? newRef.current)?.focus();
+  };
   const errProps = (field: 'current' | 'new' | 'confirm') =>
     err?.field === field ? { 'aria-invalid': true, 'aria-describedby': 'password-dialog-error' } : {};
   const [submitting, setSubmitting] = useState(false);
@@ -2070,7 +2158,7 @@ function PasswordDialog(props: {
   const accent = mode === 'remove' ? 'rose' : 'brand';
 
   const dialogRef = useRef<HTMLFormElement>(null);
-  const firstFieldRef = useRef<HTMLInputElement>(null);
+  const firstFieldRef = useRef<HTMLInputElement | null>(null);
   useModalFocus(dialogRef);
   // Focus the first field after useModalFocus has recorded the opener, so
   // closing returns focus there (an autoFocus prop would focus too early).
@@ -2158,7 +2246,7 @@ function PasswordDialog(props: {
             <input
               type="password"
               autoComplete="current-password"
-              ref={firstFieldRef}
+              ref={(el) => { firstFieldRef.current = el; currentRef.current = el; }}
               value={currentPw}
               onChange={e => setCurrentPw(e.target.value)}
               {...errProps('current')}
@@ -2174,7 +2262,7 @@ function PasswordDialog(props: {
               <input
                 type="password"
                 autoComplete="new-password"
-                ref={hasPassword ? undefined : firstFieldRef}
+                ref={(el) => { newRef.current = el; if (!hasPassword) firstFieldRef.current = el; }}
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
                 {...errProps('new')}
@@ -2186,6 +2274,7 @@ function PasswordDialog(props: {
               <input
                 type="password"
                 autoComplete="new-password"
+                ref={confirmRef}
                 value={confirmPw}
                 onChange={e => setConfirmPw(e.target.value)}
                 {...errProps('confirm')}
@@ -2214,8 +2303,8 @@ function PasswordDialog(props: {
             className={
               'inline-flex h-9 items-center rounded-lg px-4 text-[12.5px] font-semibold text-[#fff] shadow-sm transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 ' +
               (accent === 'rose'
-                ? 'bg-rose-600 hover:bg-rose-700'
-                : 'bg-brand-600 hover:bg-brand-700')
+                ? 'bg-rose-600 hover:bg-[#be123c]'
+                : 'bg-brand-600 hover:bg-[#6d28d9]')
             }
           >
             {submitting
@@ -2286,6 +2375,16 @@ function IterationGoal(props: {
   // Escape blurs the input, and blur commits synchronously before React
   // re-renders, so the cancel has to be visible to `commit` through a ref.
   const cancelledRef = useRef(false);
+  // Enter and Escape unmount the input, so focus goes back to the button
+  // instead of dropping to the page; other blurs leave focus where it went.
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const refocusButton = useRef(false);
+  useEffect(() => {
+    if (!editing && refocusButton.current) {
+      refocusButton.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [editing]);
   const commit = () => {
     const cancelled = cancelledRef.current;
     cancelledRef.current = false;
@@ -2308,9 +2407,15 @@ function IterationGoal(props: {
         onFocus={props.onTextFocus}
         onBlur={commit}
         onKeyDown={e => {
-          if (e.key === 'Enter' && !isImeEnter(e)) (e.currentTarget as HTMLInputElement).blur();
+          if (e.key === 'Enter' && !isImeEnter(e)) {
+            // Otherwise the Enter would also click the button focused below.
+            e.preventDefault();
+            refocusButton.current = true;
+            (e.currentTarget as HTMLInputElement).blur();
+          }
           if (e.key === 'Escape') {
             cancelledRef.current = true;
+            refocusButton.current = true;
             (e.currentTarget as HTMLInputElement).blur();
           }
         }}
@@ -2326,6 +2431,7 @@ function IterationGoal(props: {
   }
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={e => { e.stopPropagation(); setEditing(true); }}
       title={props.goal ? `${props.goal}\nClick to edit iteration ${props.iterationNumber} goal` : `Add a goal for iteration ${props.iterationNumber}`}
@@ -2559,6 +2665,10 @@ function Chart(props: {
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
+  const pickerCellGone = !!picker && !isChartCell(state, picker.personId, picker.weekId);
+  useEffect(() => {
+    if (pickerCellGone) setPicker(null);
+  }, [pickerCellGone]);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
       iter,
@@ -2700,6 +2810,7 @@ function Chart(props: {
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                       aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
+                      aria-expanded={!isCollapsed}
                       className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                     >
                       <Chevron open={!isCollapsed} />
@@ -2863,13 +2974,14 @@ function Chart(props: {
                     aria-label="Person name"
                     data-person-id={person.id}
                     value={person.name}
+                    placeholder="Unnamed person"
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onPaste={e => pasteNamesInto(e, person.id, props.pastePeople)}
                     onFocus={props.onTextFocus}
                     onBlur={props.onTextBlur}
-                    className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                    className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100">
+                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                     <button
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, rowIdx === 1)}
@@ -2891,7 +3003,7 @@ function Chart(props: {
                     danger
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
-                    className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
+                    className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
                     dataAttrs={{ 'data-remove-person': '' }}
                     onClick={e => {
                       focusAfterPersonRemoval(e, rowIdx);
@@ -2919,9 +3031,6 @@ function Chart(props: {
                 }
                 return weeks.map((w, weekIdx) => {
                   const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
-                  const isDri = cellAssigns.some(
-                    a => lookupProject(projectsById, a.projectId)?.driId === person.id,
-                  );
                   const visibleWeekIdx = visibleWeekIndexById[w.id] ?? -1;
                   const inExtendPreview =
                     !!extending &&
@@ -2941,7 +3050,6 @@ function Chart(props: {
                       weekLabel={w.label}
                       assignments={cellAssigns}
                       projectsById={projectsById}
-                      isDri={isDri}
                       isIterEnd={weekIdx === weeks.length - 1}
                       isCurrentWeek={tone === 'current'}
                       isPastWeek={tone === 'past'}
@@ -3020,7 +3128,7 @@ function Chart(props: {
         </tbody>
       </table>
 
-      {picker && (
+      {picker && !pickerCellGone && (
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
@@ -3531,20 +3639,20 @@ const INLINE_FINDERS: InlineFinder[] = [
     };
   },
   linkFinder(s => {
-    const m = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/.exec(s);
+    const m = findMarkdownLink(s);
     if (!m) return null;
     return {
-      start: m.index,
-      end: m.index + m[0].length,
+      start: m.start,
+      end: m.end,
       node: (
         <a
-          href={m[2]}
+          href={m.href}
           target="_blank"
           rel="noopener noreferrer"
           onClick={e => e.stopPropagation()}
           className={linkClass}
         >
-          {renderInline(m[1], { noLinks: true })}
+          {renderInline(m.label, { noLinks: true })}
         </a>
       ),
     };
@@ -3577,24 +3685,20 @@ const INLINE_FINDERS: InlineFinder[] = [
     };
   },
   linkFinder(s => {
-    const m = /(https?:\/\/[^\s<>"')\]]+|www\.[^\s<>"')\]]+)/.exec(s);
+    const m = findBareUrl(s);
     if (!m) return null;
-    let url = m[1];
-    while (/[.,;:!?]$/.test(url)) url = url.slice(0, -1);
-    if (!url) return null;
-    const href = url.startsWith('http') ? url : `https://${url}`;
     return {
-      start: m.index,
-      end: m.index + url.length,
+      start: m.start,
+      end: m.end,
       node: (
         <a
-          href={href}
+          href={m.href}
           target="_blank"
           rel="noopener noreferrer"
           onClick={e => e.stopPropagation()}
           className={linkClass}
         >
-          {url}
+          {m.label}
         </a>
       ),
     };
@@ -3666,6 +3770,10 @@ function ChartTransposed(props: {
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
+  const pickerCellGone = !!picker && !isChartCell(state, picker.personId, picker.weekId);
+  useEffect(() => {
+    if (pickerCellGone) setPicker(null);
+  }, [pickerCellGone]);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
       iter,
@@ -3767,13 +3875,14 @@ function ChartTransposed(props: {
                     aria-label="Person name"
                     data-person-id={person.id}
                     value={person.name}
+                    placeholder="Unnamed person"
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onPaste={e => pasteNamesInto(e, person.id, props.pastePeople)}
                     onFocus={props.onTextFocus}
                     onBlur={props.onTextBlur}
-                    className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                    className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100">
+                  <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                     <button
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, colIdx === 1)}
@@ -3795,7 +3904,7 @@ function ChartTransposed(props: {
                     danger
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
-                    className="opacity-0 group-hover/col:opacity-100 focus:opacity-100"
+                    className="opacity-0 group-hover/col:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
                     dataAttrs={{ 'data-remove-person': '' }}
                     onClick={e => {
                       focusAfterPersonRemoval(e, colIdx);
@@ -3872,6 +3981,7 @@ function ChartTransposed(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                     aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
+                    aria-expanded={!isCollapsed}
                     className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                   >
                     <Chevron open={!isCollapsed} />
@@ -3940,6 +4050,7 @@ function ChartTransposed(props: {
                   onClick={() => props.toggleIterationCollapsed(iter.id)}
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
+                  aria-expanded={!isCollapsed}
                   className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                 >
                   <Chevron open={!isCollapsed} />
@@ -4070,9 +4181,6 @@ function ChartTransposed(props: {
                   </td>
                   {state.people.map((person, colIdx) => {
                     const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
-                    const isDri = cellAssigns.some(
-                      a => lookupProject(projectsById, a.projectId)?.driId === person.id,
-                    );
                     const inExtendPreview =
                       !!extending &&
                       extending.personId === person.id &&
@@ -4091,7 +4199,6 @@ function ChartTransposed(props: {
                         weekLabel={w.label}
                         assignments={cellAssigns}
                         projectsById={projectsById}
-                        isDri={isDri}
                         isIterEnd={false}
                         isCurrentWeek={isCurrent}
                         isPastWeek={isPast}
@@ -4156,7 +4263,7 @@ function ChartTransposed(props: {
         </tbody>
       </table>
 
-      {picker && (
+      {picker && !pickerCellGone && (
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
@@ -4179,7 +4286,6 @@ function Cell(props: {
   weekLabel: string;
   assignments: Assignment[];
   projectsById: Record<ID, Project>;
-  isDri: boolean;
   isIterEnd: boolean;
   isCurrentWeek: boolean;
   isPastWeek: boolean;
@@ -4203,7 +4309,11 @@ function Cell(props: {
   const cellRef = useRef<HTMLTableCellElement>(null);
   const cellWhere = `${props.personName}, week of ${props.weekLabel}`;
 
+  const hasUnavailable = props.assignments.some(a => isUnavailable(a.projectId));
+
+  // An N/A cell hides its other assignments, so it takes no new work.
   const onDragOver = (e: React.DragEvent) => {
+    if (hasUnavailable) return;
     if (
       e.dataTransfer.types.includes('application/x-project') ||
       e.dataTransfer.types.includes('application/x-assignment')
@@ -4216,13 +4326,12 @@ function Cell(props: {
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setHover(false);
+    if (hasUnavailable) return;
     const aid = e.dataTransfer.getData('application/x-assignment');
     if (aid) return props.onMove(aid);
     const pid = e.dataTransfer.getData('application/x-project');
     if (pid) props.onAdd(pid);
   };
-
-  const hasUnavailable = props.assignments.some(a => isUnavailable(a.projectId));
 
   const baseBg = hasUnavailable
     ? 'pattern-stripe-soft'
@@ -4244,7 +4353,7 @@ function Cell(props: {
       data-pid={props.personId}
       data-wid={props.weekId}
       className={
-        'group/cell relative min-h-[64px] min-w-[160px] cursor-pointer border-b-2 border-r border-ink-200 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
+        'group/cell relative min-h-[64px] min-w-[160px] ' + (hasUnavailable ? 'cursor-default' : 'cursor-pointer') + ' border-b-2 border-r border-ink-200 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
         (props.vertical ? 'h-px ' : '') +
         baseBg +
         (props.isIterEnd ? ' border-r-2 border-r-ink-300' : '') +
@@ -4255,15 +4364,15 @@ function Cell(props: {
       onDragOver={onDragOver}
       onDragLeave={() => setHover(false)}
       onDrop={onDrop}
-      onClick={() => cellRef.current && props.onPick(cellRef.current.getBoundingClientRect())}
+      onClick={() => !hasUnavailable && cellRef.current && props.onPick(cellRef.current.getBoundingClientRect())}
       onKeyDown={e => {
         if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
         e.preventDefault();
-        if (cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
+        if (!hasUnavailable && cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
       }}
       tabIndex={0}
-      aria-label={`Add a project for ${cellWhere}`}
-      title="Click to add a project, or drag one in"
+      aria-label={hasUnavailable ? `Not on the team: ${cellWhere}` : `Add a project for ${cellWhere}`}
+      title={hasUnavailable ? 'Not on the team this week' : 'Click to add a project, or drag one in'}
     >
       <div
         className={
@@ -4286,7 +4395,7 @@ function Cell(props: {
               }}
             >
               N/A
-              <span className="text-[9px] opacity-0 group-hover/na:opacity-100 group-focus-visible/na:opacity-100" aria-hidden>×</span>
+              <span className="text-[9px] opacity-0 group-hover/na:opacity-100 group-focus-visible/na:opacity-100 [@media(hover:none)]:opacity-100" aria-hidden>×</span>
             </button>
           </div>
         ) : (
@@ -4569,7 +4678,7 @@ function AssignChip(props: {
             e.stopPropagation();
             props.onOpenMilestones!((e.currentTarget as HTMLElement).getBoundingClientRect());
           }}
-          className="-my-0.5 ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] opacity-0 transition group-hover/chip:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
+          className="-my-0.5 ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
         >
           ◆
         </button>
@@ -4583,7 +4692,7 @@ function AssignChip(props: {
           e.stopPropagation();
           props.onRemove();
         }}
-        className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
+        className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
       >
         <span aria-hidden>×</span>
       </button>
@@ -4775,6 +4884,8 @@ function ProjectPicker(props: {
   }, [props]);
 
   const filtered = filterPickerProjects(props.projects, q);
+  // With no project or milestone match, the filter can still name a footer option.
+  const sentinelMatch = filtered.length === 0 ? matchSentinelPick(q) : null;
 
   const w = 280;
   const h = 340;
@@ -4804,16 +4915,23 @@ function ProjectPicker(props: {
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter' && !isImeEnter(e) && filtered[0]) {
+            if (e.key !== 'Enter' || isImeEnter(e)) return;
+            if (filtered[0]) {
               const { project, milestones, projectMatched } = filtered[0];
               props.onPick(project.id, projectMatched ? undefined : milestones[0]?.id);
+            } else if (sentinelMatch) {
+              props.onPick(sentinelMatch.id);
             }
           }}
           className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[13px] outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
         />
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
-        {filtered.length === 0 && props.projects.length > 0 && (
+        {sentinelMatch ? (
+          <div className="px-3 py-6 text-center text-[12px] text-ink-500">
+            Press Enter for <span className="font-semibold text-ink-700">{sentinelMatch.label}</span>
+          </div>
+        ) : filtered.length === 0 && props.projects.length > 0 && (
           <div className="px-3 py-6 text-center text-[12px] text-ink-500">No projects match.</div>
         )}
         {props.projects.length === 0 && (
@@ -4864,7 +4982,9 @@ function ProjectPicker(props: {
           <button
             key={opt.id}
             type="button"
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-600 transition hover:bg-ink-100"
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-600 transition hover:bg-ink-100 ${
+              sentinelMatch?.id === opt.id ? 'bg-ink-100 ring-2 ring-brand-300' : ''
+            }`}
             onClick={() => props.onPick(opt.id)}
             title={opt.title}
           >

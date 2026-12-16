@@ -21,20 +21,24 @@ import { COLORS } from './palette.ts';
  *  drop week notes whose iteration was removed, whose week suffix isn't `:0` or `:1` or whose text isn't a string,
  *  repair the quarter so the server accepts later edits (see `repairQuarter`),
  *  and clear a DRI who is no longer one of the plan's people.
- *  Like the server's `isPlanState`, drop people, projects and iterations that aren't objects with a string `id`
+ *  Like the server's `isPlanState`, drop people, projects and iterations that aren't objects with a string `id`,
+ *  keep only the first person, project and iteration with each `id` (every consumer keys on it),
+ *  drop projects whose `id` is a sentinel (`isSentinel`; their estimate would count but their assignments,
+ *  which are kept as sentinel work, never would),
  *  and assignments without string `id`, `personId`, `weekId` and `projectId`, give a person or project without
  *  a string `name` an empty one and a project without a string `color` the first palette color
- *  (plans saved before the server checked these would otherwise crash the planner). */
+ *  (plans saved before the server checked these would otherwise crash the planner).
+ *  Unchanged projects, and the `projects` array when none changed, are returned as they were. */
 export function migrateState(raw: any): PlanState {
   if (!raw || typeof raw !== 'object') return raw;
   const people = Array.isArray(raw.people)
-    ? keepChanged(raw.people, raw.people.filter(hasId).map((p: any) => typeof p.name === 'string' ? p : { ...p, name: '' }))
+    ? keepChanged(raw.people, firstOfEachId(raw.people.filter(hasId)).map((p: any) => typeof p.name === 'string' ? p : { ...p, name: '' }))
     : raw.people;
   const personIds = Array.isArray(people)
     ? new Set(people.map((p: any) => p.id))
     : null;
   const projects = Array.isArray(raw.projects)
-    ? raw.projects.filter(hasId).map((p: any) => {
+    ? keepChanged(raw.projects, firstOfEachId(raw.projects.filter((p: any) => hasId(p) && !isSentinel(p.id))).map((p: any) => {
         const { estimatedWeeks: _legacyWeeks, ...rest } = p;
         if (rest.url !== undefined && typeof rest.url !== 'string') delete rest.url;
         if (rest.notes !== undefined && typeof rest.notes !== 'string') delete rest.notes;
@@ -45,16 +49,18 @@ export function migrateState(raw: any): PlanState {
           : p.estimateEM == null && isEstimate(p.estimatedWeeks)
             ? p.estimatedWeeks / 4
             : undefined;
-        return {
+        const milestones = sanitizeMilestones(p.milestones);
+        const fixed = {
           ...rest,
           name: typeof p.name === 'string' ? p.name : '',
           color: typeof p.color === 'string' ? p.color : COLORS[0],
           estimateEM,
           releaseDate: isCalendarDay(p.releaseDate) ? p.releaseDate : undefined,
-          milestones: sanitizeMilestones(p.milestones),
+          milestones: sameMilestones(p.milestones, milestones) ? p.milestones : milestones,
           ...(p.driId && personIds && !personIds.has(p.driId) ? { driId: null } : {}),
         };
-      })
+        return shallowSame(p, fixed) ? p : fixed;
+      }))
     : raw.projects;
   const title = typeof raw.title !== 'string'
     ? ''
@@ -62,13 +68,12 @@ export function migrateState(raw: any): PlanState {
       ? cutName(raw.title, MAX_PLAN_NAME_LENGTH)
       : raw.title;
   const iterations = Array.isArray(raw.iterations)
-    ? raw.iterations.filter((it: any) => hasId(it) && isCalendarDay(it.startDate)).map((it: any) => {
+    ? keepChanged(raw.iterations, firstOfEachId(raw.iterations.filter((it: any) => hasId(it) && isCalendarDay(it.startDate))).map((it: any) => {
         if (it.goal === undefined || typeof it.goal === 'string') return it;
         const { goal: _goal, ...rest } = it;
         return rest;
-      })
+      }))
     : raw.iterations;
-  // Older plans can repeat ids, so a week stays while any iteration with its id survives.
   const keptIterationIds = Array.isArray(iterations) ? new Set(iterations.map((it: any) => it.id)) : null;
   const projectIds = Array.isArray(projects) ? new Set(projects.map((p: any) => p.id)) : null;
   const keptAssignments = Array.isArray(raw.assignments)
@@ -99,6 +104,17 @@ function weekIterationId(weekId: string): string | null {
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
 const hasStrings = (v: any, keys: string[]): boolean => isRecord(v) && keys.every(k => typeof v[k] === 'string');
 const hasId = (v: any): boolean => hasStrings(v, ['id']);
+/** The first item with each `id`, so a repeated person, project, iteration or buffer can't draw twice or count twice. */
+const firstOfEachId = (items: any[]): any[] => {
+  const seen = new Set<string>();
+  return items.filter(v => !seen.has(v.id) && !!seen.add(v.id));
+};
+/** Whether two objects hold the same values under every key, counting an absent key as `undefined`. */
+const shallowSame = (a: any, b: any): boolean =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => a[k] === b[k]);
+/** Whether sanitizing milestones changed nothing, so an unchanged project can keep its own milestones array. */
+const sameMilestones = (orig: any, next: any[] | undefined): boolean =>
+  Array.isArray(orig) && !!next && orig.length === next.length && next.every((m, i) => shallowSame(orig[i], m));
 /** The original array when nothing was dropped or replaced, so unchanged plans keep their arrays. */
 const keepChanged = (orig: any[], next: any[]): any[] =>
   next.length === orig.length && next.every((v, i) => v === orig[i]) ? orig : next;
@@ -109,8 +125,8 @@ const NON_NEGATIVE_QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstRespo
 
 /** Treat a quarter that isn't an object as absent, default missing or non-finite
  *  numbers, raise negative engineers / weeks / first-responder weeks to 0, give it a
- *  `buffers` array, drop buffers without a string id and label and a finite pct, clamp
- *  buffer pct to 0-100, and clear an engineers note or buffer notes that aren't strings.
+ *  `buffers` array, drop buffers without a string id and label and a finite pct, keep only
+ *  the first buffer with each id, clamp buffer pct to 0-100, and clear an engineers note or buffer notes that aren't strings.
  *  Returns the same object when nothing changes. */
 function repairQuarter(quarter: any): any {
   if (!isRecord(quarter)) return undefined;
@@ -130,8 +146,8 @@ function repairQuarter(quarter: any): any {
     fixed.buffers = [];
     changed = true;
   } else {
-    const buffers = quarter.buffers
-      .filter((b: any) => isRecord(b) && typeof b.id === 'string' && typeof b.label === 'string' && Number.isFinite(b.pct))
+    const buffers = firstOfEachId(quarter.buffers
+      .filter((b: any) => isRecord(b) && typeof b.id === 'string' && typeof b.label === 'string' && Number.isFinite(b.pct)))
       .map((b: any) => {
         const pct = Math.min(100, Math.max(0, b.pct));
         const badNote = b.note !== undefined && typeof b.note !== 'string';

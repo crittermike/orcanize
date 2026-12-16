@@ -110,6 +110,68 @@ test('drops duplicate same-slot assignments, including sentinels, keeping the fi
   assert.equal(deriveCapacity(s).frWeeksInPlan, 1);
 });
 
+test('keeps only the first person, project and iteration with each id', () => {
+  const s = migrateState(base({
+    people: [{ id: 'a', name: 'A' }, { id: 'a', name: 'A2' }],
+    projects: [
+      { id: 'p', name: 'P', color: '#fff', estimateEM: 2 },
+      { id: 'p', name: 'P copy', color: '#fff', estimateEM: 3 },
+    ],
+    iterations: [
+      { id: 'bad', startDate: 'nope' },
+      { id: 'i', startDate: '2026-01-05' },
+      { id: 'bad', startDate: '2026-02-02' },
+      { id: 'i', startDate: '2026-01-19' },
+    ],
+  }));
+  assert.deepEqual(s.people.map(p => p.name), ['A']);
+  assert.deepEqual(s.projects.map(p => p.name), ['P']);
+  assert.deepEqual(s.iterations.map(it => [it.id, it.startDate]), [['i', '2026-01-05'], ['bad', '2026-02-02']]);
+  assert.equal(deriveCapacity(s).demandEM, 2);
+});
+
+test('returns the same people and iterations arrays when no ids repeat', () => {
+  const people = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+  const iterations = [{ id: 'i', startDate: '2026-01-05' }, { id: 'j', startDate: '2026-01-19' }];
+  const s = migrateState(base({ people, iterations }));
+  assert.equal(s.people, people);
+  assert.equal(s.iterations, iterations);
+});
+
+test('keeps an unchanged project with milestones, and replaces only the project that needed a fix', () => {
+  const kept = { id: 'p', name: 'P', color: '#fff', milestones: [{ id: 'm', name: 'M', releaseDate: '2026-02-02' }] };
+  const fixed = { id: 'q', name: 'Q', color: '#fff', estimateEM: -1 };
+  const s = migrateState(base({ projects: [kept, fixed] }));
+  assert.equal(s.projects[0], kept);
+  assert.notEqual(s.projects[1], fixed);
+  assert.equal(s.projects[1].estimateEM, undefined);
+});
+
+test('drops projects whose id is a sentinel but keeps their sentinel assignments', () => {
+  const s = migrateState(base({
+    people: [{ id: 'p1', name: 'A' }],
+    projects: [
+      { id: '__pto__', name: 'Fake', color: '#fde68a', estimateEM: 2 },
+      { id: '__fr__', name: 'Fake FR' },
+      { id: '__unavailable__', name: 'Fake N/A' },
+      { id: 'real', name: 'Real', color: '#fff', estimateEM: 1 },
+    ],
+    iterations: [{ id: 'it1', startDate: '2026-01-05' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'it1:0', projectId: '__pto__' }],
+  }));
+  assert.deepEqual(s.projects.map(p => p.id), ['real']);
+  assert.deepEqual(s.assignments.map(a => a.id), ['a1']);
+  assert.equal(deriveCapacity(s).demandEM, 1);
+});
+
+test('keeps an unaffected plan\'s projects and assignments', () => {
+  const projects = [{ id: 'p', name: 'P', color: '#fff', estimateEM: 1 }];
+  const assignments = [{ id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p' }, { id: 'b', personId: 'u', weekId: 'i:1', projectId: '__pto__' }];
+  const s = migrateState(base({ people: [{ id: 'u', name: 'U' }], projects, iterations: [{ id: 'i', startDate: '2026-01-05' }], assignments }));
+  assert.equal(s.projects, projects);
+  assert.equal(s.assignments, assignments);
+});
+
 test('keeps a project assignment with and without a milestone in one cell, and the same assignments array', () => {
   const assignments = [
     { id: 'a1', personId: 'x', weekId: 'i:0', projectId: 'p' },
@@ -199,7 +261,7 @@ test('replaces a title that is not a string with an empty one', () => {
   const s = migrateState(base({ title: 5 }));
   assert.equal(s.title, '');
   assert.equal(nextQuarterName(s.title), 'Plan (next)');
-  assert.match(exportPlanMarkdown(s, deriveCapacity(s), [], []), /^# Quarter plan/);
+  assert.match(exportPlanMarkdown(s, deriveCapacity(s), [], []), /^# Untitled plan/);
 });
 
 test('drops week notes whose iteration no longer exists', () => {
@@ -262,6 +324,16 @@ test('repairs a quarter so it has every number and only valid buffers', () => {
   assert.equal(migrateState(base({ quarter: valid })).quarter, valid);
   for (const bad of [null, 5, []]) assert.ok(!('quarter' in migrateState(base({ quarter: bad }))));
   assert.equal(migrateState(base()).quarter, undefined);
+});
+
+test('keeps only the first quarter buffer with each id', () => {
+  const pto = { id: 'b1', label: 'PTO', pct: 10 };
+  const quarter = { engineers: 4, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: 4 };
+  const s = migrateState(base({ quarter: { ...quarter, buffers: [pto, { id: 'b1', label: 'Oncall', pct: 15 }] } }));
+  assert.deepEqual(s.quarter!.buffers, [pto]);
+  assert.equal(deriveCapacity(s).bufferPctSum, 10);
+  const unique = { ...quarter, buffers: [pto, { id: 'b2', label: 'Oncall', pct: 15 }] };
+  assert.equal(migrateState(base({ quarter: unique })).quarter, unique);
 });
 
 test('clamps out-of-range quarter numbers and buffer percentages', () => {

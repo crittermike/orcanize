@@ -8,7 +8,7 @@ export function cutName(text: string, max: number): string {
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
-/** A plan's display name on Home; a cleared title leaves the stored name blank. */
+/** A plan's display name on Home; a cleared title saves a blank name, shown as "Untitled plan". */
 export function planLabel(name: string | null | undefined): string {
   return name?.trim() || 'Untitled plan';
 }

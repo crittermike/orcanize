@@ -24,3 +24,10 @@ export function removedIterationMessage(iterations: readonly { id: string }[], i
   const idx = iterations.findIndex(it => it.id === iterationId);
   return idx < 0 ? 'Removed iteration' : `Removed iteration ${idx + 1}`;
 }
+
+// Toast for a duplicated iteration: the copy is appended last, so it says where it went.
+export function duplicatedIterationMessage(iterations: readonly { id: string }[], sourceId: string): string {
+  const idx = iterations.findIndex(it => it.id === sourceId);
+  const copy = iterations.length + 1;
+  return idx < 0 ? `Duplicated iteration as iteration ${copy}` : `Duplicated iteration ${idx + 1} as iteration ${copy}`;
+}
