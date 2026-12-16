@@ -3,19 +3,27 @@ import type { ConnState } from './usePlan';
 import { offlineWatcher } from './offline';
 import { isPlainLeftClick, navigate } from './router';
 
-export function OfflineBanner({ conn }: { conn: ConnState }) {
+export const OFFLINE_MESSAGE = 'Offline — changes will sync when reconnected';
+
+/** Whether to show the connection as offline (see `offlineWatcher`). */
+export function useOffline(conn: ConnState): boolean {
   const [offline, setOffline] = useState(false);
   const [watcher] = useState(() => offlineWatcher(setOffline));
   useEffect(() => watcher.update(conn), [watcher, conn]);
   useEffect(() => watcher.dispose, [watcher]);
+  return offline;
+}
+
+/** The visible banner. Not a live region: `PlanView` announces it through its always-mounted status region. */
+export function OfflineBanner({ offline }: { offline: boolean }) {
   if (!offline) return null;
   return (
     <div
-      role="status"
+      data-testid="offline-banner"
       className="anim-pop-in inline-flex items-center gap-2 rounded-md bg-ink-800 px-3 py-1.5 text-[12px] font-medium text-white shadow-lg"
     >
       <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" aria-hidden />
-      Offline — changes will sync when reconnected
+      {OFFLINE_MESSAGE}
     </div>
   );
 }

@@ -16,7 +16,7 @@ import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
-import { LoadError, OfflineBanner } from './ConnectionStatus';
+import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
 import {
   milestoneLabel,
@@ -56,7 +56,7 @@ import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from '
 import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
-import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
+import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
@@ -610,10 +610,33 @@ function PlanView({
   // Destructive actions apply immediately; this toast offers to undo the latest one.
   const [undoToast, setUndoToast] = useState<UndoToastState<UndoEntry> | null>(null);
   const undoToastIdRef = useRef(0);
+  // Toasts and the offline banner are announced here, in a region that is always in the page:
+  // screen readers often skip a live region mounted together with its text.
+  const [noticeStatus, setNoticeStatus] = useState('');
   const showUndoToast = (message: string) => {
     const checkpoint = undoStackRef.current[undoStackRef.current.length - 1];
     setUndoToast({ id: ++undoToastIdRef.current, message, checkpoint });
   };
+  // Announced whenever the toast is shown with its Undo (again after undoing a later edit), and
+  // cleared once it's gone, unless a newer message replaced it.
+  const undoToastId = undoToast?.id;
+  const undoToastShown = !!undoToast && canUndoToast(undoStackRef.current, undoToast);
+  const toastStatusRef = useRef('');
+  useEffect(() => {
+    if (undoToastShown && undoToast) {
+      const message = `${undoToast.message}. Undo available.`;
+      toastStatusRef.current = message;
+      setNoticeStatus(prev => repeatSafeStatus(prev, message));
+    } else if (toastStatusRef.current) {
+      const message = toastStatusRef.current;
+      toastStatusRef.current = '';
+      setNoticeStatus(prev => clearedStatus(prev, message));
+    }
+  }, [undoToastId, undoToastShown]);
+  const offline = useOffline(conn);
+  useEffect(() => {
+    setNoticeStatus(prev => offline ? repeatSafeStatus(prev, OFFLINE_MESSAGE) : clearedStatus(prev, OFFLINE_MESSAGE));
+  }, [offline]);
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
   const undoFromToast = () => {
     if (canUndoToast(undoStackRef.current, undoToast)) undo();
@@ -1446,6 +1469,7 @@ function PlanView({
         />
         <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
         <span role="status" className="sr-only">{personMoveStatus}</span>
+        <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
         <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
@@ -1778,7 +1802,7 @@ function PlanView({
           onDismiss={dismissUndoToast}
         />
       )}
-      <OfflineBanner conn={conn} />
+      <OfflineBanner offline={offline} />
     </div>
     </>
   );
