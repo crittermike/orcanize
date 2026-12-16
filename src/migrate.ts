@@ -21,20 +21,21 @@ import { COLORS } from './palette.ts';
  *  drop week notes whose iteration was removed, whose week suffix isn't `:0` or `:1` or whose text isn't a string,
  *  repair the quarter so the server accepts later edits (see `repairQuarter`),
  *  and clear a DRI who is no longer one of the plan's people.
- *  Like the server's `isPlanState`, drop people, projects and iterations that aren't objects with a string `id`
+ *  Like the server's `isPlanState`, drop people, projects and iterations that aren't objects with a string `id`,
+ *  keep only the first person, project and iteration with each `id` (every consumer keys on it),
  *  and assignments without string `id`, `personId`, `weekId` and `projectId`, give a person or project without
  *  a string `name` an empty one and a project without a string `color` the first palette color
  *  (plans saved before the server checked these would otherwise crash the planner). */
 export function migrateState(raw: any): PlanState {
   if (!raw || typeof raw !== 'object') return raw;
   const people = Array.isArray(raw.people)
-    ? keepChanged(raw.people, raw.people.filter(hasId).map((p: any) => typeof p.name === 'string' ? p : { ...p, name: '' }))
+    ? keepChanged(raw.people, firstOfEachId(raw.people.filter(hasId)).map((p: any) => typeof p.name === 'string' ? p : { ...p, name: '' }))
     : raw.people;
   const personIds = Array.isArray(people)
     ? new Set(people.map((p: any) => p.id))
     : null;
   const projects = Array.isArray(raw.projects)
-    ? raw.projects.filter(hasId).map((p: any) => {
+    ? firstOfEachId(raw.projects.filter(hasId)).map((p: any) => {
         const { estimatedWeeks: _legacyWeeks, ...rest } = p;
         if (rest.url !== undefined && typeof rest.url !== 'string') delete rest.url;
         if (rest.notes !== undefined && typeof rest.notes !== 'string') delete rest.notes;
@@ -62,13 +63,12 @@ export function migrateState(raw: any): PlanState {
       ? cutName(raw.title, MAX_PLAN_NAME_LENGTH)
       : raw.title;
   const iterations = Array.isArray(raw.iterations)
-    ? raw.iterations.filter((it: any) => hasId(it) && isCalendarDay(it.startDate)).map((it: any) => {
+    ? keepChanged(raw.iterations, firstOfEachId(raw.iterations.filter((it: any) => hasId(it) && isCalendarDay(it.startDate))).map((it: any) => {
         if (it.goal === undefined || typeof it.goal === 'string') return it;
         const { goal: _goal, ...rest } = it;
         return rest;
-      })
+      }))
     : raw.iterations;
-  // Older plans can repeat ids, so a week stays while any iteration with its id survives.
   const keptIterationIds = Array.isArray(iterations) ? new Set(iterations.map((it: any) => it.id)) : null;
   const projectIds = Array.isArray(projects) ? new Set(projects.map((p: any) => p.id)) : null;
   const keptAssignments = Array.isArray(raw.assignments)
@@ -99,6 +99,11 @@ function weekIterationId(weekId: string): string | null {
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
 const hasStrings = (v: any, keys: string[]): boolean => isRecord(v) && keys.every(k => typeof v[k] === 'string');
 const hasId = (v: any): boolean => hasStrings(v, ['id']);
+/** The first item with each `id`, so a repeated person, project or iteration can't draw twice or count twice. */
+const firstOfEachId = (items: any[]): any[] => {
+  const seen = new Set<string>();
+  return items.filter(v => !seen.has(v.id) && !!seen.add(v.id));
+};
 /** The original array when nothing was dropped or replaced, so unchanged plans keep their arrays. */
 const keepChanged = (orig: any[], next: any[]): any[] =>
   next.length === orig.length && next.every((v, i) => v === orig[i]) ? orig : next;
