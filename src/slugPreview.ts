@@ -12,8 +12,8 @@ const ASCII_SPELLINGS: Record<string, string> = { ß: 'ss', æ: 'ae', ø: 'o', �
 // Mirrors the server's slugify.
 export const slugify = (s: string) =>
   s
-    .toLowerCase()
     .normalize('NFKD')
+    .toLowerCase()
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[ßæøœłđðþıħŧ]/g, c => ASCII_SPELLINGS[c])
     .replace(/[^a-z0-9]+/g, '-')
