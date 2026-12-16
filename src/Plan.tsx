@@ -38,7 +38,7 @@ import type { Assignment, Milestone, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { CopyMarkdownDialog } from './CopyMarkdownDialog';
-import { canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
+import { addedPastIterationMessage, canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
@@ -985,14 +985,13 @@ function PlanView({
       return { ...s, iterations: next };
     });
   };
+  const pastIterationStart = (iterations: readonly { startDate: string }[]) =>
+    toISODate(iterations.length === 0 ? mondayOf(new Date()) : addDays(parseISODate(iterations[0].startDate), -14));
   const addPastIteration = () => {
     pushUndo();
+    showUndoToast(addedPastIterationMessage(pastIterationStart(stateRef.current.iterations)));
     setState(s => {
-      const prevStart =
-        s.iterations.length === 0
-          ? mondayOf(new Date())
-          : addDays(parseISODate(s.iterations[0].startDate), -14);
-      const next = [{ id: uid(), startDate: toISODate(prevStart) }, ...s.iterations];
+      const next = [{ id: uid(), startDate: pastIterationStart(s.iterations) }, ...s.iterations];
       next.sort((a, b) => a.startDate.localeCompare(b.startDate));
       return { ...s, iterations: next };
     });

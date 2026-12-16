@@ -3719,6 +3719,35 @@ test('duplicating an iteration shows an undo toast in both orientations', async 
   await expect.poll(async () => (await saved()).iterations.length).toBe(3);
 });
 
+test('adding a past iteration shows an undo toast in both orientations', async ({ page, request }) => {
+  const state = {
+    title: 'Past iteration',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }, { id: 'i2', startDate: '2026-01-19' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Past iteration', state } })).json();
+  const starts = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.map((i: { startDate: string }) => i.startDate);
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Past iteration' }).click();
+  await expect(page.getByText('Added iteration 1 (starts Dec 22)', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('notice-status')).toHaveText('Added iteration 1 (starts Dec 22). Undo available.');
+  await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
+  await page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(starts).toEqual(['2026-01-05', '2026-01-19']);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Past iteration' }).click();
+  await expect(page.getByText('Added iteration 1 (starts Dec 22)', { exact: true })).toBeVisible();
+  await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
+});
+
 test('the estimated EM picker names its chips and marks the selected one', async ({ page, request }) => {
   const state = {
     title: 'Estimate',
