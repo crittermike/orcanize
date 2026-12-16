@@ -3603,6 +3603,10 @@ test('a whitespace-only person name reads "Unnamed person" in both orientations'
       await page.getByRole('button', { name: 'Weeks as rows' }).click();
     }
     await expect(page.getByRole('textbox', { name: 'Person name' }).nth(1)).toHaveValue('  ');
+    await expect(page.getByRole('textbox', { name: 'Person name' })).toHaveCount(2);
+    for (const input of await page.getByRole('textbox', { name: 'Person name' }).all()) {
+      await expect(input).toHaveAttribute('placeholder', 'Unnamed person');
+    }
     await expect(page.getByRole('button', { name: 'Remove Unnamed person', exact: true })).toBeAttached();
     await expect(page.locator(`button[aria-label="Move Unnamed person ${back}"]`)).toHaveCount(1);
     await expect(page.locator(`button[aria-label="Move Unnamed person ${forward}"]`)).toHaveCount(1);
