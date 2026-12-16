@@ -1314,7 +1314,7 @@ function PlanView({
     let suggested = slug;
     for (;;) {
       const input = window.prompt(
-        'Change this plan’s URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):',
+        "Change this plan's URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):",
         suggested,
       );
       if (input === null) return;
@@ -1520,13 +1520,13 @@ function PlanView({
             { label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' },
             { label: 'Download allocation (.csv)', icon: <IconDownload />, onClick: downloadAllocationCsv, title: 'Download who works on what each week as a spreadsheet' },
             startingNextQuarter
-              ? { label: 'Creating next quarter…', icon: <IconArrowRight />, onClick: startNextQuarter, disabled: true, title: 'Creating the next quarter’s plan' }
+              ? { label: 'Creating next quarter…', icon: <IconArrowRight />, onClick: startNextQuarter, disabled: true, title: "Creating the next quarter's plan" }
               : { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
             { sectionLabel: 'Sharing' },
-            { label: 'Change URL', icon: <IconLink />, onClick: changeUrl, title: 'Change this plan’s URL slug' },
+            { label: 'Change URL', icon: <IconLink />, onClick: changeUrl, title: "Change this plan's URL slug" },
             hasPassword
               ? { label: 'Change password', icon: <IconLock />, onClick: () => setPasswordDialog('change'), title: 'Change the password required to view this plan' }
               : { label: 'Set password', icon: <IconLock />, onClick: () => setPasswordDialog('set'), title: 'Require a password to view this plan' },

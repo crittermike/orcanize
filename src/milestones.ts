@@ -201,8 +201,8 @@ export function noReleasesMessage(projects: Project[]): string {
   const descopedDated = projects.some(p => p.descoped
     && (p.releaseDate || (p.milestones ?? []).some(m => m.releaseDate)));
   return descopedDated
-    ? 'No active project or milestone has a ship date. Descoped projects aren’t included in the calendar.'
-    : 'No project or milestone has a ship date yet. Set one in a project’s editor, then download the calendar.';
+    ? "No active project or milestone has a ship date. Descoped projects aren't included in the calendar."
+    : "No project or milestone has a ship date yet. Set one in a project's editor, then download the calendar.";
 }
 
 /** Releases per chart week. A week runs from its Monday through the following Sunday. */
