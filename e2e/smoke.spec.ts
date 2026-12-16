@@ -3433,6 +3433,35 @@ test('iteration header controls name their iteration in both orientations', asyn
   await expect.poll(iterationCount).toBe(before - 1);
 });
 
+test('duplicating an iteration shows an undo toast in both orientations', async ({ page, request }) => {
+  const state = {
+    title: 'Duplicate',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }, { id: 'i2', startDate: '2026-01-19' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Duplicate', state } })).json();
+  const saved = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state;
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).click();
+  await expect(page.getByText('Duplicated iteration 1 as iteration 3', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('notice-status')).toHaveText('Duplicated iteration 1 as iteration 3. Undo available.');
+  await expect.poll(async () => (await saved()).assignments.length).toBe(2);
+  await page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => {
+    const s = await saved();
+    return [s.iterations.length, s.assignments.length];
+  }).toEqual([2, 1]);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'Duplicate iteration 2', exact: true }).click();
+  await expect(page.getByText('Duplicated iteration 2 as iteration 3', { exact: true })).toBeVisible();
+  await expect.poll(async () => (await saved()).iterations.length).toBe(3);
+});
+
 test('the estimated EM picker names its chips and marks the selected one', async ({ page, request }) => {
   const state = {
     title: 'Estimate',
