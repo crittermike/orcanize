@@ -4316,7 +4316,7 @@ function Cell(props: {
               }}
             >
               N/A
-              <span className="text-[9px] opacity-0 group-hover/na:opacity-100 group-focus-visible/na:opacity-100" aria-hidden>×</span>
+              <span className="text-[9px] opacity-0 group-hover/na:opacity-100 group-focus-visible/na:opacity-100 [@media(hover:none)]:opacity-100" aria-hidden>×</span>
             </button>
           </div>
         ) : (
