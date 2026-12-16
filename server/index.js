@@ -65,13 +65,13 @@ const MAX_SLUG_LENGTH = 80;
 const RESERVED_SLUGS = new Set(['api', 'ws']);
 
 // Letters NFKD doesn't split into a base letter plus an accent, spelled out in ASCII.
-const ASCII_SPELLINGS = { ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th' };
+const ASCII_SPELLINGS = { ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i', ħ: 'h', ŧ: 't' };
 const slugify = (s) =>
   s
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[ßæøœłđðþ]/g, c => ASCII_SPELLINGS[c])
+    .replace(/[ßæøœłđðþıħŧ]/g, c => ASCII_SPELLINGS[c])
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, MAX_SLUG_LENGTH)
     .replace(/^-+|-+$/g, '') || 'plan';

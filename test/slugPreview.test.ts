@@ -36,6 +36,10 @@ test('previewSlug spells out letters NFKD leaves alone', () => {
   assert.equal(previewSlug('Đà Nẵng'), 'da-nang');
   assert.equal(previewSlug('Þing'), 'thing');
   assert.equal(previewSlug('Œuvre Ðone'), 'oeuvre-done');
+  assert.equal(previewSlug('Kırmızı Takım'), 'kirmizi-takim');
+  assert.equal(previewSlug('Ħamrun'), 'hamrun');
+  assert.equal(previewSlug('Ŧest'), 'test');
+  assert.equal(previewSlug('İstanbul'), 'istanbul');
 });
 
 test('previewSlug cuts at 80 characters without a trailing hyphen', () => {
