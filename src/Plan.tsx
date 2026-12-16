@@ -16,7 +16,7 @@ import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv } from './exportCsv';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
-import { LoadError, OfflineBanner } from './ConnectionStatus';
+import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
 import {
   milestoneLabel,
@@ -610,10 +610,24 @@ function PlanView({
   // Destructive actions apply immediately; this toast offers to undo the latest one.
   const [undoToast, setUndoToast] = useState<UndoToastState<UndoEntry> | null>(null);
   const undoToastIdRef = useRef(0);
+  // Toasts and the offline banner are announced here, in a region that is always in the page:
+  // screen readers often skip a live region mounted together with its text.
+  const [noticeStatus, setNoticeStatus] = useState('');
   const showUndoToast = (message: string) => {
     const checkpoint = undoStackRef.current[undoStackRef.current.length - 1];
     setUndoToast({ id: ++undoToastIdRef.current, message, checkpoint });
   };
+  // Announced only when the toast is actually shown with its Undo.
+  const undoToastId = undoToast?.id;
+  useEffect(() => {
+    if (!undoToast || !canUndoToast(undoStackRef.current, undoToast)) return;
+    const message = `${undoToast.message}. Undo available.`;
+    setNoticeStatus(prev => repeatSafeStatus(prev, message));
+  }, [undoToastId]);
+  const offline = useOffline(conn);
+  useEffect(() => {
+    if (offline) setNoticeStatus(prev => repeatSafeStatus(prev, OFFLINE_MESSAGE));
+  }, [offline]);
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
   const undoFromToast = () => {
     if (canUndoToast(undoStackRef.current, undoToast)) undo();
@@ -1438,6 +1452,7 @@ function PlanView({
         />
         <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
         <span role="status" className="sr-only">{personMoveStatus}</span>
+        <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
@@ -1767,7 +1782,7 @@ function PlanView({
           onDismiss={dismissUndoToast}
         />
       )}
-      <OfflineBanner conn={conn} />
+      <OfflineBanner offline={offline} />
     </div>
     </>
   );

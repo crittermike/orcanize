@@ -125,8 +125,9 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Remove buffer buffer 1', exact: true })).toBeVisible();
 
-  const toast = page.getByRole('status').filter({ hasText: 'Removed buffer' });
+  const toast = page.getByTestId('undo-toast');
   await expect(toast).toContainText('Removed buffer "On-call"');
+  await expect(page.getByTestId('notice-status')).toHaveText('Removed buffer "On-call". Undo available.');
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('On-call');
   await expect(dialog.getByRole('spinbutton', { name: 'Percent for On-call', exact: true })).toHaveValue('15');
@@ -1487,7 +1488,7 @@ for (const dark of [false, true]) {
     await expect.poll(() => first !== null).toBe(true);
     await first!.close({ code: 4000, reason: 'connection lost' });
 
-    const banner = page.getByRole('status').filter({ hasText: 'Offline' });
+    const banner = page.getByTestId('offline-banner');
     await expect(banner).toBeVisible({ timeout: 10_000 });
     const [text, bg] = await banner.evaluate(el => {
       const s = getComputedStyle(el);
@@ -2205,7 +2206,8 @@ test('clear chart on an empty chart does nothing', async ({ page, request }) => 
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Clear chart' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Cleared chart' })).toHaveCount(0);
+  await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+  await expect(page.getByTestId('notice-status')).toHaveText('');
   await expect(redo).toBeEnabled();
   await expect(undo).toBeDisabled();
 });
@@ -3251,16 +3253,22 @@ test('undo toast stacks above the offline banner instead of covering it', async 
   await page.goto(`/${slug}`);
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await expect.poll(() => first !== null).toBe(true);
+  const status = page.getByTestId('notice-status');
+  await expect(status).toHaveRole('status');
+  const statusHandle = await status.elementHandle();
   await first!.close({ code: 4000, reason: 'connection lost' });
-  const banner = page.getByRole('status').filter({ hasText: 'Offline' });
+  const banner = page.getByTestId('offline-banner');
   await expect(banner).toBeVisible({ timeout: 10_000 });
+  await expect(status).toHaveText('Offline — changes will sync when reconnected');
+  expect(await statusHandle!.evaluate(el => el.isConnected), 'the same region announces it').toBe(true);
+  await expect(banner).not.toHaveAttribute('role');
 
   await page.getByRole('button', { name: 'Remove Person 1' }).click();
-  const toast = page.getByRole('status').filter({ hasText: 'Removed Person 1' });
-  await expect(toast).toBeVisible();
+  const toast = page.getByTestId('undo-toast');
+  await expect(toast).toContainText('Removed Person 1');
   const [t, b] = [await toast.boundingBox(), await banner.boundingBox()];
   expect(t!.y + t!.height, 'toast sits above the banner').toBeLessThanOrEqual(b!.y);
-  const atBanner = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role="status"]')?.textContent, [b!.x + b!.width / 2, b!.y + b!.height / 2]);
+  const atBanner = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid="offline-banner"]')?.textContent, [b!.x + b!.width / 2, b!.y + b!.height / 2]);
   expect(atBanner).toContain('Offline');
 });
 
@@ -3270,9 +3278,16 @@ test('undo toast stays while hovered or focused', async ({ page, request }) => {
   await page.goto(`/${slug}`);
   const names = page.getByRole('textbox', { name: 'Person name' });
   await expect(names.first()).toHaveValue('Person 1');
-  const toastFor = (name: string) => page.getByRole('status').filter({ hasText: `Removed ${name}` });
+  const toastFor = (name: string) => page.getByTestId('undo-toast').filter({ hasText: `Removed ${name}` });
+  const status = page.getByTestId('notice-status');
+  await expect(status).toHaveRole('status');
+  await expect(status).toHaveText('');
+  const statusHandle = await status.elementHandle();
 
   await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  await expect(status).toHaveText('Removed Person 1. Undo available.');
+  expect(await statusHandle!.evaluate(el => el.isConnected), 'the region was there before the toast').toBe(true);
+  await expect(page.getByRole('status').filter({ hasText: 'Undo available' }).getByRole('button')).toHaveCount(0);
   await expect(toastFor('Person 1').getByText('Removed Person 1')).toHaveAttribute('title', 'Removed Person 1');
   await toastFor('Person 1').hover();
   await page.clock.runFor(7000);
@@ -3287,6 +3302,12 @@ test('undo toast stays while hovered or focused', async ({ page, request }) => {
   await page.clock.runFor(7000);
   await expect(undo).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove Person 2' })).toHaveCount(1);
+  const before = await status.textContent();
+  await page.getByRole('button', { name: 'Remove Person 2' }).click();
+  await expect.poll(() => status.textContent(), 'a repeat still changes the text').not.toBe(before);
+  await expect(status).toContainText('Removed Person 2. Undo available.');
+  await toastFor('Person 2').getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('button', { name: 'Remove Person 2' })).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Remove Person 3' }).click();
