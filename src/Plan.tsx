@@ -4261,7 +4261,11 @@ function Cell(props: {
   const cellRef = useRef<HTMLTableCellElement>(null);
   const cellWhere = `${props.personName}, week of ${props.weekLabel}`;
 
+  const hasUnavailable = props.assignments.some(a => isUnavailable(a.projectId));
+
+  // An N/A cell hides its other assignments, so it takes no new work.
   const onDragOver = (e: React.DragEvent) => {
+    if (hasUnavailable) return;
     if (
       e.dataTransfer.types.includes('application/x-project') ||
       e.dataTransfer.types.includes('application/x-assignment')
@@ -4274,13 +4278,12 @@ function Cell(props: {
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setHover(false);
+    if (hasUnavailable) return;
     const aid = e.dataTransfer.getData('application/x-assignment');
     if (aid) return props.onMove(aid);
     const pid = e.dataTransfer.getData('application/x-project');
     if (pid) props.onAdd(pid);
   };
-
-  const hasUnavailable = props.assignments.some(a => isUnavailable(a.projectId));
 
   const baseBg = hasUnavailable
     ? 'pattern-stripe-soft'
@@ -4302,7 +4305,7 @@ function Cell(props: {
       data-pid={props.personId}
       data-wid={props.weekId}
       className={
-        'group/cell relative min-h-[64px] min-w-[160px] cursor-pointer border-b-2 border-r border-ink-200 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
+        'group/cell relative min-h-[64px] min-w-[160px] ' + (hasUnavailable ? 'cursor-default' : 'cursor-pointer') + ' border-b-2 border-r border-ink-200 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
         (props.vertical ? 'h-px ' : '') +
         baseBg +
         (props.isIterEnd ? ' border-r-2 border-r-ink-300' : '') +
@@ -4313,15 +4316,15 @@ function Cell(props: {
       onDragOver={onDragOver}
       onDragLeave={() => setHover(false)}
       onDrop={onDrop}
-      onClick={() => cellRef.current && props.onPick(cellRef.current.getBoundingClientRect())}
+      onClick={() => !hasUnavailable && cellRef.current && props.onPick(cellRef.current.getBoundingClientRect())}
       onKeyDown={e => {
         if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
         e.preventDefault();
-        if (cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
+        if (!hasUnavailable && cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
       }}
       tabIndex={0}
-      aria-label={`Add a project for ${cellWhere}`}
-      title="Click to add a project, or drag one in"
+      aria-label={hasUnavailable ? `Not on the team: ${cellWhere}` : `Add a project for ${cellWhere}`}
+      title={hasUnavailable ? 'Not on the team this week' : 'Click to add a project, or drag one in'}
     >
       <div
         className={
