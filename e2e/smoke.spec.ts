@@ -2727,6 +2727,56 @@ test('restoring or deleting a descoped project keeps keyboard focus', async ({ p
   await expect(page.getByRole('button', { name: /^\+ Add project$/ })).toBeFocused();
 });
 
+test('restoring a descoped project shows an undo toast', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Restore toast' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const project = (id: string, name: string, extra: object) => ({ id, name, color: 'blue', driId: null, ...extra });
+  const next = {
+    ...state,
+    projects: [
+      project('a', 'Alpha', { descoped: true, estimateEM: 2 }),
+      project('b', '', { descoped: true }),
+      project('c', 'Charlie', { priority: 1 }),
+    ],
+  };
+  await page.goto('/');
+  await page.evaluate(
+    ({ slug, next }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+        ws.onmessage = e => {
+          if (JSON.parse(e.data).type !== 'hello') return;
+          ws.send(JSON.stringify({ type: 'update', state: next }));
+          ws.close();
+          resolve();
+        };
+        ws.onerror = () => reject(new Error('ws error'));
+      }),
+    { slug, next },
+  );
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.length)
+    .toBe(3);
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+  await page.getByRole('button', { name: 'Restore Alpha', exact: true }).click();
+  const toast = page.getByTestId('undo-toast');
+  await expect(toast).toContainText('Restored Alpha');
+  await expect(page.getByTestId('notice-status')).toHaveText('Restored Alpha. Undo available.');
+  await expect(page.getByRole('button', { name: 'Descope Alpha', exact: true })).toBeVisible();
+
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'Restore Alpha', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Descope Alpha', exact: true })).toHaveCount(0);
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.find((p: { id: string }) => p.id === 'a').descoped)
+    .toBe(true);
+
+  await page.getByRole('button', { name: 'Restore Untitled project', exact: true }).click();
+  await expect(toast).toContainText('Restored Untitled project');
+});
+
 test('projects reorder by priority with the arrow keys on their handle', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keyboard priority' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();
