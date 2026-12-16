@@ -22,7 +22,8 @@ import { COLORS } from './palette.ts';
  *  repair the quarter so the server accepts later edits (see `repairQuarter`),
  *  and clear a DRI who is no longer one of the plan's people.
  *  Like the server's `isPlanState`, drop people, projects and iterations that aren't objects with a string `id`,
- *  keep only the first person, project and iteration with each `id` (every consumer keys on it),
+ *  keep only the first person, project, iteration and assignment with each `id` (every consumer keys on it;
+ *  two chips sharing an `id` would be removed or moved together),
  *  drop projects whose `id` is a sentinel (`isSentinel`; their estimate would count but their assignments,
  *  which are kept as sentinel work, never would),
  *  and assignments without string `id`, `personId`, `weekId` and `projectId`, give a person or project without
@@ -77,11 +78,11 @@ export function migrateState(raw: any): PlanState {
   const keptIterationIds = Array.isArray(iterations) ? new Set(iterations.map((it: any) => it.id)) : null;
   const projectIds = Array.isArray(projects) ? new Set(projects.map((p: any) => p.id)) : null;
   const keptAssignments = Array.isArray(raw.assignments)
-    ? keepChanged(raw.assignments, raw.assignments.filter((a: any) =>
+    ? keepChanged(raw.assignments, firstOfEachId(raw.assignments.filter((a: any) =>
         hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])
         && (!keptIterationIds || keptIterationIds.has(weekIterationId(a.weekId)))
         && (!personIds || personIds.has(a.personId))
-        && (!projectIds || projectIds.has(a.projectId) || isSentinel(a.projectId))))
+        && (!projectIds || projectIds.has(a.projectId) || isSentinel(a.projectId)))))
     : raw.assignments;
   const prunedAssignments = Array.isArray(keptAssignments) && Array.isArray(projects)
     ? pruneMilestoneRefs(keptAssignments, projects)
@@ -104,7 +105,7 @@ function weekIterationId(weekId: string): string | null {
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
 const hasStrings = (v: any, keys: string[]): boolean => isRecord(v) && keys.every(k => typeof v[k] === 'string');
 const hasId = (v: any): boolean => hasStrings(v, ['id']);
-/** The first item with each `id`, so a repeated person, project, iteration or buffer can't draw twice or count twice. */
+/** The first item with each `id`, so a repeated person, project, iteration, assignment or buffer can't draw twice or count twice. */
 const firstOfEachId = (items: any[]): any[] => {
   const seen = new Set<string>();
   return items.filter(v => !seen.has(v.id) && !!seen.add(v.id));
