@@ -37,6 +37,9 @@ export type CapacityInfo = {
   capacityEM: number;
   /** Sum of estimateEM across non-descoped projects. */
   demandEM: number;
+  /** Sum of estimateEM across descoped projects (the Descoped drawer's
+   *  "EM cut" total). */
+  descopedEM: number;
   /** capacityEM − demandEM. */
   gap: number;
   /** Planned eng-weeks per project, computed from non-sentinel assignments
@@ -45,6 +48,9 @@ export type CapacityInfo = {
   /** Planned engineering-months per project: `plannedByProject` ÷ `WEEKS_PER_EM`.
    *  Read this instead of converting weeks to EM locally. */
   plannedEMByProject: Record<string, number>;
+  /** Sum of `plannedEMByProject` across non-descoped projects (the Actual
+   *  capacity bar's total; same project set as `demandEM`). */
+  plannedEM: number;
   /** Count of person-weeks marked as first-responder duty in the plan.
    *  Independent from `quarter.firstResponderWeeks`; the QuarterModal surfaces
    *  any mismatch so users can keep config + plan in sync. */
@@ -88,6 +94,9 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   const demandEM = state.projects
     .filter(p => !p.descoped)
     .reduce((sum, p) => sum + (p.estimateEM ?? 0), 0);
+  const descopedEM = state.projects
+    .filter(p => p.descoped)
+    .reduce((sum, p) => sum + (p.estimateEM ?? 0), 0);
 
   // Planned-per-project: each distinct project in a person-week gets 1/N,
   // where N is the number of distinct non-sentinel projects that person has
@@ -120,6 +129,9 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   for (const [projectId, weeks] of Object.entries(plannedByProject)) {
     plannedEMByProject[projectId] = weeks / WEEKS_PER_EM;
   }
+  const plannedEM = state.projects
+    .filter(p => !p.descoped)
+    .reduce((sum, p) => sum + (plannedEMByProject[p.id] ?? 0), 0);
 
   return {
     quarter,
@@ -130,9 +142,11 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     remainingPct,
     capacityEM,
     demandEM,
+    descopedEM,
     gap: capacityEM - demandEM,
     plannedByProject,
     plannedEMByProject,
+    plannedEM,
     frWeeksInPlan,
   };
 }
@@ -151,6 +165,17 @@ export function fmtNum(n: number, maxDecimals = 1): string {
 export function descopedTitle(p: Pick<Project, 'name' | 'estimateEM'>): string {
   const name = projectLabel(p);
   return p.estimateEM != null ? `${name} — ${fmtNum(p.estimateEM)} EM` : name;
+}
+
+export function estimateEmptyMessage(hasConfiguredQuarter: boolean, hasActiveProjects: boolean): string {
+  if (hasActiveProjects) {
+    return hasConfiguredQuarter
+      ? 'No estimates yet. Set one on a project below.'
+      : 'Set up the quarter to see capacity, then estimate projects.';
+  }
+  return hasConfiguredQuarter
+    ? 'No estimates yet. Add projects below.'
+    : 'Set up the quarter to see capacity, then add projects.';
 }
 
 export type BarSegment = {

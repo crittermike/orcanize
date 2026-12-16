@@ -252,6 +252,6 @@ test('noReleasesMessage explains when only descoped projects have ship dates', (
   const none = noReleasesMessage([{ ...base, id: 'a', name: 'A' }]);
   assert.match(none, /has a ship date yet/);
   assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true }]), /has a ship date yet/);
-  assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, releaseDate: '2026-12-01' }]), /Descoped projects aren’t included/);
-  assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, milestones: [{ id: 'm', name: 'M', releaseDate: '2026-12-01' }] }]), /Descoped projects aren’t included/);
+  assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, releaseDate: '2026-12-01' }]), /Descoped projects aren't included/);
+  assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, milestones: [{ id: 'm', name: 'M', releaseDate: '2026-12-01' }] }]), /Descoped projects aren't included/);
 });

@@ -11,3 +11,8 @@ export function movedMessage(name: string, index: number, total: number): string
 export function repeatSafeStatus(previous: string, message: string): string {
   return previous === message ? `${message}\u00a0` : message;
 }
+
+/** The status text once `message` no longer applies: empty if the region still shows it, else unchanged. */
+export function clearedStatus(previous: string, message: string): string {
+  return previous === message || previous === `${message}\u00a0` ? '' : previous;
+}

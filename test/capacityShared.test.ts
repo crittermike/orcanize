@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -66,6 +66,20 @@ test('excludes descoped projects from demand', () => {
 
   assert.equal(capacity.demandEM, 3);
   assert.equal(capacity.gap, -3);
+});
+
+test('sums descoped estimates into descopedEM without changing demand', () => {
+  const capacity = deriveCapacity(state({
+    projects: [
+      { id: 'active', name: 'Active', color: '#000', driId: null, estimateEM: 3 },
+      { id: 'd1', name: 'D1', color: '#000', driId: null, estimateEM: 2, descoped: true },
+      { id: 'd2', name: 'D2', color: '#000', driId: null, estimateEM: 1.5, descoped: true },
+      { id: 'd3', name: 'D3', color: '#000', driId: null, descoped: true },
+    ],
+  }));
+
+  assert.equal(capacity.descopedEM, 3.5);
+  assert.equal(capacity.demandEM, 3);
 });
 
 test('excludes sentinel assignments and fractionally credits multi-project weeks', () => {
@@ -140,6 +154,23 @@ test('plannedEMByProject is planned weeks divided by WEEKS_PER_EM', () => {
   assert.deepEqual(capacity.plannedByProject, { a: 2.5, b: 0.5 });
   assert.deepEqual(capacity.plannedEMByProject, { a: 2.5 / WEEKS_PER_EM, b: 0.5 / WEEKS_PER_EM });
   for (const id of ['__pto__', '__fr__']) assert.equal(id in capacity.plannedEMByProject, false);
+});
+
+test('plannedEM sums planned EM over non-descoped projects only', () => {
+  const week = (id: string, weekId: string, projectId: string) => ({ id, personId: 'p1', weekId, projectId });
+  const capacity = deriveCapacity(state({
+    projects: [
+      { id: 'a', name: 'Active', color: '#000' },
+      { id: 'd', name: 'Descoped', color: '#000', descoped: true },
+    ],
+    assignments: [
+      ...['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'].map((w, i) => week(`a${i}`, w, 'a')),
+      ...['w9', 'w10', 'w11', 'w12'].map((w, i) => week(`d${i}`, w, 'd')),
+    ],
+  }));
+
+  assert.equal(capacity.plannedEMByProject.d, 1);
+  assert.equal(capacity.plannedEM, 2);
 });
 
 test('fmtNum shows a dash for non-finite input', () => {
@@ -365,4 +396,11 @@ test('descopedTitle shows the full name and the estimate when set', () => {
   assert.equal(descopedTitle({ name: 'Search', estimateEM: 1.25 }), 'Search — 1.3 EM');
   assert.equal(descopedTitle({ name: 'Search' }), 'Search');
   assert.equal(descopedTitle({ name: '  ' }), 'Untitled project');
+});
+
+test('estimate bar empty message asks for estimates once there are projects', () => {
+  assert.equal(estimateEmptyMessage(true, true), 'No estimates yet. Set one on a project below.');
+  assert.equal(estimateEmptyMessage(false, true), 'Set up the quarter to see capacity, then estimate projects.');
+  assert.equal(estimateEmptyMessage(true, false), 'No estimates yet. Add projects below.');
+  assert.equal(estimateEmptyMessage(false, false), 'Set up the quarter to see capacity, then add projects.');
 });

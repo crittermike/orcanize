@@ -41,7 +41,7 @@ export function CopyMarkdownDialog({ markdown, onClose }: { markdown: string; on
       >
         <h2 id="copy-markdown-title" className="text-[16px] font-semibold text-ink-900">Copy plan markdown</h2>
         <p id="copy-markdown-hint" className="mt-1 text-[12.5px] text-ink-500">
-          Your browser didn’t allow copying automatically. The Markdown is selected — press {COPY_SHORTCUT} to copy it.
+          Your browser didn't allow copying automatically. The Markdown is selected — press {COPY_SHORTCUT} to copy it.
         </p>
         <textarea
           ref={textRef}
@@ -55,7 +55,7 @@ export function CopyMarkdownDialog({ markdown, onClose }: { markdown: string; on
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[12.5px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.99]"
+            className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[12.5px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.99]"
           >
             Close
           </button>

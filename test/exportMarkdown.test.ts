@@ -42,7 +42,7 @@ test('unconfigured quarter omits quarter setup and shows empty committed section
   const md = exportOf(state({ title: '  ' }));
   const lines = md.split('\n');
 
-  assert.equal(lines[0], '# Quarter plan');
+  assert.equal(lines[0], '# Untitled plan');
   assert.equal(lines[2], '**Capacity:** not set up  ·  **Committed:** 0 EM');
   assert.ok(!md.includes('## Quarter setup'));
   assert.match(md, /## Committed\n_None yet\._/);

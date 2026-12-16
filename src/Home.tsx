@@ -21,6 +21,7 @@ async function loadPlans(): Promise<{ slugs: string[]; data: PlanSummary[] }> {
 
 export function Home() {
   const [name, setName] = useState('');
+  const nameRef = useRef<HTMLInputElement>(null);
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   // Visited slugs sent with the last successful load; only these can be judged deleted.
   const [checkedSlugs, setCheckedSlugs] = useState<string[]>([]);
@@ -35,6 +36,12 @@ export function Home() {
   // visibility refresh) may update the list; an older one finishing late is ignored.
   const latestLoad = useRef(0);
   const hasPlans = useRef(false);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const firstPlanRef = useRef<HTMLAnchorElement>(null);
+  const recentHeadingRef = useRef<HTMLHeadingElement>(null);
+  // Set when a focused Retry is pressed: the row it sits in is replaced while
+  // loading, which drops focus to the page, so focus follows the result instead.
+  const focusAfterRetry = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -102,6 +109,17 @@ export function Home() {
     setVisited(getVisited());
   }, [missingVisited]);
 
+  useEffect(() => {
+    if (!focusAfterRetry.current) return;
+    if (plans === null && !loadFailed) return;
+    focusAfterRetry.current = false;
+    // Don't steal focus the user moved elsewhere while the list loaded.
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (plans === null) retryRef.current?.focus();
+    else (firstPlanRef.current ?? recentHeadingRef.current)?.focus();
+  }, [plans, loadFailed, myPlans]);
+
   const trimmedName = name.trim();
   const takenSlugs = useMemo(() => new Set(plans?.map(p => p.slug)), [plans]);
   const slugPreview = trimmedName ? previewSlug(trimmedName, takenSlugs) : '';
@@ -123,6 +141,8 @@ export function Home() {
       // Network failures and unreadable success bodies get the generic line.
       setError(e instanceof CreatePlanError && e.message ? e.message : CREATE_PLAN_FALLBACK);
       setSubmitting(false);
+      // The disabled Create button dropped focus to the page; put it back in the name field.
+      nameRef.current?.focus();
     }
   };
 
@@ -146,6 +166,7 @@ export function Home() {
             >
               <input
                 id="new-plan-name"
+                ref={nameRef}
                 autoFocus
                 placeholder="e.g. Q4 Big Orca Plan"
                 value={name}
@@ -174,16 +195,23 @@ export function Home() {
           </section>
 
           <section>
-            <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
+            <h2 ref={recentHeadingRef} tabIndex={-1} className="mb-3 outline-none text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
               Recent plans
             </h2>
             <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-sm">
               {plans === null && loadFailed && (
                 <div className="flex items-center justify-center gap-3 px-5 py-6 text-[13px] text-rose-600 dark:text-rose-400">
-                  Couldn't load plans.
+                  <span role="alert">Couldn't load plans.</span>
                   <button
+                    ref={retryRef}
                     type="button"
-                    onClick={() => setReloadKey(k => k + 1)}
+                    onClick={e => {
+                      focusAfterRetry.current = document.activeElement === e.currentTarget;
+                      // Cleared here, not only in the load effect, so the focus effect
+                      // doesn't see this render's stale failure and refocus at once.
+                      setLoadFailed(false);
+                      setReloadKey(k => k + 1);
+                    }}
                     className="rounded-md border border-ink-200 px-2.5 py-1 font-medium text-ink-700 transition hover:bg-ink-50"
                   >
                     Retry
@@ -191,7 +219,7 @@ export function Home() {
                 </div>
               )}
               {plans === null && !loadFailed && (
-                <div className="px-5 py-6 text-center text-[13px] text-ink-500">Loading…</div>
+                <div role="status" className="px-5 py-6 text-center text-[13px] text-ink-500">Loading…</div>
               )}
               {myPlans && myPlans.length === 0 && (
                 <div className="px-5 py-8 text-center text-[13px] text-ink-500">
@@ -200,16 +228,17 @@ export function Home() {
               )}
               {myPlans && myPlans.length > 0 && (
                 <ul className="divide-y divide-ink-100">
-                  {myPlans.map(p => (
+                  {myPlans.map((p, i) => (
                     <li key={p.slug}>
                       <a
+                        ref={i === 0 ? firstPlanRef : undefined}
                         href={'/' + p.slug}
                         onClick={e => {
                           if (!isPlainLeftClick(e)) return;
                           e.preventDefault();
                           navigate('/' + p.slug);
                         }}
-                        className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50"
+                        className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400"
                       >
                         <div className="min-w-0 flex-1">
                           <div
