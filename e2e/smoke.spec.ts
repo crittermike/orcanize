@@ -4031,6 +4031,89 @@ test('the +N more releases popover names its week and closes when keyboard focus
   await expect(popover).toBeVisible();
 });
 
+test('chart popovers close when the chart scrolls, but not when their own list scrolls, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Scrolling popovers',
+    people: Array.from({ length: 16 }, (_, i) => ({ id: `p${i}`, name: `Person ${i}` })),
+    projects: Array.from({ length: 24 }, (_, i) => ({
+      id: `x${i}`,
+      name: `Project ${i}`,
+      color: 'blue',
+      driId: null,
+      ...(i < 4 ? { releaseDate: friday } : {}),
+      ...(i === 0 ? { milestones: [{ id: 'm1', name: 'Beta' }] } : {}),
+    })),
+    iterations: Array.from({ length: 10 }, (_, i) => ({
+      id: `i${i}`,
+      startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14 * i)),
+    })),
+    assignments: [{ id: 'a1', personId: 'p0', weekId: 'i0:0', projectId: 'x0' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Scrolling popovers', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  const scrollChart = () => page.locator('td[data-cell]').first().evaluate(el => {
+    let s: HTMLElement | null = el.parentElement;
+    while (s && !(getComputedStyle(s).overflow === 'auto' && s.scrollHeight > s.clientHeight)) s = s.parentElement;
+    s!.scrollBy({ top: 80, left: 80 });
+  });
+  // Lets a scroll that focusing caused fire before a popover opens.
+  const settle = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.locator('td[data-cell]').first().evaluate(el => {
+      let s: HTMLElement | null = el.parentElement;
+      while (s && !(getComputedStyle(s).overflow === 'auto' && s.scrollHeight > s.clientHeight)) s = s.parentElement;
+      s!.scrollTo({ top: 0, left: 0 });
+    });
+
+    const cell = page.locator(`td[data-cell][data-pid="p1"][data-wid="i0:0"]`);
+    await cell.focus();
+    await settle();
+    await page.keyboard.press('Enter');
+    await expect(filter).toBeFocused();
+    // Scrolling the picker's own project list keeps it open.
+    await picker.locator('div.overflow-y-auto').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(100);
+    await expect(filter).toBeVisible();
+    await scrollChart();
+    await expect(filter).toBeHidden();
+    await expect(cell).toBeFocused();
+    await expect.poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments.length).toBe(1);
+
+    const pick = page.getByRole('button', { name: /^Pick a milestone for Project 0 for Person 0/ });
+    await pick.focus();
+    await settle();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await scrollChart();
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(pick).toBeFocused();
+
+    const more = page.getByRole('button', { name: `2 more releases, ${weekOf(monday)}`, exact: true });
+    const popover = page.getByRole('dialog', { name: `Releases, ${weekOf(monday)}`, exact: true });
+    await more.focus();
+    await settle();
+    await page.keyboard.press('Enter');
+    await expect(popover).toBeVisible();
+    await popover.evaluate(el => el.dispatchEvent(new Event('scroll')));
+    await page.waitForTimeout(100);
+    await expect(popover).toBeVisible();
+    await scrollChart();
+    await expect(popover).toBeHidden();
+    await expect(more).toBeFocused();
+  }
+});
+
 test('the +N more releases popover fits a window narrower than itself', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
