@@ -2012,12 +2012,13 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
                 disabled={item.disabled}
                 onClick={() => { setOpen(false); btnRef.current?.focus(); item.onClick?.(); }}
                 className={
-                  'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition ' +
+                  // The panel's overflow-hidden clips an outside focus ring, so focus is drawn inside the item.
+                  'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset ' +
                   (item.disabled
                     ? 'cursor-default text-ink-400'
                     : item.danger
-                    ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50'
-                    : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900')
+                    ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 focus-visible:bg-rose-50 focus-visible:ring-rose-400'
+                    : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900 focus-visible:bg-ink-100 focus-visible:text-ink-900 focus-visible:ring-brand-400')
                 }
               >
                 <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-ink-500" aria-hidden>

@@ -759,6 +759,26 @@ test('an empty chart cell shows its + hint on hover and keyboard focus in both o
   }
 });
 
+test('More options menu items show a focus highlight inside the menu', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Menu focus' } })).json();
+
+  await page.goto(`/${slug}`);
+  const more = page.getByRole('button', { name: 'More options' });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  for (const name of ['Weeks as rows', 'Clear chart']) {
+    const item = page.getByRole('button', { name, exact: true });
+    await expect(item).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(item).toHaveCSS('box-shadow', 'none');
+    for (let i = 0; i < 20 && !(await item.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(item).toBeFocused();
+    await expect(item).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(item).toHaveCSS('box-shadow', /inset/);
+  }
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+});
+
 test('assignment chips can be removed from the keyboard in both orientations', async ({ page, request }) => {
   // A past iteration renders collapsed, so start it this week.
   const monday = new Date();
