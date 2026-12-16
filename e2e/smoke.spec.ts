@@ -94,6 +94,36 @@ test('Home keeps Recent plans edit times current while it stays open', async ({ 
   await expect(row).toContainText('Edited just now');
 });
 
+test('Home announces Recent plans loading and load failures, again after a failed Retry', async ({ page }) => {
+  let hold: Promise<void> | undefined;
+  let requests = 0;
+  await page.route(/\/api\/plans(\?|$)/, async route => {
+    requests++;
+    await hold;
+    await route.fulfill({ status: 500, json: { error: 'server_error' } });
+  });
+  let release!: () => void;
+  hold = new Promise<void>(r => { release = r; });
+  await page.goto('/');
+  await expect(page.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+  release();
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText("Couldn't load plans.");
+  const first = await alert.elementHandle();
+
+  hold = new Promise<void>(r => { release = r; });
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  release();
+  // A fresh alert element, so the repeated failure is announced again.
+  await expect(alert).toHaveText("Couldn't load plans.");
+  expect(await first!.evaluate(el => el.isConnected)).toBe(false);
+  expect(requests).toBe(2);
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+});
+
 test('person names and buffer fields have accessible names', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
 
