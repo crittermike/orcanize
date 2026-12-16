@@ -2885,6 +2885,28 @@ test('password and new-plan errors are announced and point their field at the me
   await expect(name).not.toHaveAttribute('aria-describedby');
 });
 
+test('iteration collapse buttons expose aria-expanded in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration expanded' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  const collapse = page.getByRole('button', { name: 'Collapse iteration 2', exact: true });
+  const expand = page.getByRole('button', { name: 'Expand iteration 2', exact: true });
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  await collapse.click();
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expand.click();
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  await collapse.click();
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expand.click();
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('iteration header controls name their iteration in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration names' } })).json();
   const iterationCount = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.length;

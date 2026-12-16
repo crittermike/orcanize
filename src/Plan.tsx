@@ -2667,6 +2667,7 @@ function Chart(props: {
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                       aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
+                      aria-expanded={!isCollapsed}
                       className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                     >
                       <Chevron open={!isCollapsed} />
@@ -3838,6 +3839,7 @@ function ChartTransposed(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                     aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
+                    aria-expanded={!isCollapsed}
                     className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                   >
                     <Chevron open={!isCollapsed} />
@@ -3906,6 +3908,7 @@ function ChartTransposed(props: {
                   onClick={() => props.toggleIterationCollapsed(iter.id)}
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
+                  aria-expanded={!isCollapsed}
                   className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                 >
                   <Chevron open={!isCollapsed} />
