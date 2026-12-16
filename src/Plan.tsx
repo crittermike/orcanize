@@ -1515,7 +1515,7 @@ function PlanView({
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
             { sectionLabel: 'Sharing' },
-            { label: 'Change URL', icon: <IconArrowRight />, onClick: changeUrl, title: 'Change this plan’s URL slug' },
+            { label: 'Change URL', icon: <IconLink />, onClick: changeUrl, title: 'Change this plan’s URL slug' },
             hasPassword
               ? { label: 'Change password', icon: <IconLock />, onClick: () => setPasswordDialog('change'), title: 'Change the password required to view this plan' }
               : { label: 'Set password', icon: <IconLock />, onClick: () => setPasswordDialog('set'), title: 'Require a password to view this plan' },
@@ -1898,6 +1898,10 @@ const IconRedo = () => iconSvg(<><path d="M10.5 3.5l3 3-3 3" /><path d="M13.5 6.
 const IconDownload = () => iconSvg(<><path d="M8 2.5v8" /><path d="M4.5 7L8 10.5 11.5 7" /><path d="M3 13.5h10" /></>);
 const IconArrowLeft = () => iconSvg(<><path d="M12.5 8H3.5" /><path d="M7 4l-3.5 4L7 12" /></>);
 const IconArrowRight = () => iconSvg(<><path d="M3.5 8h9" /><path d="M9 4l3.5 4L9 12" /></>);
+const IconLink = () => iconSvg(<>
+  <path d="M6.75 9.25a2.75 2.75 0 0 0 3.9 0l2.1-2.1a2.75 2.75 0 0 0-3.9-3.9l-.85.85" />
+  <path d="M9.25 6.75a2.75 2.75 0 0 0-3.9 0l-2.1 2.1a2.75 2.75 0 0 0 3.9 3.9l.85-.85" />
+</>);
 const IconGear = () => iconSvg(<>
   <circle cx="8" cy="8" r="2.25" />
   <path d="M8 1.5v1.7M8 12.8v1.7M14.5 8h-1.7M3.2 8H1.5M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2M12.6 12.6l-1.2-1.2M4.6 4.6L3.4 3.4" />
