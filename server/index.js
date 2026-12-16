@@ -463,7 +463,7 @@ app.use((err, req, res, next) => {
 /* ------------ WebSocket ------------ */
 
 const server = createServer(app);
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: JSON_BODY_LIMIT_BYTES });
 
 /** Map<slug, Set<WebSocket>> */
 const rooms = new Map();
@@ -635,6 +635,10 @@ server.on('upgrade', (req, socket, head) => {
         if (state !== msg.state) ws.send(JSON.stringify({ type: 'state', state }));
       }
     });
+
+    // ws closes the socket itself (e.g. 1009 for a message over maxPayload);
+    // without a listener the 'error' event would crash the server.
+    ws.on('error', () => {});
 
     ws.on('close', () => {
       closingSockets.delete(ws);
