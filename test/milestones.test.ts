@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addCalendarDays, filterPickerProjects, milestoneLabel, pickerEnterChoice, milestoneOf, noReleasesMessage, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
+  addCalendarDays, filterPickerProjects, isCalendarDay, milestoneLabel, pickerEnterChoice, milestoneOf, noReleasesMessage, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
   setAssignmentMilestone, syncGitHubMilestones, withAssignmentAdded, withAssignmentMoved,
 } from '../src/milestones.ts';
 import type { Assignment, PlanState, Project } from '../src/types.ts';
@@ -279,4 +279,16 @@ test('noReleasesMessage explains when only descoped projects have ship dates', (
   assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true }]), /has a ship date yet/);
   assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, releaseDate: '2026-12-01' }]), /Descoped projects aren't included/);
   assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, milestones: [{ id: 'm', name: 'M', releaseDate: '2026-12-01' }] }]), /Descoped projects aren't included/);
+});
+
+test('isCalendarDay accepts real days, including leap days and years 0001 and 9999', () => {
+  for (const day of ['2024-02-29', '2000-02-29', '0001-01-01', '9999-12-31']) {
+    assert.equal(isCalendarDay(day), true, day);
+  }
+});
+
+test('isCalendarDay rejects impossible days, malformed strings and non-strings', () => {
+  for (const value of ['2026-02-29', '2100-02-29', '2026-04-31', '2026-13-01', '2026-00-10', '2026-1-01', ' 2026-01-01', 20260101, null]) {
+    assert.equal(isCalendarDay(value), false, String(value));
+  }
 });
