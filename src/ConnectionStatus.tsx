@@ -32,7 +32,7 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex h-screen w-screen items-center justify-center p-6">
       <div role="alert" className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
-        <h1 className="text-[20px] font-semibold text-ink-900">Couldn’t load this plan</h1>
+        <h1 className="text-[20px] font-semibold text-ink-900">Couldn't load this plan</h1>
         <p className="mt-2 text-[13px] text-ink-500">Check your connection and try again.</p>
         <div className="mt-5 flex items-center justify-center gap-2">
         <button
