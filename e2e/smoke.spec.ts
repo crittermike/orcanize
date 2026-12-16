@@ -383,6 +383,31 @@ test('deleting a project from its link with the Projects panel collapsed keeps f
   await expect(page.getByRole('button', { name: 'Toggle projects panel' })).toHaveAttribute('aria-expanded', 'true');
 });
 
+test('a project deleted in another tab closes its open editor and link here, and restoring it keeps the editor closed', async ({ page, context, request }) => {
+  const state = {
+    title: 'Remote delete',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['Apple', 'Banana'].map((name, i) => ({ id: `pr${i}`, name, color: 'blue', driId: null, priority: i + 1 })),
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Remote delete', state } })).json();
+
+  await page.goto(`/${slug}/p/pr0`);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`/${slug}`);
+  await other.getByRole('button', { name: 'Delete Apple', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+
+  await other.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'Apple', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await other.close();
+});
+
 test('deleting a descoped project from its link moves focus to Add project', async ({ page, request }) => {
   const state = {
     title: 'Descoped removal',
