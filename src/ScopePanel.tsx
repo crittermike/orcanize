@@ -32,11 +32,12 @@ import {
   type ScopeView,
   type TargetStatus,
 } from './scope';
+import { timeAgo } from './editedTime';
+import { useNow } from './useNow';
 import { lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
 import type { Milestone, Project } from './types';
 
-const MINUTE = 60_000;
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
 
@@ -69,14 +70,6 @@ const fmtMult = (n: number) => `${Math.round(n * 100) / 100}×`;
 const roundWeeks = (w: number) => Math.max(1, Math.round(w));
 const weekOf = (date: string) => fmtDay(mondayOf(parseDay(date)));
 
-function ago(ms: number): string {
-  const minutes = Math.round((Date.now() - ms) / MINUTE);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return `${plural(Math.round(hours / 24), 'day')} ago`;
-}
 
 function listLabels(labels: string[]): string {
   if (labels.length <= 1) return labels[0] ?? '';
@@ -130,9 +123,9 @@ const TONE_DOT: Record<Tone, string> = {
 const creepTone = (s: ScopeSummary): Tone =>
   s.status === 'not-converging' ? 'bad' : s.highCreep ? 'warn' : 'neutral';
 
-function explain(s: ScopeSummary, rootNumber: number): string {
+function explain(s: ScopeSummary, rootNumber: number, now: number): string {
   const own = s.pace?.own;
-  const started = s.startedAt ? ago(Date.parse(s.startedAt)) : '';
+  const started = s.startedAt ? timeAgo(Date.parse(s.startedAt), now) : '';
   switch (s.status) {
     case 'empty':
       return `#${rootNumber} has no sub-issues yet. Scope is counted from sub-issues.`;
@@ -265,10 +258,11 @@ function PanelFrame({ status, aside, children }: { status?: ReactNode; aside?: R
 }
 
 function Unreadable({ issue, at }: { issue: GitHubIssueRef; at: string }) {
+  const now = useNow();
   return (
     <span
       className="text-[12px] text-ink-500"
-      title={`The planner's GitHub access doesn't cover this repo, or the issue doesn't exist. Last tried ${ago(Date.parse(at))}.`}
+      title={`The planner's GitHub access doesn't cover this repo, or the issue doesn't exist. Last tried ${timeAgo(Date.parse(at), now)}.`}
     >
       Can't read {issue.owner}/{issue.repo}#{issue.number}
     </span>
@@ -278,12 +272,13 @@ function Unreadable({ issue, at }: { issue: GitHubIssueRef; at: string }) {
 function DemoScope({ issue, releaseDate, projects, onStatusChange, milestone, onMilestoneChange, milestones, onMilestonesFound }: PanelProps) {
   const [scenario, setScenario] = useState<DemoScenario>(() => chosenScenarios.get(issue.url) ?? 'normal');
   const load = useMemo(() => demoScope(issue, scenario), [issue.url, scenario]);
+  const now = useNow();
   // The scenario switcher stays reachable even when a scenario has no sub-issues.
   useReportStatus(issue.url, load.status === 'unreadable' ? 'notice' : 'content', onStatusChange);
   return (
     <PanelFrame
       status={load.status === 'ready'
-        ? <span className="text-[11.5px] text-ink-500">Updated {ago(Date.parse(load.tracking.checkedAt))}</span>
+        ? <span className="text-[11.5px] text-ink-500">Updated {timeAgo(Date.parse(load.tracking.checkedAt), now)}</span>
         : <Unreadable issue={issue} at={load.at} />}
       aside={
         <label
@@ -344,6 +339,7 @@ function GitHubScope({
   const [response, setResponse] = useState<ScopeResponse | null>(() => lastScope(slug, issue.url) ?? null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshStatusId = useId();
+  const now = useNow();
 
   useEffect(() => {
     let alive = true;
@@ -412,7 +408,7 @@ function GitHubScope({
               <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
               <path d="M13.5 2.5v3h-3" />
             </svg>
-            <span id={refreshStatusId}>{busy ? 'Refreshing…' : `Updated ${ago(Date.parse(response.checkedAt))}`}</span>
+            <span id={refreshStatusId}>{busy ? 'Refreshing…' : `Updated ${timeAgo(Date.parse(response.checkedAt), now)}`}</span>
           </button>
         ) : response?.status === 'unreadable' ? (
           <Unreadable issue={issue} at={response.at} />
@@ -473,6 +469,7 @@ function ScopeDetails({
   onMilestonesFound?: (found: FoundMilestone[]) => void;
 }) {
   const analysis = useMemo(() => analyzeScope(tracking), [tracking]);
+  const now = useNow();
   const [viewId, setViewId] = useState(
     () => analysis.views.find(v => milestone != null && v.issue?.number === milestone)?.id ?? analysis.defaultViewId,
   );
@@ -520,7 +517,7 @@ function ScopeDetails({
       {tracking.refreshError && (
         <div role="status" className="rounded-lg border border-amber-100 bg-amber-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-amber-800">
           <span className="font-semibold">Couldn't refresh from GitHub</span> ({tracking.refreshError.message},
-          last attempt {ago(Date.parse(tracking.refreshError.at))}). Showing data last confirmed{' '}
+          last attempt {timeAgo(Date.parse(tracking.refreshError.at), now)}). Showing data last confirmed{' '}
           {fmtWhen(Date.parse(tracking.checkedAt))}.
         </div>
       )}
@@ -729,6 +726,7 @@ function MilestoneDetail({ view, name, target, showHeading, rootNumber, demo }: 
 
 function Verdict({ summary: s, target, rootNumber }: { summary: ScopeSummary; target: Target | null; rootNumber: number }) {
   const { label, headline, tone } = shownStatus(s, target);
+  const now = useNow();
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -740,7 +738,7 @@ function Verdict({ summary: s, target, rootNumber }: { summary: ScopeSummary; ta
           </span>
         )}
       </div>
-      <p className="mt-1 text-[12.5px] leading-relaxed text-ink-600">{explain(s, rootNumber)}</p>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-ink-600">{explain(s, rootNumber, now)}</p>
     </div>
   );
 }
