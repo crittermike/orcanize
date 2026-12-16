@@ -2418,6 +2418,46 @@ test('iteration collapse chevrons keep full opacity and 3:1 contrast on every he
 });
 
 for (const dark of [false, true]) {
+  test(`a past iteration's header label and the selected Whole project item are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setHours(12, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const day = (offset: number) => {
+      const d = new Date(monday);
+      d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const state = {
+      title: 'Past label contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }] }],
+      iterations: [{ id: 'i1', startDate: day(-14) }, { id: 'i2', startDate: day(0) }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i2:0', projectId: 'x' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Past label contrast', state } })).json();
+    await page.addInitScript(d => localStorage.setItem('gantt-maker-dark-v1', d ? '1' : '0'), dark);
+    await page.goto(`/${slug}`);
+
+    const readable = async (el: import('@playwright/test').Locator) => {
+      await expect(el).toBeVisible();
+      await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    };
+    await readable(page.locator('th[data-iter-id="i1"]').getByText('Iteration', { exact: true }));
+
+    await page.getByRole('button', { name: /^Pick a milestone for Exports for Ada/ }).click();
+    const whole = page.getByRole('menuitemradio', { name: 'Whole project' });
+    await expect(whole).toHaveAttribute('aria-checked', 'true');
+    await page.mouse.move(0, 0);
+    await readable(whole.getByText('Whole project', { exact: true }));
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    await readable(page.getByText('Iter 1', { exact: true }));
+  });
+}
+
+for (const dark of [false, true]) {
   test(`the empty capacity bars message and "Untitled project" are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Empty bars contrast',
