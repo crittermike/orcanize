@@ -1,5 +1,5 @@
 import type { PlanState } from './types';
-import { dedupeSlots, isCalendarDay, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
+import { clearStaleMilestoneRefs, dedupeIdsAndSlots, isCalendarDay, sanitizeMilestones } from './milestones.ts';
 import { cutName, MAX_PLAN_NAME_LENGTH } from './planName.ts';
 import { DEFAULT_QUARTER, isSentinel } from './capacityShared.ts';
 import { COLORS } from './palette.ts';
@@ -78,16 +78,18 @@ export function migrateState(raw: any): PlanState {
   const keptIterationIds = Array.isArray(iterations) ? new Set(iterations.map((it: any) => it.id)) : null;
   const projectIds = Array.isArray(projects) ? new Set(projects.map((p: any) => p.id)) : null;
   const keptAssignments = Array.isArray(raw.assignments)
-    ? keepChanged(raw.assignments, firstOfEachId(raw.assignments.filter((a: any) =>
+    ? raw.assignments.filter((a: any) =>
         hasStrings(a, ['id', 'personId', 'weekId', 'projectId'])
         && (!keptIterationIds || keptIterationIds.has(weekIterationId(a.weekId)))
         && (!personIds || personIds.has(a.personId))
-        && (!projectIds || projectIds.has(a.projectId) || isSentinel(a.projectId)))))
+        && (!projectIds || projectIds.has(a.projectId) || isSentinel(a.projectId)))
     : raw.assignments;
   const prunedAssignments = Array.isArray(keptAssignments) && Array.isArray(projects)
-    ? pruneMilestoneRefs(keptAssignments, projects)
+    ? clearStaleMilestoneRefs(keptAssignments, projects)
     : keptAssignments;
-  const assignments = Array.isArray(prunedAssignments) ? dedupeSlots(prunedAssignments) : prunedAssignments;
+  const assignments = Array.isArray(prunedAssignments)
+    ? keepChanged(raw.assignments, dedupeIdsAndSlots(prunedAssignments))
+    : prunedAssignments;
   const weekNotes = pruneWeekNotes(raw.weekNotes, iterations);
   const quarter = repairQuarter(raw.quarter);
   const out = { ...raw, title, people, projects, iterations, assignments, weekNotes };
