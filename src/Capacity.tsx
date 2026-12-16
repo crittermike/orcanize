@@ -8,6 +8,7 @@ import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
 import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { focusAfterRemoval } from './focusAfterRemoval';
+import { nameInitial } from './nameInitial';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
@@ -984,7 +985,7 @@ function InitiativeRow({
               title="Drag to chart to assign"
               aria-hidden
             >
-              {project.name.trim().slice(0, 1).toUpperCase() || '·'}
+              {nameInitial(project.name)}
             </span>
             <span className={'truncate text-[13.5px] font-medium ' + (isDone ? 'text-ink-500' : 'text-ink-900')}>
               {project.name.trim() ? label : <span className="italic text-ink-500">{label}</span>}
