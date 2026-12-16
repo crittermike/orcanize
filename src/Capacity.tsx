@@ -954,6 +954,7 @@ function InitiativeRow({
             onClick={onEdit}
             data-edit-project
             title={`${label} — click to edit`}
+            aria-label={label + (showWhatFits && pastFitLine ? ', over capacity' : '') + (isDone ? ', done' : '')}
             className="inline-flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left"
           >
             <span
