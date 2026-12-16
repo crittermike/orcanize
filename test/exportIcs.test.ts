@@ -86,3 +86,13 @@ test('returns null when no active project or milestone has a ship date', () => {
   assert.equal(ics([project('a', { descoped: true, releaseDate: '2026-12-10', milestones: [{ id: 'm', name: 'M1', releaseDate: '2026-12-11' }] })]), null);
   assert.equal(events(ics([project('a', { releaseDate: '2026-12-10' })]) ?? '').length, 1);
 });
+
+test('a blank plan title names the calendar "Untitled plan releases"', () => {
+  const out = exportReleasesIcs({
+    title: '  ',
+    slug: 'q4-big-orca-plan',
+    planUrl: 'https://example.com/q4-big-orca-plan',
+    projects: [project('a', { releaseDate: '2026-12-31' })],
+  });
+  assert.match(out ?? '', /X-WR-CALNAME:Untitled plan releases\r\n/);
+});

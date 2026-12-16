@@ -1,4 +1,5 @@
 import { addCalendarDays, milestoneLabel, projectLabel, scheduledReleases } from './milestones.ts';
+import { planLabel } from './planName.ts';
 import { safeHref } from './safeHref.ts';
 import type { Project } from './types.ts';
 
@@ -62,7 +63,7 @@ export function exportReleasesIcs(opts: {
     'PRODID:-//Orcanize//Release calendar//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    `X-WR-CALNAME:${escapeIcsText(`${opts.title.trim() || opts.slug} releases`)}`,
+    `X-WR-CALNAME:${escapeIcsText(`${planLabel(opts.title)} releases`)}`,
   ];
   for (const r of releases) {
     const name = projectLabel(r.project);
