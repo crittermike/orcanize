@@ -2571,7 +2571,10 @@ function pasteNamesInto(
   const start = input.selectionStart ?? input.value.length;
   const end = input.selectionEnd ?? start;
   const [first, ...more] = names;
-  pastePeople(id, input.value.slice(0, start) + first + input.value.slice(end), more);
+  // Insert into the field itself so the caret ends up right after the first name,
+  // as with a native paste; React then sees the value already applied.
+  input.setRangeText(first, start, end, 'end');
+  pastePeople(id, input.value, more);
 }
 
 // A move that lands the person first or last disables the pressed button,

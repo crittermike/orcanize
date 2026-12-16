@@ -778,14 +778,15 @@ test('add person focuses the new name so typing renames it in both orientations'
 test('pasting a list of names into a person adds a person per line in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Paste team' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
-  const paste = (index: number, text: string) =>
-    names.nth(index).evaluate((input: HTMLInputElement, text) => {
+  const paste = (index: number, text: string, range?: [number, number]) =>
+    names.nth(index).evaluate((input: HTMLInputElement, [text, range]) => {
       input.focus();
-      input.select();
+      if (range) input.setSelectionRange(range[0], range[1]);
+      else input.select();
       const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', text);
       return input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-    }, text);
+    }, [text, range] as const);
   const values = () => names.evaluateAll((inputs: HTMLInputElement[]) => inputs.map(i => i.value));
 
   await page.goto(`/${slug}`);
@@ -811,6 +812,12 @@ test('pasting a list of names into a person adds a person per line in both orien
   expect(await paste(2, 'Margaret')).toBe(true);
   await expect(names.nth(2)).toHaveValue('Grace');
   await expect(names).toHaveCount(4);
+
+  // Pasting over part of a name leaves the caret right after the first pasted name.
+  await paste(3, 'Pat\nQuinn', [0, 6]);
+  await expect.poll(values).toEqual(['Person 1', 'Ada', 'Grace', 'Pat 3', 'Quinn']);
+  await expect(names.nth(3)).toBeFocused();
+  expect(await names.nth(3).evaluate((i: HTMLInputElement) => [i.selectionStart, i.selectionEnd])).toEqual([3, 3]);
 });
 
 test('removing a person by keyboard keeps focus in the chart in both orientations', async ({ page, request }) => {
