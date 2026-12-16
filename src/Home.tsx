@@ -209,7 +209,7 @@ export function Home() {
                           e.preventDefault();
                           navigate('/' + p.slug);
                         }}
-                        className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50"
+                        className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400"
                       >
                         <div className="min-w-0 flex-1">
                           <div
