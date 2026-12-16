@@ -47,6 +47,7 @@ import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
+import { useDocumentTitle } from './useDocumentTitle';
 import { useModalFocus } from './useModalFocus';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
@@ -315,29 +316,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     renameSlug,
   } = usePlan(slug);
 
-  if (conn === 'missing') {
-    return (
-      <div className="flex h-screen w-screen items-center justify-center p-6">
-        <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
-          <p className="mt-2 text-[13px] text-ink-500">
-            No plan exists at <span className="font-mono">/{slug}</span>.
-          </p>
-          <a
-            href="/"
-            className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
-            onClick={(e) => {
-              if (!isPlainLeftClick(e)) return;
-              e.preventDefault();
-              navigate('/');
-            }}
-          >
-            ← Back to plans
-          </a>
-        </div>
-      </div>
-    );
-  }
+  if (conn === 'missing') return <PlanNotFound slug={slug} />;
 
   if (passwordRequired) {
     return <UnlockPrompt slug={slug} name={planName} onSubmit={submitPassword} />;
@@ -368,6 +347,31 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
   );
 }
 
+function PlanNotFound({ slug }: { slug: string }) {
+  useDocumentTitle('Plan not found');
+  return (
+    <div className="flex h-screen w-screen items-center justify-center p-6">
+      <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
+        <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
+        <p className="mt-2 text-[13px] text-ink-500">
+          No plan exists at <span className="font-mono">/{slug}</span>.
+        </p>
+        <a
+          href="/"
+          className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            navigate('/');
+          }}
+        >
+          ← Back to plans
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function UnlockPrompt({
   slug,
   name,
@@ -377,6 +381,7 @@ function UnlockPrompt({
   name: string | null;
   onSubmit: (pw: string) => Promise<{ ok: true } | { ok: false; error: PasswordError; message?: string }>;
 }) {
+  useDocumentTitle(name?.trim() || slug);
   const [pw, setPw] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -483,12 +488,7 @@ function PlanView({
     { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'unknown' }
   >;
 }) {
-  // Set page title to plan name
-  useEffect(() => {
-    const name = state.title.trim();
-    document.title = name ? `${name} — Orcanize` : 'Orcanize';
-    return () => { document.title = 'Orcanize'; };
-  }, [state.title]);
+  useDocumentTitle(planLabel(state.title));
 
   const projectsById = useMemo(
     () => Object.fromEntries(state.projects.map(p => [p.id, p])),

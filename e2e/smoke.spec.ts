@@ -1349,6 +1349,29 @@ test('"Back to plans" on the Plan not found screen is a link that opens in a new
   await expect(page).toHaveTitle('Orcanize');
 });
 
+test('the tab title names an untitled plan, the unlock screen and Plan not found', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Tab title' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page).toHaveTitle('Tab title — Orcanize');
+  await page.getByRole('textbox', { name: 'Plan name' }).fill('   ');
+  await expect(page).toHaveTitle('Untitled plan — Orcanize');
+  await page.getByRole('textbox', { name: 'Plan name' }).fill('Renamed');
+  await expect(page).toHaveTitle('Renamed — Orcanize');
+  await page.getByRole('link', { name: '← Plans' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle('Orcanize');
+
+  const locked = await (await request.post('/api/plans', { data: { name: 'Locked tab' } })).json();
+  await request.post(`/api/plans/${locked.slug}/password`, { data: { newPassword: 'hunter2' } });
+  await page.goto(`/${locked.slug}`);
+  await expect(page.locator('input[type="password"]')).toBeVisible();
+  await expect(page).toHaveTitle('Locked tab — Orcanize');
+
+  await page.goto('/no-such-plan-tab-title');
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page).toHaveTitle('Plan not found — Orcanize');
+});
+
 test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Flaky' } })).json();
 
@@ -2060,7 +2083,7 @@ test('a plan name left blank goes back to its name without an undo step', async 
   await expect(page).toHaveTitle('Q1 plan — Orcanize');
 
   await name.fill('   ');
-  await expect(page).toHaveTitle('Orcanize');
+  await expect(page).toHaveTitle('Untitled plan — Orcanize');
   await name.fill('');
   await expect(name).toHaveAttribute('placeholder', 'Plan name');
   await name.press('Tab');
