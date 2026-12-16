@@ -869,11 +869,11 @@ function BurnUpChart({ summary: s, multiplier, target, showTrend }: {
             {yTicks.map(v => (
               <g key={v}>
                 <line x1={PAD.l} x2={width - PAD.r} y1={y(v)} y2={y(v)} className="stroke-ink-100" />
-                <text x={PAD.l - 6} y={y(v) + 3} textAnchor="end" className="fill-ink-400 text-[10px] tabular-nums">{v}</text>
+                <text x={PAD.l - 6} y={y(v) + 3} textAnchor="end" className="fill-ink-500 text-[10px] tabular-nums">{v}</text>
               </g>
             ))}
             {xTicks.map(t => (
-              <text key={t} x={x(t)} y={CHART_H - 6} textAnchor="middle" className="fill-ink-400 text-[10px]">{fmtDay(t)}</text>
+              <text key={t} x={x(t)} y={CHART_H - 6} textAnchor="middle" className="fill-ink-500 text-[10px]">{fmtDay(t)}</text>
             ))}
 
             {tEnd > tNow + DAY && (
@@ -907,13 +907,13 @@ function BurnUpChart({ summary: s, multiplier, target, showTrend }: {
             {targetAt != null && targetAt >= t0 && targetAt <= tEnd && (
               <g>
                 <line x1={x(targetAt)} x2={x(targetAt)} y1={PAD.t - 4} y2={PAD.t + plotH} className="stroke-brand-500" strokeDasharray="3 3" />
-                <text x={clampLabel(x(targetAt))} y={PAD.t - 9} textAnchor="middle" className="fill-brand-500 text-[10px] font-semibold">
+                <text x={clampLabel(x(targetAt))} y={PAD.t - 9} textAnchor="middle" className="fill-brand-600 dark:fill-brand-300 text-[10px] font-semibold">
                   Target {fmtDay(targetAt)}
                 </text>
               </g>
             )}
             {targetAt != null && targetAt > tEnd && (
-              <text x={width - PAD.r} y={PAD.t - 9} textAnchor="end" className="fill-brand-500 text-[10px] font-semibold">
+              <text x={width - PAD.r} y={PAD.t - 9} textAnchor="end" className="fill-brand-600 dark:fill-brand-300 text-[10px] font-semibold">
                 Target {fmtDay(targetAt)} →
               </text>
             )}
@@ -1162,7 +1162,7 @@ function CreepSlider({ value, onChange, creepRate, breakEven }: {
           </button>
         ))}
         {breakEven != null && Math.abs(breakEven - 1) > 0.25 && breakEven > 0.25 && breakEven < 1.75 && (
-          <span className="absolute -translate-x-1/2 text-brand-500" style={{ left: at(breakEven) }} aria-hidden>
+          <span className="absolute -translate-x-1/2 text-brand-600 dark:text-brand-300" style={{ left: at(breakEven) }} aria-hidden>
             Target
           </span>
         )}
