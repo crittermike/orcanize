@@ -315,6 +315,8 @@ app.post('/api/plans/:slug/password', (req, res) => {
 
   const after = getPlan(row.slug);
   if (!after) return res.status(500).json({ error: 'lost_row' });
+  // Open sockets were let in with tokens this change just invalidated.
+  if (!removing) closeForPassword(row.slug);
   if (removing) {
     return res.json({ token: null, hasPassword: false });
   }
@@ -576,6 +578,19 @@ function closeRoom(slug, reason = 'plan_deleted', renamedTo = null) {
   }
 }
 
+// Custom close code for sockets whose token a password change invalidated; tabs re-check access.
+const PASSWORD_CHANGED_CLOSE = 4401;
+function closeForPassword(slug) {
+  const set = rooms.get(slug);
+  if (!set) return;
+  rooms.delete(slug);
+  for (const ws of set) {
+    // An update the tab sent before it saw this close must not be saved.
+    ws._revoked = true;
+    ws.close(PASSWORD_CHANGED_CLOSE, 'password_changed');
+  }
+}
+
 server.on('upgrade', (req, socket, head) => {
   const m = req.url && req.url.match(/^\/ws\/([^/?#]+)/);
   if (!m) {
@@ -616,6 +631,7 @@ server.on('upgrade', (req, socket, head) => {
 
     ws.on('message', (raw) => {
       let msg;
+      if (ws._revoked) return;
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (msg.type !== 'update') return;
       const state = withoutMalformedIterations(msg.state);

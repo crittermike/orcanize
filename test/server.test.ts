@@ -655,6 +655,43 @@ test('deleting a plan closes its open sockets with 4404', { timeout: 5000 }, asy
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
 });
 
+test('setting or changing a password closes open sockets and ignores their later updates', { timeout: 5000 }, async () => {
+  const slug = await createPlan('Locked later');
+  const ws = new WsClient(`ws://127.0.0.1:${port}/ws/${slug}`);
+  const hello = await new Promise<any>(resolve => ws.once('message', data => resolve(JSON.parse(String(data)))));
+  // Stop reading so this client sends its update before it sees the close.
+  (ws as any)._socket.pause();
+  const closed = new Promise<{ code: number; reason: string }>(resolve => {
+    ws.once('close', (code, reason) => resolve({ code, reason: String(reason) }));
+  });
+
+  const set = await api('POST', `/api/plans/${slug}/password`, { newPassword: 'secret1' });
+  assert.equal(set.status, 200);
+  ws.send(JSON.stringify({ type: 'update', state: { ...hello.state, title: 'hijacked' } }));
+  await new Promise(r => setTimeout(r, 150));
+  (ws as any)._socket.resume();
+  assert.deepEqual(await closed, { code: 4401, reason: 'password_changed' });
+  const saved = (await api('GET', `/api/plans/${slug}`, undefined, set.body.token)).body;
+  assert.equal(saved.name, 'Locked later');
+
+  // Changing it again closes sockets opened with the old token too.
+  const b = await connect(slug, set.body.token);
+  const bClosed = new Promise<number>(resolve => b.ws.addEventListener('close', e => resolve(e.code)));
+  assert.equal((await api('POST', `/api/plans/${slug}/password`, { newPassword: 'secret2' }, set.body.token)).status, 200);
+  assert.equal(await bClosed, 4401);
+
+  // Removing the password leaves open sockets alone.
+  const token = (await api('POST', `/api/plans/${slug}/unlock`, { password: 'secret2' })).body.token;
+  const c = await connect(slug, token);
+  assert.equal((await api('POST', `/api/plans/${slug}/password`, { newPassword: null }, token)).status, 200);
+  const state = { ...c.hello.state, title: 'Still open' };
+  c.ws.send(JSON.stringify({ type: 'update', state }));
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(c.ws.readyState, WebSocket.OPEN);
+  assert.equal((await api('GET', `/api/plans/${slug}`)).body.name, 'Still open');
+  c.ws.close();
+});
+
 test('plans and unlock tokens survive a restart', async () => {
   const slug = await createPlan('Durable');
   const { ws, hello } = await connect(slug);

@@ -125,6 +125,7 @@ When adding new non-project assignment types, add a new sentinel ID and update `
 - Plans can optionally have a password. Server columns: `password_hash`, `password_version` (idempotent migrations on startup).
 - Unlock tokens are HMAC-signed with a per-install secret persisted to `${DATA_DIR}/.token-secret` (or `PLAN_TOKEN_SECRET` env var). Tokens are stored client-side in `localStorage` under `plan-token:<slug>`.
 - All password-related flows (`submitPassword`, `changePassword`, `passwordRequired`) are in `src/usePlan.ts`.
+- Setting or changing a password (not removing it) closes every open socket for the plan with close code 4401 (`password_changed`) and ignores updates they send afterwards; other tabs then re-check access and show the unlock screen, while the tab that changed it reconnects with its new token.
 - Without a password set, plans remain fully open — anyone with the URL can view and edit.
 
 ## GitHub scope tracking

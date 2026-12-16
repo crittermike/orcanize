@@ -39,6 +39,8 @@ export type UsePlan = {
 const SEND_DEBOUNCE_MS = 120;
 // WebSocket close code the server sends when the plan was deleted or renamed.
 const PLAN_MISSING_CLOSE = 4404;
+// The server closes open sockets with this when the plan's password is set or changed.
+const PASSWORD_CHANGED_CLOSE = 4401;
 const RENAMED_REASON = /^plan_renamed:([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
 /** The plan's new slug when a socket close means it was renamed, else null. */
@@ -91,6 +93,8 @@ export function usePlan(slug: string | null): UsePlan {
   const tokenRef = useRef<string | null>(slug ? readToken(slug) : null);
   // Slug this tab is renaming the plan to; its own socket close is then expected.
   const renamingToRef = useRef<string | null>(null);
+  const changingPasswordRef = useRef(false);
+  const passwordCloseSkippedRef = useRef(false);
   // Set when the server's rename close arrives, so a failed request still follows it.
   const renameClosedToRef = useRef<string | null>(null);
   // Bumped to trigger the load/connect effect to re-run (e.g. after unlock).
@@ -218,6 +222,12 @@ export function usePlan(slug: string | null): UsePlan {
           return;
         }
         setConn('closed');
+        // This tab's own password change reconnects with its new token once the request resolves;
+        // probing now, with the old token, would show the unlock screen.
+        if (ev.code === PASSWORD_CHANGED_CLOSE && changingPasswordRef.current) {
+          passwordCloseSkippedRef.current = true;
+          return;
+        }
         // Check the plan over HTTP before reconnecting: it may have been deleted while this
         // tab was offline (no 4404 reaches us), or our token may have gone stale.
         probeAuth();
@@ -374,56 +384,70 @@ export function usePlan(slug: string | null): UsePlan {
   const changePassword = useCallback(
     async ({ currentPassword, newPassword }: { currentPassword?: string; newPassword: string | null }) => {
       if (!slug) return { ok: false as const, error: 'unknown' as const };
-      let r: Response;
-      try {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
-        r = await fetch(`/api/plans/${encodeURIComponent(slug)}/password`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ currentPassword, newPassword }),
-        });
-      } catch {
-        return { ok: false as const, error: 'unknown' as const, message: 'Network error' };
-      }
-      if (r.status === 401) return { ok: false as const, error: 'auth_required' as const };
-      if (r.status === 400) {
-        let body: any = null;
-        try { body = await r.json(); } catch {}
-        const err = (body?.error as PasswordError) || 'unknown';
-        return { ok: false as const, error: err, message: body?.message };
-      }
-      if (r.status === 404) {
-        // Deleted or renamed while the dialog was open; retrying can't work.
-        setConn('missing');
-        return { ok: false as const, error: 'unknown' as const };
-      }
-      if (!r.ok) return { ok: false as const, error: 'unknown' as const };
-      let body: any;
-      try { body = await r.json(); } catch {
-        // The change went through but the new token is unknown: drop ours and reload,
-        // which asks for the password again if one is now set.
-        writeToken(slug, null);
-        tokenRef.current = null;
+      let reloaded = false;
+      const reload = () => {
+        reloaded = true;
         setReloadKey(k => k + 1);
+      };
+      changingPasswordRef.current = true;
+      passwordCloseSkippedRef.current = false;
+      try {
+        let r: Response;
+        try {
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
+          r = await fetch(`/api/plans/${encodeURIComponent(slug)}/password`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ currentPassword, newPassword }),
+          });
+        } catch {
+          return { ok: false as const, error: 'unknown' as const, message: 'Network error' };
+        }
+        if (r.status === 401) return { ok: false as const, error: 'auth_required' as const };
+        if (r.status === 400) {
+          let body: any = null;
+          try { body = await r.json(); } catch {}
+          const err = (body?.error as PasswordError) || 'unknown';
+          return { ok: false as const, error: err, message: body?.message };
+        }
+        if (r.status === 404) {
+          // Deleted or renamed while the dialog was open; retrying can't work.
+          setConn('missing');
+          return { ok: false as const, error: 'unknown' as const };
+        }
+        if (!r.ok) return { ok: false as const, error: 'unknown' as const };
+        let body: any;
+        try { body = await r.json(); } catch {
+          // The change went through but the new token is unknown: drop ours and reload,
+          // which asks for the password again if one is now set.
+          writeToken(slug, null);
+          tokenRef.current = null;
+          reload();
+          return { ok: true as const };
+        }
+        if (body?.token) {
+          writeToken(slug, body.token);
+          tokenRef.current = body.token;
+        } else if (body?.token === null) {
+          writeToken(slug, null);
+          tokenRef.current = null;
+        }
+        setHasPassword(!!body?.hasPassword);
+        // The server closed every socket on a new password, ours included; reconnect with the new token.
+        const ws = wsRef.current;
+        if (ws && ws.readyState <= 1) {
+          try { ws.close(); } catch {}
+        }
+        reload();
         return { ok: true as const };
+      } finally {
+        changingPasswordRef.current = false;
+        // The server cut our socket for this change, but the request didn't confirm it:
+        // load again, which shows the unlock screen if our token is no longer valid.
+        if (passwordCloseSkippedRef.current && !reloaded) setReloadKey(k => k + 1);
+        passwordCloseSkippedRef.current = false;
       }
-      if (body?.token) {
-        writeToken(slug, body.token);
-        tokenRef.current = body.token;
-      } else if (body?.token === null) {
-        writeToken(slug, null);
-        tokenRef.current = null;
-      }
-      setHasPassword(!!body?.hasPassword);
-      // Other live sessions' tokens are now invalid (version bumped); reconnect ours
-      // to make sure we're using the fresh token end-to-end.
-      const ws = wsRef.current;
-      if (ws && ws.readyState <= 1) {
-        try { ws.close(); } catch {}
-      }
-      setReloadKey(k => k + 1);
-      return { ok: true as const };
     },
     [slug],
   );

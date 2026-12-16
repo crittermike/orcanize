@@ -2536,6 +2536,30 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(menu).toBeFocused();
 });
 
+test('setting a password in one tab locks the other open tab but not the one that set it', async ({ page, request, context }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Two tabs' } })).json();
+  const other = await context.newPage();
+  await page.goto(`/${slug}`);
+  await other.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await dialog.getByLabel('New password', { exact: true }).fill('hunter2');
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
+  await dialog.getByRole('button', { name: 'Set password' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(other.getByLabel('Password', { exact: true })).toBeVisible();
+  await expect(other.locator('input[value="Person 1"]')).toHaveCount(0);
+  await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.getByTitle('Password-protected — click to change or remove')).toBeVisible();
+  await other.close();
+});
+
 test('the password dialog closes on an unreadable success reply and shows Plan not found on a 404', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Odd replies' } })).json();
   const errors: string[] = [];
