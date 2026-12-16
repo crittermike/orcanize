@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canUndoToast, removedBufferMessage, removedIterationMessage, toastName } from '../src/undoToast.ts';
+import { canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName } from '../src/undoToast.ts';
 
 test('toast can undo while its checkpoint is the newest undo entry', () => {
   const before = { people: ['Alice', 'Bob'] };
@@ -35,4 +35,11 @@ test('removed iteration toast names its position like the Remove button', () => 
   assert.equal(removedIterationMessage(iterations, 'a'), 'Removed iteration 1');
   assert.equal(removedIterationMessage(iterations, 'c'), 'Removed iteration 3');
   assert.equal(removedIterationMessage(iterations, 'missing'), 'Removed iteration');
+});
+
+test('duplicated iteration toast names the source and where the copy went', () => {
+  const iterations = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  assert.equal(duplicatedIterationMessage(iterations, 'a'), 'Duplicated iteration 1 as iteration 4');
+  assert.equal(duplicatedIterationMessage(iterations, 'c'), 'Duplicated iteration 3 as iteration 4');
+  assert.equal(duplicatedIterationMessage(iterations, 'missing'), 'Duplicated iteration as iteration 4');
 });
