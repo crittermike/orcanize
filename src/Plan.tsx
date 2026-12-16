@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
-import { COLLAPSED_ITERATIONS_KEY } from './collapsedIterations';
+import { COLLAPSED_ITERATIONS_KEY, collapsedIdsIn, hasCollapsedEntry } from './collapsedIterations';
 import { createPortal } from 'react-dom';
 import { isPlainLeftClick, navigate, replaceSlug } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
@@ -206,13 +206,7 @@ const iterationTone = (iter: Iteration, today: Date): IterationTone => {
 
 const readCollapsedIterationIds = (slug: string): Set<ID> => {
   try {
-    const raw = localStorage.getItem(COLLAPSED_ITERATIONS_KEY);
-    if (!raw) return new Set();
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return new Set();
-    const ids = (parsed as Record<string, unknown>)[slug];
-    if (!Array.isArray(ids)) return new Set();
-    return new Set(ids.filter((id): id is ID => typeof id === 'string'));
+    return collapsedIdsIn(localStorage.getItem(COLLAPSED_ITERATIONS_KEY), slug);
   } catch {
     return new Set();
   }
@@ -220,11 +214,7 @@ const readCollapsedIterationIds = (slug: string): Set<ID> => {
 
 const hasStoredCollapsedIds = (slug: string): boolean => {
   try {
-    const raw = localStorage.getItem(COLLAPSED_ITERATIONS_KEY);
-    if (!raw) return false;
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
-    return slug in (parsed as Record<string, unknown>);
+    return hasCollapsedEntry(localStorage.getItem(COLLAPSED_ITERATIONS_KEY), slug);
   } catch {
     return false;
   }

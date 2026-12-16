@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COLLAPSED_ITERATIONS_KEY,
+  collapsedIdsIn,
+  hasCollapsedEntry,
   renameCollapsedEntry,
   renameCollapsedIterations,
 } from '../src/collapsedIterations.ts';
@@ -47,4 +49,22 @@ test('renameCollapsedIterations rewrites localStorage and ignores storage errors
     value: { getItem: () => { throw new Error('blocked'); }, setItem: () => {} },
   });
   assert.doesNotThrow(() => renameCollapsedIterations('new', 'newer'));
+});
+
+test('hasCollapsedEntry finds only an own entry, even for the constructor slug', () => {
+  assert.equal(hasCollapsedEntry('{"other":[]}', 'constructor'), false);
+  assert.equal(hasCollapsedEntry('{"other":[]}', 'tostring'), false);
+  assert.equal(hasCollapsedEntry('{"constructor":[]}', 'constructor'), true);
+  assert.equal(hasCollapsedEntry('{"plan":[]}', 'plan'), true);
+  assert.equal(hasCollapsedEntry(null, 'plan'), false);
+  assert.equal(hasCollapsedEntry('not json', 'plan'), false);
+  assert.equal(hasCollapsedEntry('["plan"]', 'plan'), false);
+});
+
+test('collapsedIdsIn reads the slug entry, keeping only string ids', () => {
+  assert.deepEqual([...collapsedIdsIn('{"plan":["a",1,"b"]}', 'plan')], ['a', 'b']);
+  assert.deepEqual([...collapsedIdsIn('{"other":["a"]}', 'constructor')], []);
+  assert.deepEqual([...collapsedIdsIn('{"constructor":["a"]}', 'constructor')], ['a']);
+  assert.deepEqual([...collapsedIdsIn('{"plan":"a"}', 'plan')], []);
+  assert.deepEqual([...collapsedIdsIn(null, 'plan')], []);
 });
