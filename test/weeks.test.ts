@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeDateInput, currentWeekId, msUntilNextDay, shiftedDay, startDateTitle, withIterationStart } from '../src/weeks.ts';
+import { completeDateInput, currentWeekId, msUntilNextDay, shiftedDay, startDateTitle, weekdayOf, withIterationStart } from '../src/weeks.ts';
 
 const weeks = [
   { id: 'it0:0', startDate: '2026-10-12' },
@@ -99,4 +99,12 @@ test('shiftedDay moves by calendar days and gives null outside years 0001–9999
   assert.equal(shiftedDay('9999-12-27', 14), null);
   assert.equal(shiftedDay('0001-01-15', -14), '0001-01-01');
   assert.equal(shiftedDay('0001-01-01', -14), null);
+});
+
+test('weekdayOf reads the weekday by calendar day, including leap days and years 0001–9999', () => {
+  assert.equal(weekdayOf('2026-12-14'), 1);
+  assert.equal(weekdayOf('2026-12-20'), 0);
+  assert.equal(weekdayOf('2024-02-29'), 4);
+  assert.equal(weekdayOf('0001-01-01'), 1);
+  assert.equal(weekdayOf('9999-12-31'), 5);
 });
