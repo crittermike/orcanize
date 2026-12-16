@@ -140,6 +140,42 @@ test('Home announces Recent plans loading and load failures, again after a faile
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
 });
 
+test('Home keeps keyboard focus on Retry after a failed retry and moves it to the list after a successful one', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Retry focus' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  let fail = true;
+  await page.route(/\/api\/plans(\?|$)/, route => (fail ? route.fulfill({ status: 500, json: { error: 'server_error' } }) : route.continue()));
+  await page.goto('/');
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText("Couldn't load plans.");
+  await expect(retry).toBeFocused();
+
+  fail = false;
+  await page.keyboard.press('Enter');
+  const link = page.getByRole('link', { name: /Retry focus/ });
+  await expect(link).toBeVisible();
+  await expect(link).toBeFocused();
+});
+
+test('Home focuses the Recent plans heading after a successful Retry with no plans', async ({ page }) => {
+  let fail = true;
+  await page.route(/\/api\/plans(\?|$)/, route => (fail ? route.fulfill({ status: 500, json: { error: 'server_error' } }) : route.continue()));
+  await page.goto('/');
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  fail = false;
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('No recent plans.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recent plans' })).toBeFocused();
+});
+
 test('person names and buffer fields have accessible names', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
 

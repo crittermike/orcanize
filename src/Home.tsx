@@ -36,6 +36,12 @@ export function Home() {
   // visibility refresh) may update the list; an older one finishing late is ignored.
   const latestLoad = useRef(0);
   const hasPlans = useRef(false);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const firstPlanRef = useRef<HTMLAnchorElement>(null);
+  const recentHeadingRef = useRef<HTMLHeadingElement>(null);
+  // Set when a focused Retry is pressed: the row it sits in is replaced while
+  // loading, which drops focus to the page, so focus follows the result instead.
+  const focusAfterRetry = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -102,6 +108,17 @@ export function Home() {
     missingVisited.forEach(forgetVisit);
     setVisited(getVisited());
   }, [missingVisited]);
+
+  useEffect(() => {
+    if (!focusAfterRetry.current) return;
+    if (plans === null && !loadFailed) return;
+    focusAfterRetry.current = false;
+    // Don't steal focus the user moved elsewhere while the list loaded.
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (plans === null) retryRef.current?.focus();
+    else (firstPlanRef.current ?? recentHeadingRef.current)?.focus();
+  }, [plans, loadFailed, myPlans]);
 
   const trimmedName = name.trim();
   const takenSlugs = useMemo(() => new Set(plans?.map(p => p.slug)), [plans]);
@@ -178,7 +195,7 @@ export function Home() {
           </section>
 
           <section>
-            <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
+            <h2 ref={recentHeadingRef} tabIndex={-1} className="mb-3 outline-none text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
               Recent plans
             </h2>
             <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-sm">
@@ -186,8 +203,15 @@ export function Home() {
                 <div className="flex items-center justify-center gap-3 px-5 py-6 text-[13px] text-rose-600 dark:text-rose-400">
                   <span role="alert">Couldn't load plans.</span>
                   <button
+                    ref={retryRef}
                     type="button"
-                    onClick={() => setReloadKey(k => k + 1)}
+                    onClick={e => {
+                      focusAfterRetry.current = document.activeElement === e.currentTarget;
+                      // Cleared here, not only in the load effect, so the focus effect
+                      // doesn't see this render's stale failure and refocus at once.
+                      setLoadFailed(false);
+                      setReloadKey(k => k + 1);
+                    }}
                     className="rounded-md border border-ink-200 px-2.5 py-1 font-medium text-ink-700 transition hover:bg-ink-50"
                   >
                     Retry
@@ -204,9 +228,10 @@ export function Home() {
               )}
               {myPlans && myPlans.length > 0 && (
                 <ul className="divide-y divide-ink-100">
-                  {myPlans.map(p => (
+                  {myPlans.map((p, i) => (
                     <li key={p.slug}>
                       <a
+                        ref={i === 0 ? firstPlanRef : undefined}
                         href={'/' + p.slug}
                         onClick={e => {
                           if (!isPlainLeftClick(e)) return;
