@@ -5171,3 +5171,22 @@ test('a successful scope Try again leaves focus where the user moved it meanwhil
   await expect(scope.getByRole('button', { name: 'Refresh scope from GitHub' })).toContainText('Updated');
   await expect(notes).toBeFocused();
 });
+
+test('a plan whose current iteration id contains a quote still renders', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const state = {
+    title: 'Quoted iteration',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'it"1\\', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Quoted iteration', state } })).json();
+  const errors: string[] = [];
+  page.on('pageerror', err => errors.push(err.message));
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await expect(page.locator('[data-iter-id="it\\"1\\\\"]').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
