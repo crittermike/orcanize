@@ -27,7 +27,8 @@ import { COLORS } from './palette.ts';
  *  which are kept as sentinel work, never would),
  *  and assignments without string `id`, `personId`, `weekId` and `projectId`, give a person or project without
  *  a string `name` an empty one and a project without a string `color` the first palette color
- *  (plans saved before the server checked these would otherwise crash the planner). */
+ *  (plans saved before the server checked these would otherwise crash the planner).
+ *  Unchanged projects, and the `projects` array when none changed, are returned as they were. */
 export function migrateState(raw: any): PlanState {
   if (!raw || typeof raw !== 'object') return raw;
   const people = Array.isArray(raw.people)
@@ -37,7 +38,7 @@ export function migrateState(raw: any): PlanState {
     ? new Set(people.map((p: any) => p.id))
     : null;
   const projects = Array.isArray(raw.projects)
-    ? firstOfEachId(raw.projects.filter((p: any) => hasId(p) && !isSentinel(p.id))).map((p: any) => {
+    ? keepChanged(raw.projects, firstOfEachId(raw.projects.filter((p: any) => hasId(p) && !isSentinel(p.id))).map((p: any) => {
         const { estimatedWeeks: _legacyWeeks, ...rest } = p;
         if (rest.url !== undefined && typeof rest.url !== 'string') delete rest.url;
         if (rest.notes !== undefined && typeof rest.notes !== 'string') delete rest.notes;
@@ -48,16 +49,18 @@ export function migrateState(raw: any): PlanState {
           : p.estimateEM == null && isEstimate(p.estimatedWeeks)
             ? p.estimatedWeeks / 4
             : undefined;
-        return {
+        const milestones = sanitizeMilestones(p.milestones);
+        const fixed = {
           ...rest,
           name: typeof p.name === 'string' ? p.name : '',
           color: typeof p.color === 'string' ? p.color : COLORS[0],
           estimateEM,
           releaseDate: isCalendarDay(p.releaseDate) ? p.releaseDate : undefined,
-          milestones: sanitizeMilestones(p.milestones),
+          milestones: sameMilestones(p.milestones, milestones) ? p.milestones : milestones,
           ...(p.driId && personIds && !personIds.has(p.driId) ? { driId: null } : {}),
         };
-      })
+        return shallowSame(p, fixed) ? p : fixed;
+      }))
     : raw.projects;
   const title = typeof raw.title !== 'string'
     ? ''
@@ -106,6 +109,12 @@ const firstOfEachId = (items: any[]): any[] => {
   const seen = new Set<string>();
   return items.filter(v => !seen.has(v.id) && !!seen.add(v.id));
 };
+/** Whether two objects hold the same values under every key, counting an absent key as `undefined`. */
+const shallowSame = (a: any, b: any): boolean =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => a[k] === b[k]);
+/** Whether sanitizing milestones changed nothing, so an unchanged project can keep its own milestones array. */
+const sameMilestones = (orig: any, next: any[] | undefined): boolean =>
+  Array.isArray(orig) && !!next && orig.length === next.length && next.every((m, i) => shallowSame(orig[i], m));
 /** The original array when nothing was dropped or replaced, so unchanged plans keep their arrays. */
 const keepChanged = (orig: any[], next: any[]): any[] =>
   next.length === orig.length && next.every((v, i) => v === orig[i]) ? orig : next;

@@ -138,6 +138,15 @@ test('returns the same people and iterations arrays when no ids repeat', () => {
   assert.equal(s.iterations, iterations);
 });
 
+test('keeps an unchanged project with milestones, and replaces only the project that needed a fix', () => {
+  const kept = { id: 'p', name: 'P', color: '#fff', milestones: [{ id: 'm', name: 'M', releaseDate: '2026-02-02' }] };
+  const fixed = { id: 'q', name: 'Q', color: '#fff', estimateEM: -1 };
+  const s = migrateState(base({ projects: [kept, fixed] }));
+  assert.equal(s.projects[0], kept);
+  assert.notEqual(s.projects[1], fixed);
+  assert.equal(s.projects[1].estimateEM, undefined);
+});
+
 test('drops projects whose id is a sentinel but keeps their sentinel assignments', () => {
   const s = migrateState(base({
     people: [{ id: 'p1', name: 'A' }],
@@ -159,7 +168,7 @@ test('keeps an unaffected plan\'s projects and assignments', () => {
   const projects = [{ id: 'p', name: 'P', color: '#fff', estimateEM: 1 }];
   const assignments = [{ id: 'a', personId: 'u', weekId: 'i:0', projectId: 'p' }, { id: 'b', personId: 'u', weekId: 'i:1', projectId: '__pto__' }];
   const s = migrateState(base({ people: [{ id: 'u', name: 'U' }], projects, iterations: [{ id: 'i', startDate: '2026-01-05' }], assignments }));
-  assert.deepEqual(s.projects.map(p => [p.id, p.name, p.estimateEM]), [['p', 'P', 1]]);
+  assert.equal(s.projects, projects);
   assert.equal(s.assignments, assignments);
 });
 
