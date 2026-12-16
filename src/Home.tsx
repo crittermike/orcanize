@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isPlainLeftClick, navigate } from './router';
 import type { PlanSummary } from './types';
 import { forgetVisit, getVisited } from './visited';
@@ -9,6 +9,15 @@ import { CREATE_PLAN_FALLBACK, CreatePlanError, createPlanErrorMessage } from '.
 
 // Matches the server's cap on `GET /api/plans?slugs=`.
 const MAX_CHECKED_SLUGS = 100;
+const EDITED_TICK_MS = 60_000;
+
+async function loadPlans(): Promise<{ slugs: string[]; data: PlanSummary[] }> {
+  const slugs = getVisited().slice(0, MAX_CHECKED_SLUGS).map(v => v.slug);
+  const qs = slugs.length ? `?slugs=${encodeURIComponent(slugs.join(','))}` : '';
+  const r = await fetch('/api/plans' + qs);
+  if (!r.ok) throw new Error(String(r.status));
+  return { slugs, data: await r.json() };
+}
 
 export function Home() {
   const [name, setName] = useState('');
@@ -21,24 +30,56 @@ export function Home() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [now, setNow] = useState(() => Date.now());
+  // Numbers each plan list request, so only the newest one (initial, Retry or
+  // visibility refresh) may update the list; an older one finishing late is ignored.
+  const latestLoad = useRef(0);
+  const hasPlans = useRef(false);
+
   useEffect(() => {
     let alive = true;
+    const load = ++latestLoad.current;
     setLoadFailed(false);
-    const slugs = getVisited().slice(0, MAX_CHECKED_SLUGS).map(v => v.slug);
-    const qs = slugs.length ? `?slugs=${encodeURIComponent(slugs.join(','))}` : '';
-    fetch('/api/plans' + qs)
-      .then(r => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.json();
-      })
-      .then(data => {
-        if (!alive) return;
+    loadPlans()
+      .then(({ slugs, data }) => {
+        if (!alive || load !== latestLoad.current) return;
+        hasPlans.current = true;
         setCheckedSlugs(slugs);
         setPlans(data);
       })
-      .catch(() => { if (alive) setLoadFailed(true); });
+      .catch(() => { if (alive && load === latestLoad.current) setLoadFailed(true); });
     return () => { alive = false; };
   }, [reloadKey]);
+
+  // Keeps "Edited 5m ago" current while Home stays open, and picks up edits made
+  // elsewhere when the tab comes back (timers can be throttled while it's hidden).
+  // The background reload keeps the current list and shows no error if it fails.
+  useEffect(() => {
+    let alive = true;
+    const timer = setInterval(() => setNow(Date.now()), EDITED_TICK_MS);
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      setNow(Date.now());
+      const load = ++latestLoad.current;
+      loadPlans()
+        .then(({ slugs, data }) => {
+          if (!alive || load !== latestLoad.current) return;
+          hasPlans.current = true;
+          setVisited(getVisited());
+          setCheckedSlugs(slugs);
+          setPlans(data);
+          setLoadFailed(false);
+        })
+        // With no list shown yet (this refresh superseded the first load), say it failed.
+        .catch(() => { if (alive && load === latestLoad.current && !hasPlans.current) setLoadFailed(true); });
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
 
   const myPlans = useMemo(() => {
     if (!plans) return null;
@@ -180,7 +221,7 @@ export function Home() {
                           <div className="truncate font-mono text-[11px] text-ink-500" title={'/' + p.slug}>/{p.slug}</div>
                         </div>
                         <div className="shrink-0 text-[12px] text-ink-500" title={editedTitle(p.updated_at)}>
-                          {editedLabel(p.updated_at)}
+                          {editedLabel(p.updated_at, now)}
                         </div>
                       </a>
                     </li>

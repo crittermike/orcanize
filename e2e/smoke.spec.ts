@@ -44,6 +44,56 @@ test('Home and the plan page have one main landmark, and the plan page an h1 nam
   await expect(h1).toHaveText('Untitled plan');
 });
 
+test('Home keeps Recent plans edit times current while it stays open', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Edited times' } })).json();
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  let reply: { status: number; updatedAt: number; hold?: Promise<void> } = { status: 200, updatedAt: start };
+  await page.route(/\/api\/plans(\?|$)/, async route => {
+    const r = reply;
+    await r.hold;
+    await route.fulfill(r.status === 200
+      ? { json: [{ slug, name: 'Edited times', updated_at: r.updatedAt }] }
+      : { status: r.status, json: { error: 'server_error' } });
+  });
+  await page.goto('/');
+  const row = page.getByRole('link', { name: /Edited times/ });
+  await expect(row).toContainText('Edited just now');
+
+  await page.clock.fastForward('02:00');
+  await expect(row).toContainText('Edited 2m ago');
+
+  const becomeVisible = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  // A failed background reload keeps the list as it was, with no error row.
+  reply = { status: 500, updatedAt: start };
+  await becomeVisible();
+  await expect(row).toContainText('Edited 2m ago');
+  await expect(page.getByText("Couldn't load plans.")).toHaveCount(0);
+
+  // An edit made elsewhere shows up when the tab becomes visible again.
+  reply = { status: 200, updatedAt: await page.evaluate(() => Date.now()) };
+  await becomeVisible();
+  await expect(row).toContainText('Edited just now');
+
+  // An older reload that finishes after a newer one doesn't bring back its stale time.
+  await page.clock.fastForward('05:00');
+  await expect(row).toContainText('Edited 5m ago');
+  let release!: () => void;
+  reply = { status: 200, updatedAt: start, hold: new Promise<void>(r => { release = r; }) };
+  await becomeVisible();
+  reply = { status: 200, updatedAt: await page.evaluate(() => Date.now()) };
+  await becomeVisible();
+  await expect(row).toContainText('Edited just now');
+  const staleResponse = page.waitForResponse(/\/api\/plans(\?|$)/);
+  release();
+  await staleResponse;
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  await expect(row).toContainText('Edited just now');
+});
+
 test('person names and buffer fields have accessible names', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
 
