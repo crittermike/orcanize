@@ -403,7 +403,19 @@ export function QuarterModal({
   const removedBufferAt = useRef<number | null>(null);
   /** Set by Install defaults, whose button unmounts once the buffers exist. */
   const installedDefaults = useRef(false);
+  /** Set by + Buffer, so the new row's label is focused with its default text selected. */
+  const addedBuffer = useRef(false);
   useEffect(() => {
+    if (addedBuffer.current) {
+      addedBuffer.current = false;
+      const labels = bufferListRef.current?.querySelectorAll<HTMLInputElement>('input[data-buffer-label]');
+      const last = labels?.[labels.length - 1];
+      if (last) {
+        last.focus();
+        last.select();
+      }
+      return;
+    }
     if (installedDefaults.current) {
       installedDefaults.current = false;
       const first = bufferListRef.current?.querySelector<HTMLInputElement>('input');
@@ -534,7 +546,10 @@ export function QuarterModal({
               <button
                 ref={addBufferRef}
                 type="button"
-                onClick={addBuffer}
+                onClick={() => {
+                  addedBuffer.current = true;
+                  addBuffer();
+                }}
                 className="inline-flex h-6 items-center gap-1 rounded-md bg-ink-100 px-2 text-[11px] font-medium text-ink-700 hover:bg-ink-200"
               >
                 + Buffer
@@ -566,6 +581,7 @@ export function QuarterModal({
                         <td className="px-3 py-1.5">
                           <input
                             aria-label={`Label for buffer ${i + 1}`}
+                            data-buffer-label
                             value={b.label}
                             onChange={e => editBufferText(b.id, { label: e.target.value })}
                             onFocus={onTextFocus}

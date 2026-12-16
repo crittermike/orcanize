@@ -3432,6 +3432,32 @@ test('Install defaults moves focus to the first new buffer', async ({ page, requ
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1', exact: true })).toBeFocused();
 });
 
+test('+ Buffer moves focus to the new buffer label with its text selected', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Add buffer' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+  await dialog.getByRole('button', { name: 'Install defaults', exact: true }).click();
+  const count = await dialog.getByRole('textbox', { name: /^Label for buffer \d+$/ }).count();
+
+  const add = dialog.getByRole('button', { name: '+ Buffer', exact: true });
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const added = dialog.getByRole('textbox', { name: `Label for buffer ${count + 1}`, exact: true });
+  await expect(added).toBeFocused();
+  await page.keyboard.type('Hiring');
+  await expect(added).toHaveValue('Hiring');
+
+  await add.click();
+  const clicked = dialog.getByRole('textbox', { name: `Label for buffer ${count + 2}`, exact: true });
+  await expect(clicked).toBeFocused();
+  await page.keyboard.type('Travel');
+  await expect(clicked).toHaveValue('Travel');
+});
+
 test('Show what fits tints over-capacity project rows instead of fading their text', async ({ page, request }) => {
   const state = {
     title: 'Fits',
