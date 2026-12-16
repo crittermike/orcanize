@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addCalendarDays, filterPickerProjects, milestoneLabel, milestoneOf, noReleasesMessage, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
+  addCalendarDays, filterPickerProjects, milestoneLabel, pickerEnterChoice, milestoneOf, noReleasesMessage, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
   setAssignmentMilestone, syncGitHubMilestones, withAssignmentAdded, withAssignmentMoved,
 } from '../src/milestones.ts';
 import type { Assignment, PlanState, Project } from '../src/types.ts';
@@ -259,6 +259,17 @@ test('picker filter matches the "Untitled …" labels of blank names', () => {
   assert.deepEqual(pick('bill'), [['p2', true, ['m1', 'm2']]]);
   assert.deepEqual(pick('launch'), [['p2', false, ['m2']]]);
   assert.deepEqual(pick(''), [['p1', true, []], ['p2', true, ['m1', 'm2']]]);
+});
+
+test('picker Enter choice is the first matching project, or its first matching milestone', () => {
+  const api: Project = { id: 'a', name: 'API v2', color: 'c', milestones: [{ id: 'm0', name: 'Beta' }] };
+  const pub: Project = { id: 'b', name: 'Public API', color: 'c', milestones: [{ id: 'm1', name: 'Launch' }, { id: 'm2', name: 'Launch docs' }] };
+  const choice = (q: string) => pickerEnterChoice(filterPickerProjects([api, pub], q));
+  assert.deepEqual(choice('api'), { projectId: 'a', label: 'API v2' });
+  assert.deepEqual(choice('launch'), { projectId: 'b', milestoneId: 'm1', label: 'Public API · Launch' });
+  assert.equal(choice('pto'), null);
+  assert.deepEqual(pickerEnterChoice([{ project: { id: 'x', name: '', color: 'c' }, milestones: [{ id: 'm', name: '' }], projectMatched: false }]),
+    { projectId: 'x', milestoneId: 'm', label: 'Untitled project · Untitled milestone' });
 });
 
 test('noReleasesMessage explains when only descoped projects have ship dates', () => {
