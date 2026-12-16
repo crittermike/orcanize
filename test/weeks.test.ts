@@ -89,4 +89,5 @@ test('startDateTitle writes the stored day out with its year, across DST and yea
   assert.equal(startDateTitle('2026-11-02'), 'Set start date (currently Mon, Nov 2, 2026)');
   assert.equal(startDateTitle('2026-12-28'), 'Set start date (currently Mon, Dec 28, 2026)');
   assert.equal(startDateTitle('bad'), 'Set start date (currently bad)');
+  assert.equal(startDateTitle('2026-02-30'), 'Set start date (currently 2026-02-30)');
 });

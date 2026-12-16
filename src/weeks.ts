@@ -1,3 +1,5 @@
+import { isCalendarDay } from './milestones.ts';
+
 /** The id of the week that contains `todayISO` (`YYYY-MM-DD`), or null. A week
  *  covers seven calendar days from its start date. Uses calendar-day
  *  arithmetic so DST can't shift the boundary. */
@@ -66,11 +68,12 @@ export function msUntilNextDay(now: Date): number {
  *  UTC so the viewer's time zone and DST can't shift it; an unreadable value is
  *  shown as stored. */
 export function startDateTitle(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  const date = m ? new Date(0) : null;
-  if (date && m) date.setUTCFullYear(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const label = date && !isNaN(date.getTime())
-    ? date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-    : iso;
+  let label = iso;
+  if (isCalendarDay(iso)) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const date = new Date(0);
+    date.setUTCFullYear(y, m - 1, d);
+    label = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  }
   return `Set start date (currently ${label})`;
 }
