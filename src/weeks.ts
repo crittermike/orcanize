@@ -16,8 +16,9 @@ function addDaysISO(iso: string, days: number): string {
 /** Moves iteration `id` to start on the Monday of `isoDate` and respaces the
  *  others two weeks apart around it. Returns `iterations` itself when the date
  *  is unreadable, the id is unknown, or the iteration already starts that week
- *  (even if the others aren't two weeks apart), so callers can skip the undo
- *  step and sync. */
+ *  (even if the others aren't two weeks apart), or when a respaced start date
+ *  would fall outside years 0001–9999, so callers can skip the undo step and
+ *  sync. */
 export function withIterationStart<T extends { id: string; startDate: string }>(
   iterations: T[],
   id: string,
@@ -31,7 +32,11 @@ export function withIterationStart<T extends { id: string; startDate: string }>(
   const anchor = addDaysISO(date.toISOString().slice(0, 10), day === 0 ? -6 : 1 - day);
   const anchorIdx = iterations.findIndex(i => i.id === id);
   if (anchorIdx === -1 || iterations[anchorIdx].startDate === anchor) return iterations;
-  return iterations.map((iter, idx) => ({ ...iter, startDate: addDaysISO(anchor, (idx - anchorIdx) * 14) }));
+  const starts = iterations.map((_, idx) => addDaysISO(anchor, (idx - anchorIdx) * 14));
+  // Past 9999 `toISOString` writes an expanded year (`+010000-…`), which no
+  // reader accepts, so those iterations would be dropped.
+  if (!starts.every(s => /^\d{4}-\d{2}-\d{2}$/.test(s) && s >= '0001-01-01')) return iterations;
+  return iterations.map((iter, idx) => ({ ...iter, startDate: starts[idx] }));
 }
 
 

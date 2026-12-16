@@ -50,6 +50,20 @@ test('withIterationStart leaves a gapped plan alone for a day in the current sta
   assert.equal(withIterationStart(gapped, 'a', '2026-12-13'), gapped);
 });
 
+test('withIterationStart leaves iterations alone when one would start after 9999', () => {
+  const three = [
+    { id: 'a', startDate: '2026-01-05' },
+    { id: 'b', startDate: '2026-01-19' },
+    { id: 'c', startDate: '2026-02-02' },
+  ];
+  assert.equal(withIterationStart(three, 'a', '9999-12-20'), three);
+  assert.deepEqual(withIterationStart(three, 'c', '9999-12-20'), [
+    { id: 'a', startDate: '9999-11-22' },
+    { id: 'b', startDate: '9999-12-06' },
+    { id: 'c', startDate: '9999-12-20' },
+  ]);
+});
+
 test('withIterationStart moves every iteration when the week changes', () => {
   assert.deepEqual(withIterationStart(iterations, 'b', '2026-12-23'), [
     { id: 'a', startDate: '2026-12-07' },

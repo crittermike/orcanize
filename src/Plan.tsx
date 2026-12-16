@@ -2515,6 +2515,8 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
   return (
     <input
       type="date"
+      min="0001-01-01"
+      max="9999-12-31"
       value={draft ?? props.startDate}
       onKeyDown={e => {
         if (e.key === 'Enter') commit(draft);
