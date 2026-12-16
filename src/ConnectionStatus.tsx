@@ -28,18 +28,30 @@ export function OfflineBanner({ offline }: { offline: boolean }) {
   );
 }
 
-export function LoadError({ onRetry }: { onRetry: () => void }) {
+/**
+ * The "Couldn't load this plan" screen. While `retrying` it stays mounted (Retry reads
+ * "Retrying…" with `aria-disabled`), so a keyboard user's focus stays on Retry; `attempt`
+ * remounts the alert after each failed retry so screen readers announce it again.
+ */
+export function LoadError({ onRetry, retrying = false, attempt = 0 }: { onRetry: () => void; retrying?: boolean; attempt?: number }) {
   return (
     <div className="flex h-screen w-screen items-center justify-center p-6">
-      <div role="alert" className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
-        <h1 className="text-[20px] font-semibold text-ink-900">Couldn't load this plan</h1>
-        <p className="mt-2 text-[13px] text-ink-500">Check your connection and try again.</p>
+      <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
+        <div key={attempt} role="alert">
+          <h1 className="text-[20px] font-semibold text-ink-900">Couldn't load this plan</h1>
+          <p className="mt-2 text-[13px] text-ink-500">Check your connection and try again.</p>
+        </div>
+        <span role="status" className="sr-only">{retrying ? 'Retrying…' : ''}</span>
         <div className="mt-5 flex items-center justify-center gap-2">
         <button
-          className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98]"
-          onClick={onRetry}
+          type="button"
+          aria-disabled={retrying || undefined}
+          className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98] aria-disabled:cursor-wait aria-disabled:opacity-70"
+          onClick={() => {
+            if (!retrying) onRetry();
+          }}
         >
-          Retry
+          {retrying ? 'Retrying…' : 'Retry'}
         </button>
         <a
           href="/"

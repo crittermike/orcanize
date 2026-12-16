@@ -317,6 +317,17 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     changePassword,
     renameSlug,
   } = usePlan(slug);
+  // Keeps `LoadError` (and its focused Retry button) mounted while a retry runs.
+  const [retrying, setRetrying] = useState(false);
+  const [loadFailures, setLoadFailures] = useState(0);
+  useEffect(() => {
+    if (!loadFailed) return;
+    setRetrying(false);
+    setLoadFailures(n => n + 1);
+  }, [loadFailed]);
+  useEffect(() => {
+    if (liveState || passwordRequired || conn === 'missing') setRetrying(false);
+  }, [liveState, passwordRequired, conn]);
 
   if (conn === 'missing') return <PlanNotFound slug={slug} />;
 
@@ -324,11 +335,22 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     return <UnlockPrompt slug={slug} name={planName} onSubmit={submitPassword} />;
   }
 
-  if (loadFailed && !liveState) return <LoadError onRetry={retryLoad} />;
+  if ((loadFailed || retrying) && !liveState) {
+    return (
+      <LoadError
+        retrying={retrying && !loadFailed}
+        attempt={loadFailures}
+        onRetry={() => {
+          setRetrying(true);
+          retryLoad();
+        }}
+      />
+    );
+  }
 
   if (!liveState) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center text-[13px] text-ink-500">
+      <div role="status" className="flex h-screen w-screen items-center justify-center text-[13px] text-ink-500">
         Loading…
       </div>
     );
