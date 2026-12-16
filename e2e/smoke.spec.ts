@@ -2950,6 +2950,41 @@ test('a first responder weeks mismatch keeps the field name and a separate sync 
   await expect(frWeeks).toHaveValue('1');
 });
 
+test('Show what fits tints over-capacity project rows instead of fading their text', async ({ page, request }) => {
+  const state = {
+    title: 'Fits',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pa', name: 'Alpha', color: '#bfdbfe', estimateEM: 0.5, priority: 0 },
+      { id: 'pb', name: 'Beta', color: '#bbf7d0', estimateEM: 1, priority: 1 },
+      { id: 'pc', name: 'Gamma', color: '#fde68a', estimateEM: 1, priority: 2 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+    quarter: { engineers: 1, weeksInQuarter: 4, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Fits', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  const fits = page.getByRole('checkbox', { name: 'Show what fits' });
+  if (!(await fits.isChecked())) await fits.check();
+  const row = (name: string) => page.locator('tr', { has: page.getByRole('button', { name: `Reorder ${name} (drag or use arrow keys)` }) });
+  const look = (name: string) => row(name).evaluate(el => ({ opacity: getComputedStyle(el).opacity, bg: getComputedStyle(el).backgroundColor }));
+  const clear = 'rgba(0, 0, 0, 0)';
+
+  await expect(page.getByText('Over capacity', { exact: true })).toBeVisible();
+  expect(await look('Alpha')).toEqual({ opacity: '1', bg: clear });
+  for (const name of ['Beta', 'Gamma']) {
+    const { opacity, bg } = await look(name);
+    expect(opacity).toBe('1');
+    expect(bg).not.toBe(clear);
+  }
+
+  await fits.uncheck();
+  for (const name of ['Alpha', 'Beta', 'Gamma']) await expect.poll(() => look(name)).toEqual({ opacity: '1', bg: clear });
+});
+
 test('the password dialog is a modal that traps focus and returns it on close', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Locked' } })).json();
 
