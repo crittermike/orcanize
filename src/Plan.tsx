@@ -13,7 +13,7 @@ import {
 } from './Capacity';
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
-import { exportAllocationCsv } from './exportCsv';
+import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OfflineBanner } from './ConnectionStatus';
@@ -1240,7 +1240,7 @@ function PlanView({
   const downloadAllocationCsv = useCallback(() => {
     const csv = exportAllocationCsv(state);
     if (csv === null) {
-      window.alert('This plan has no people or no iterations yet. Add both, then download the allocation.');
+      window.alert(noAllocationMessage(state));
       return;
     }
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));

@@ -18,6 +18,15 @@ export function csvField(value: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+/** Why `exportAllocationCsv` has nothing to export, naming what the plan is missing. */
+export function noAllocationMessage(state: Pick<PlanState, 'people' | 'iterations'>): string {
+  const noPeople = state.people.length === 0;
+  const noIterations = state.iterations.length === 0;
+  if (noPeople && !noIterations) return 'This plan has no people yet. Add a person, then download the allocation.';
+  if (noIterations && !noPeople) return 'This plan has no iterations yet. Add an iteration, then download the allocation.';
+  return 'This plan has no people or iterations yet. Add both, then download the allocation.';
+}
+
 /** `null` when the plan has no people or no iterations, so there is no grid to export. */
 export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects' | 'iterations' | 'assignments'>): string | null {
   if (state.people.length === 0 || state.iterations.length === 0) return null;
