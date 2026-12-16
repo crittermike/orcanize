@@ -110,6 +110,34 @@ test('drops duplicate same-slot assignments, including sentinels, keeping the fi
   assert.equal(deriveCapacity(s).frWeeksInPlan, 1);
 });
 
+test('keeps only the first person, project and iteration with each id', () => {
+  const s = migrateState(base({
+    people: [{ id: 'a', name: 'A' }, { id: 'a', name: 'A2' }],
+    projects: [
+      { id: 'p', name: 'P', color: '#fff', estimateEM: 2 },
+      { id: 'p', name: 'P copy', color: '#fff', estimateEM: 3 },
+    ],
+    iterations: [
+      { id: 'bad', startDate: 'nope' },
+      { id: 'i', startDate: '2026-01-05' },
+      { id: 'bad', startDate: '2026-02-02' },
+      { id: 'i', startDate: '2026-01-19' },
+    ],
+  }));
+  assert.deepEqual(s.people.map(p => p.name), ['A']);
+  assert.deepEqual(s.projects.map(p => p.name), ['P']);
+  assert.deepEqual(s.iterations.map(it => [it.id, it.startDate]), [['i', '2026-01-05'], ['bad', '2026-02-02']]);
+  assert.equal(deriveCapacity(s).demandEM, 2);
+});
+
+test('returns the same people and iterations arrays when no ids repeat', () => {
+  const people = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+  const iterations = [{ id: 'i', startDate: '2026-01-05' }, { id: 'j', startDate: '2026-01-19' }];
+  const s = migrateState(base({ people, iterations }));
+  assert.equal(s.people, people);
+  assert.equal(s.iterations, iterations);
+});
+
 test('keeps a project assignment with and without a milestone in one cell, and the same assignments array', () => {
   const assignments = [
     { id: 'a1', personId: 'x', weekId: 'i:0', projectId: 'p' },
