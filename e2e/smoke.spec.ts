@@ -650,6 +650,39 @@ test('person Move and Remove buttons stay hidden for a mouse until hovered but s
   await touch.close();
 });
 
+test('assignment chip Remove and milestone buttons stay hidden for a mouse until hovered but show on touch screens, in both orientations', async ({ page, request, browser }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Chip reveal',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pr1', name: 'Alpha', color: '#fde68a', milestones: [{ id: 'm1', name: 'Beta' }] }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr1' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Chip reveal', state } })).json();
+  const controls = (p: typeof page) => [
+    p.getByRole('button', { name: /^Remove Alpha for / }).first(),
+    p.getByRole('button', { name: /^Pick a milestone for Alpha for / }).first(),
+  ];
+
+  await page.goto(`/${slug}`);
+  for (const control of controls(page)) await expect(control).toHaveCSS('opacity', '0');
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await touchPage.getByRole('button', { name: 'More options' }).click();
+      await touchPage.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    for (const control of controls(touchPage)) await expect(control).toHaveCSS('opacity', '0.6');
+  }
+  await touch.close();
+});
+
 test('add person focuses the new name so typing renames it in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Add focus' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
