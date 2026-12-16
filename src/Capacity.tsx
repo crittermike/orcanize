@@ -841,10 +841,13 @@ function InitiativeRow({
   onDragOverRow: (pos: 'before' | 'after') => void;
   onDropRow: () => void;
 }) {
-  const fadedClass = (showWhatFits && pastFitLine ? 'opacity-50' : '') + (isDimmed ? ' opacity-60' : '');
+  const fadedClass = isDimmed ? 'opacity-60' : '';
+  // A tint, not opacity, so over-capacity rows stay readable and editable.
   const highlightClass = isHighlighted
     ? 'bg-amber-50/70 ring-1 ring-inset ring-amber-300/70'
-    : '';
+    : showWhatFits && pastFitLine
+      ? 'bg-ink-50/70'
+      : '';
   const draggingClass = isBeingDragged ? 'opacity-40' : '';
   const handleRef = useRef<HTMLButtonElement>(null);
   const refocusHandle = useRef(false);
