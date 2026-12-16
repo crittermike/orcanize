@@ -42,7 +42,7 @@ export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects'
     if (!project) return null;
     const name = projectLabel(project);
     const milestone = milestoneId ? project.milestones?.find(m => m.id === milestoneId) : undefined;
-    return milestone ? `${name} – ${milestoneLabel(milestone)}` : name;
+    return milestone ? `${name} · ${milestoneLabel(milestone)}` : name;
   };
 
   // Keyed by assignment slot, not label: distinct projects can share a name.

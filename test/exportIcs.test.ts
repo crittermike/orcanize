@@ -44,7 +44,7 @@ test('one all-day event per project and milestone ship date, CRLF line endings',
   assert.match(exportsEvent, /DESCRIPTION:Plan: https:\/\/example\.com\/q3\\nLink: https:\/\/github\.com\/o\/r\/issues\/1\r\n/);
   assert.match(exportsEvent, /URL:https:\/\/github\.com\/o\/r\/issues\/1\r\n/);
   assert.match(searchEvent, /UID:b-m1@q3\.orcanize\r\n/);
-  assert.match(searchEvent, /SUMMARY:Search — M1: Backend ships\r\n/);
+  assert.match(searchEvent, /SUMMARY:Search · M1: Backend ships\r\n/);
   assert.doesNotMatch(searchEvent, /URL:/);
 });
 

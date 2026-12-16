@@ -67,7 +67,7 @@ export function exportReleasesIcs(opts: {
   ];
   for (const r of releases) {
     const name = projectLabel(r.project);
-    const summary = r.milestone ? `${name} — ${milestoneLabel(r.milestone)} ships` : `${name} ships`;
+    const summary = r.milestone ? `${name} · ${milestoneLabel(r.milestone)} ships` : `${name} ships`;
     const link = safeHref(r.milestone?.url) ?? safeHref(r.project.url);
     const description = [`Plan: ${opts.planUrl}`, ...(link ? [`Link: ${link}`] : [])].join('\n');
     const id = r.milestone ? `${uidPart(r.project.id)}-${uidPart(r.milestone.id)}` : uidPart(r.project.id);
