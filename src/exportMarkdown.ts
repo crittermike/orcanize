@@ -1,5 +1,6 @@
 import { bufferRowNames, fmtNum, type CapacityInfo } from './capacityShared.ts';
 import { milestoneLabel } from './milestones.ts';
+import { planLabel } from './planName.ts';
 import type { PlanState, Project } from './types.ts';
 
 /** Escape a value for a Markdown table cell: backslashes and pipes are escaped, line endings (LF, CRLF, lone CR) become spaces. */
@@ -21,7 +22,7 @@ export function exportPlanMarkdown(
 ): string {
   const { quarter, capacityEM, demandEM, gap, hasConfiguredQuarter, plannedEMByProject } = info;
   const lines: string[] = [];
-  const title = state.title?.trim() || 'Quarter plan';
+  const title = planLabel(state.title);
   lines.push(`# ${title}`);
   lines.push('');
   // Without a quarter, capacity is unknown rather than zero, so there's no gap to report.

@@ -199,7 +199,7 @@ test('replaces a title that is not a string with an empty one', () => {
   const s = migrateState(base({ title: 5 }));
   assert.equal(s.title, '');
   assert.equal(nextQuarterName(s.title), 'Plan (next)');
-  assert.match(exportPlanMarkdown(s, deriveCapacity(s), [], []), /^# Quarter plan/);
+  assert.match(exportPlanMarkdown(s, deriveCapacity(s), [], []), /^# Untitled plan/);
 });
 
 test('drops week notes whose iteration no longer exists', () => {
