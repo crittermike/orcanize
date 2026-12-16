@@ -4,12 +4,11 @@ export const parseDay = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d).getTime();
 };
+/** Local midnight on the Monday of `ms`'s week, built from calendar fields so a day whose midnight a DST change skipped can't carry its 01:00 to the Monday. */
 export const mondayOf = (ms: number) => {
   const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
   const day = d.getDay();
-  d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
-  return d.getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + (day === 0 ? -6 : 1 - day)).getTime();
 };
 export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 /** "Mar 30": the Monday of the week containing a `YYYY-MM-DD` day. */
