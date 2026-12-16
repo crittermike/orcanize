@@ -153,6 +153,7 @@ test('creates plans with unique slugs and serves them', async () => {
   const slug = await createPlan('Team Plan');
   assert.equal(slug, 'team-plan');
   assert.equal(await createPlan('Team Plan'), 'team-plan-2');
+  assert.equal(await createPlan('Øresund launch'), 'oresund-launch');
 
   const { status, body } = await api('GET', `/api/plans/${slug}`);
   assert.equal(status, 200);
