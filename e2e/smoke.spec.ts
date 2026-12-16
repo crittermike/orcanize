@@ -51,10 +51,14 @@ test('Home keeps Recent plans edit times current while it stays open', async ({ 
   await page.goto(`/${slug}`);
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
 
-  let reply: { status: number; updatedAt: number } = { status: 200, updatedAt: start };
-  await page.route(/\/api\/plans(\?|$)/, route => route.fulfill(reply.status === 200
-    ? { json: [{ slug, name: 'Edited times', updated_at: reply.updatedAt }] }
-    : { status: reply.status, json: { error: 'server_error' } }));
+  let reply: { status: number; updatedAt: number; hold?: Promise<void> } = { status: 200, updatedAt: start };
+  await page.route(/\/api\/plans(\?|$)/, async route => {
+    const r = reply;
+    await r.hold;
+    await route.fulfill(r.status === 200
+      ? { json: [{ slug, name: 'Edited times', updated_at: r.updatedAt }] }
+      : { status: r.status, json: { error: 'server_error' } });
+  });
   await page.goto('/');
   const row = page.getByRole('link', { name: /Edited times/ });
   await expect(row).toContainText('Edited just now');
@@ -72,6 +76,21 @@ test('Home keeps Recent plans edit times current while it stays open', async ({ 
   // An edit made elsewhere shows up when the tab becomes visible again.
   reply = { status: 200, updatedAt: await page.evaluate(() => Date.now()) };
   await becomeVisible();
+  await expect(row).toContainText('Edited just now');
+
+  // An older reload that finishes after a newer one doesn't bring back its stale time.
+  await page.clock.fastForward('05:00');
+  await expect(row).toContainText('Edited 5m ago');
+  let release!: () => void;
+  reply = { status: 200, updatedAt: start, hold: new Promise<void>(r => { release = r; }) };
+  await becomeVisible();
+  reply = { status: 200, updatedAt: await page.evaluate(() => Date.now()) };
+  await becomeVisible();
+  await expect(row).toContainText('Edited just now');
+  const staleResponse = page.waitForResponse(/\/api\/plans(\?|$)/);
+  release();
+  await staleResponse;
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
   await expect(row).toContainText('Edited just now');
 });
 

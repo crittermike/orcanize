@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isPlainLeftClick, navigate } from './router';
 import type { PlanSummary } from './types';
 import { forgetVisit, getVisited } from './visited';
@@ -31,17 +31,23 @@ export function Home() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [now, setNow] = useState(() => Date.now());
+  // Numbers each plan list request, so only the newest one (initial, Retry or
+  // visibility refresh) may update the list; an older one finishing late is ignored.
+  const latestLoad = useRef(0);
+  const hasPlans = useRef(false);
 
   useEffect(() => {
     let alive = true;
+    const load = ++latestLoad.current;
     setLoadFailed(false);
     loadPlans()
       .then(({ slugs, data }) => {
-        if (!alive) return;
+        if (!alive || load !== latestLoad.current) return;
+        hasPlans.current = true;
         setCheckedSlugs(slugs);
         setPlans(data);
       })
-      .catch(() => { if (alive) setLoadFailed(true); });
+      .catch(() => { if (alive && load === latestLoad.current) setLoadFailed(true); });
     return () => { alive = false; };
   }, [reloadKey]);
 
@@ -54,15 +60,18 @@ export function Home() {
     const onVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
       setNow(Date.now());
+      const load = ++latestLoad.current;
       loadPlans()
         .then(({ slugs, data }) => {
-          if (!alive) return;
+          if (!alive || load !== latestLoad.current) return;
+          hasPlans.current = true;
           setVisited(getVisited());
           setCheckedSlugs(slugs);
           setPlans(data);
           setLoadFailed(false);
         })
-        .catch(() => {});
+        // With no list shown yet (this refresh superseded the first load), say it failed.
+        .catch(() => { if (alive && load === latestLoad.current && !hasPlans.current) setLoadFailed(true); });
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
