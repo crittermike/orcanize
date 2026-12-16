@@ -2950,6 +2950,7 @@ function Chart(props: {
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
+          hasDescoped={state.projects.some(p => p.descoped)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -4083,6 +4084,7 @@ function ChartTransposed(props: {
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
+          hasDescoped={state.projects.some(p => p.descoped)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -4657,6 +4659,8 @@ function MilestoneMenu(props: {
 function ProjectPicker(props: {
   rect: DOMRect;
   projects: Project[];
+  /** The plan has projects, but every one is descoped. */
+  hasDescoped: boolean;
   onPick: (id: ID, milestoneId?: ID) => void;
   onClose: () => void;
 }) {
@@ -4738,7 +4742,9 @@ function ProjectPicker(props: {
         )}
         {props.projects.length === 0 && (
           <div className="px-3 py-4 text-center text-[12px] text-ink-500">
-            No projects yet — add one in the Projects panel below.
+            {props.hasDescoped
+              ? 'All projects are descoped — restore one from Descoped in the Projects panel below.'
+              : 'No projects yet — add one in the Projects panel below.'}
           </div>
         )}
         {filtered.map(({ project: p, milestones }) => (
