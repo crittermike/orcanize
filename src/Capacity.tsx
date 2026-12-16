@@ -661,6 +661,7 @@ export function QuarterModal({
 
 export function PrioritizationTable({
   initiatives,
+  descopedCount = 0,
   people,
   peopleById,
   capacityEM,
@@ -679,6 +680,7 @@ export function PrioritizationTable({
   onHoverProject,
 }: {
   initiatives: Project[];
+  descopedCount?: number;
   people: Person[];
   peopleById: Record<ID, Person>;
   capacityEM: number;
@@ -710,15 +712,15 @@ export function PrioritizationTable({
   if (initiatives.length === 0) {
     return (
       <div className="px-6 py-12 text-center text-[13px] text-ink-500">
-        No projects yet. Click{' '}
+        {descopedCount > 0 ? 'All projects are descoped. Restore one from Descoped below, or click' : 'No projects yet. Click'}{' '}
         <button
           type="button"
           onClick={addInitiative}
           className="rounded bg-ink-100 px-1.5 py-0.5 font-semibold text-ink-700 hover:bg-ink-200"
         >
           + Add project
-        </button>{' '}
-        to start.
+        </button>
+        {descopedCount > 0 ? '.' : <>{' '}to start.</>}
       </div>
     );
   }
