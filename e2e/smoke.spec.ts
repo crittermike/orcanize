@@ -683,6 +683,39 @@ test('assignment chip Remove and milestone buttons stay hidden for a mouse until
   await touch.close();
 });
 
+test('the N/A cell remove × stays hidden for a mouse until hovered but shows on touch screens, in both orientations', async ({ page, request, browser }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'N/A reveal',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__unavailable__' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'N/A reveal', state } })).json();
+  const cross = (p: typeof page) => p.getByRole('button', { name: /^Remove N\/A status for / }).first().locator('span');
+
+  await page.goto(`/${slug}`);
+  await page.mouse.move(0, 0);
+  await expect(cross(page)).toHaveCSS('opacity', '0');
+  await page.getByRole('button', { name: /^Remove N\/A status for / }).first().hover();
+  await expect(cross(page)).toHaveCSS('opacity', '1');
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await touchPage.getByRole('button', { name: 'More options' }).click();
+      await touchPage.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(cross(touchPage)).toHaveCSS('opacity', '1');
+  }
+  await touch.close();
+});
+
 test('add person focuses the new name so typing renames it in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Add focus' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
