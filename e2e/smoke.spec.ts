@@ -187,7 +187,7 @@ test('person names and buffer fields have accessible names', async ({ page, requ
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup', exact: true });
   const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
   await expect(frWeeks).toHaveAccessibleDescription('Total person-weeks reserved for on-call rotation');
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
@@ -321,7 +321,7 @@ test('removing a milestone or buffer by keyboard keeps focus in its list', async
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
   await dialog.getByRole('button', { name: 'Remove buffer One', exact: true }).focus();
   await page.keyboard.press('Enter');
   await focused('Remove buffer Two');
@@ -2142,7 +2142,7 @@ test('primary violet buttons keep white text in dark mode, also on hover', async
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const quarter = page.getByRole('dialog', { name: 'Quarter' });
+  const quarter = page.getByRole('dialog', { name: 'Quarter setup' });
   await expectWhiteOnDark(quarter.getByRole('button', { name: 'Done', exact: true }));
   await quarter.getByRole('button', { name: 'Done', exact: true }).click();
 
@@ -2570,7 +2570,7 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
 
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
@@ -2595,7 +2595,7 @@ test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect.poll(buffersOf).toBe(1);
@@ -2622,7 +2622,7 @@ test('undo and redo shortcuts work on a non-Latin keyboard layout', async ({ pag
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect.poll(buffersOf).toBe(1);
@@ -2645,7 +2645,7 @@ test('undo shortcut works while the Show what fits checkbox has focus', async ({
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect.poll(buffersOf).toBe(1);
@@ -2665,7 +2665,7 @@ test('quarter setup number fields add one undo step per edit, not per keystroke'
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
 
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
@@ -2700,7 +2700,7 @@ test('a quarter setup buffer percent can sit empty mid-edit without saving', asy
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
 
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
@@ -2926,7 +2926,7 @@ test('a first responder weeks mismatch keeps the field name and a separate sync 
   await expect(page.locator('input[value="Ada"]')).toBeVisible();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
   const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
   await expect(frWeeks).toHaveValue('0');
   await expect(frWeeks).toHaveAccessibleDescription('1 marked in plan — click to sync');
@@ -4131,7 +4131,7 @@ test('capacity bars open Quarter setup from the keyboard and name every segment'
 
   await estimate.focus();
   await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
