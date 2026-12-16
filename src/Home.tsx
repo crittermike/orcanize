@@ -180,7 +180,7 @@ export function Home() {
             <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-sm">
               {plans === null && loadFailed && (
                 <div className="flex items-center justify-center gap-3 px-5 py-6 text-[13px] text-rose-600 dark:text-rose-400">
-                  Couldn't load plans.
+                  <span role="alert">Couldn't load plans.</span>
                   <button
                     type="button"
                     onClick={() => setReloadKey(k => k + 1)}
@@ -191,7 +191,7 @@ export function Home() {
                 </div>
               )}
               {plans === null && !loadFailed && (
-                <div className="px-5 py-6 text-center text-[13px] text-ink-500">Loading…</div>
+                <div role="status" className="px-5 py-6 text-center text-[13px] text-ink-500">Loading…</div>
               )}
               {myPlans && myPlans.length === 0 && (
                 <div className="px-5 py-8 text-center text-[13px] text-ink-500">
