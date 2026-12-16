@@ -4157,6 +4157,34 @@ test('capacity bars open Quarter setup from the keyboard and name every segment'
   await expect(dialog).toBeVisible();
 });
 
+test('Show what fits names the projects past the capacity line as over capacity', async ({ page, request }) => {
+  const state = {
+    title: 'Fits',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'a', name: 'Alpha', color: 'blue', driId: null, priority: 1, estimateEM: 0.5 },
+      { id: 'b', name: 'Beta', color: 'green', driId: null, priority: 2, estimateEM: 1 },
+      { id: 'c', name: 'Gamma', color: 'red', driId: null, priority: 3, estimateEM: 1 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+    quarter: { engineers: 1, weeksInQuarter: 4, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Fits', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const fits = page.getByRole('checkbox', { name: 'Show what fits' });
+  await expect(fits).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Alpha', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Beta, over capacity', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Gamma, over capacity', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /over capacity/ })).toHaveCount(2);
+
+  await fits.uncheck();
+  await expect(page.getByRole('button', { name: /over capacity/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Beta', exact: true })).toBeVisible();
+});
+
 test('a text selection drag that ends on the backdrop keeps Quarter setup open', async ({ page, request }) => {
   const state = {
     title: 'Drag',
