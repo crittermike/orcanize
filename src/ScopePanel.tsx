@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   FORECAST_WINDOW_DAYS,
   HIGH_CREEP_RATIO,
@@ -339,6 +339,9 @@ function GitHubScope({
   const [response, setResponse] = useState<ScopeResponse | null>(() => lastScope(slug, issue.url) ?? null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshStatusId = useId();
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  // Set when Try again had focus, so focus can follow to the Refresh button that replaces it.
+  const focusRefresh = useRef(false);
   const now = useNow();
 
   useEffect(() => {
@@ -368,13 +371,24 @@ function GitHubScope({
     };
   }, [slug, issue.url, settleMs]);
 
-  const refresh = async () => {
+  const refresh = async (e: MouseEvent<HTMLButtonElement>) => {
+    if (busy) return;
+    focusRefresh.current = response?.status === 'error' && document.activeElement === e.currentTarget;
     setRefreshing(true);
     const res = await requestScope(slug, issue.url, true);
     storeScope(slug, issue.url, res);
     setResponse(res);
     setRefreshing(false);
   };
+
+  useEffect(() => {
+    if (!focusRefresh.current || refreshing) return;
+    focusRefresh.current = false;
+    // Removing Try again leaves focus on the body; anything else means the user moved on meanwhile.
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    refreshButton.current?.focus();
+  }, [refreshing, response]);
 
   const tracking = useMemo(
     () => (response?.status === 'ready'
@@ -397,12 +411,13 @@ function GitHubScope({
         response?.status === 'ready' ? (
           <button
             type="button"
+            ref={refreshButton}
             onClick={refresh}
-            disabled={busy}
+            aria-disabled={busy || undefined}
             title="Refresh from GitHub"
             aria-label="Refresh scope from GitHub"
             aria-describedby={refreshStatusId}
-            className="inline-flex items-center gap-1 rounded text-[11.5px] text-ink-500 transition hover:text-ink-800 disabled:cursor-progress"
+            className="inline-flex items-center gap-1 rounded text-[11.5px] text-ink-500 transition hover:text-ink-800 aria-disabled:cursor-progress"
           >
             <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={busy ? 'animate-spin' : ''}>
               <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
@@ -418,7 +433,7 @@ function GitHubScope({
             {response.code === undefined && (
               <>
                 {' · '}
-                <button type="button" onClick={refresh} disabled={busy} className="font-medium text-ink-700 hover:underline disabled:opacity-60">
+                <button type="button" onClick={refresh} aria-disabled={busy || undefined} className="font-medium text-ink-700 hover:underline aria-disabled:cursor-progress aria-disabled:opacity-60">
                   {busy ? 'Trying again…' : 'Try again'}
                 </button>
               </>

@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 test('adds an assignment that survives a reload', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Smoke' } })).json();
@@ -4180,4 +4180,95 @@ test('the scope panel shows why it could not load scope as text', async ({ page,
   await page.reload();
   await expect(scope.getByText("Couldn't load scope: Couldn't reach the planner's server.")).toBeVisible();
   await expect(scope.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+async function openScopeFocusPlan(page: Page, request: APIRequestContext) {
+  await page.route('**/api/config', route => route.fulfill({ json: { scope: { enabled: true, repos: [] } } }));
+  const url = 'https://github.com/acme/app/issues/9';
+  const at = '2026-01-05T00:00:00Z';
+  const ready = {
+    status: 'ready',
+    checkedAt: new Date().toISOString(),
+    refreshError: null,
+    refreshing: false,
+    history: {
+      fetchedAt: at,
+      root: { id: 'R', number: 9 },
+      contextId: 'R',
+      unreadable: 0,
+      issues: [
+        { id: 'R', number: 9, title: 'Exports', url, createdAt: at, state: 'open', children: ['A'], events: [{ t: 'add', at, id: 'A' }] },
+        { id: 'A', number: 10, title: 'Task', url: 'https://github.com/acme/app/issues/10', createdAt: at, state: 'open', children: [], events: [] },
+      ],
+    },
+  };
+  let mode: 'fail' | 'ok' = 'fail';
+  let release: () => void = () => {};
+  await page.route('**/api/plans/*/scope**', async route => {
+    if (mode === 'fail') return route.abort();
+    await new Promise<void>(resolve => (release = resolve));
+    return route.fulfill({ json: ready });
+  });
+  const state = {
+    title: 'Scope focus',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', url }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Scope focus', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const scope = page.getByRole('dialog', { name: 'Exports' }).getByRole('region', { name: 'Scope' });
+  const tryAgain = scope.getByRole('button', { name: /^(Try again|Trying again…)$/ });
+  await expect(tryAgain).toHaveText('Try again');
+  return {
+    scope,
+    tryAgain,
+    succeed: () => { mode = 'ok'; },
+    release: () => release(),
+  };
+}
+
+test('the scope panel keeps keyboard focus on Refresh and moves it from Try again to Refresh', async ({ page, request }) => {
+  const { scope, tryAgain, succeed, release } = await openScopeFocusPlan(page, request);
+
+  // A retry that fails again leaves focus on Try again.
+  await tryAgain.focus();
+  await page.keyboard.press('Enter');
+  await expect(tryAgain).toHaveText('Try again');
+  await expect(tryAgain).toBeFocused();
+
+  // A retry that succeeds moves focus to the Refresh button replacing it.
+  succeed();
+  await page.keyboard.press('Enter');
+  await expect(tryAgain).toHaveText('Trying again…');
+  await expect(tryAgain).toBeFocused();
+  release();
+  const refresh = scope.getByRole('button', { name: 'Refresh scope from GitHub' });
+  await expect(refresh).toBeFocused();
+  await expect(refresh).toContainText('Updated');
+
+  // Refreshing keeps focus on the button while it runs and after it ends.
+  await page.keyboard.press('Enter');
+  await expect(refresh).toContainText('Refreshing…');
+  await expect(refresh).toHaveAttribute('aria-disabled', 'true');
+  await expect(refresh).toBeFocused();
+  release();
+  await expect(refresh).toContainText('Updated');
+  await expect(refresh).not.toHaveAttribute('aria-disabled');
+  await expect(refresh).toBeFocused();
+});
+
+test('a successful scope Try again leaves focus where the user moved it meanwhile', async ({ page, request }) => {
+  const { scope, tryAgain, succeed, release } = await openScopeFocusPlan(page, request);
+  succeed();
+  await tryAgain.focus();
+  await page.keyboard.press('Enter');
+  await expect(tryAgain).toHaveText('Trying again…');
+  const notes = page.getByRole('dialog', { name: 'Exports' }).getByRole('textbox', { name: 'Notes' });
+  await notes.focus();
+  release();
+  await expect(scope.getByRole('button', { name: 'Refresh scope from GitHub' })).toContainText('Updated');
+  await expect(notes).toBeFocused();
 });
