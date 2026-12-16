@@ -617,7 +617,7 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('message', (raw) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
-      if (msg.type !== 'update') return;
+      if (!isRecord(msg) || msg.type !== 'update') return;
       const state = withoutMalformedIterations(msg.state);
       if (isPlanState(state)) {
         const title = state.title;

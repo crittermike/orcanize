@@ -399,6 +399,23 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.close();
 });
 
+test('ignores WebSocket messages that are not JSON objects without stopping the server', async () => {
+  const slug = await createPlan('Non-object');
+  const a = await connect(slug);
+  const b = await connect(slug);
+  assert.equal((await a.next()).peers, 2);
+  const before = (await api('GET', `/api/plans/${slug}`)).body.state;
+
+  for (const raw of ['null', '5', '"update"', '[]', 'true']) b.ws.send(raw);
+  const state = { ...before, title: 'Still saving' };
+  b.ws.send(JSON.stringify({ type: 'update', state }));
+  assert.deepEqual((await a.next()).state, state);
+  assert.equal((await api('GET', '/api/health')).status, 200);
+  assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, state);
+  a.ws.close();
+  b.ws.close();
+});
+
 test('saves WebSocket updates without iterations whose start date is malformed', async () => {
   const slug = await createPlan('Dates');
   const a = await connect(slug);
