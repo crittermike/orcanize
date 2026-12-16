@@ -2296,7 +2296,7 @@ for (const dark of [false, true]) {
 
     await page.goto(`/${slug}`);
     // No estimate, planned over estimate, and a plain estimate.
-    for (const name of ['Estimate for Exports: none', /^Estimate for Imports: 0\.1 EM, /, 'Estimate for Search: 2 EM']) {
+    for (const name of ['— EM: no estimate for Exports', /^[\d.]+ \/ 0\.1 EM: estimate for Imports, 0\.1 EM, /, '2 EM: estimate for Search, 2 EM']) {
       const suffix = page.getByRole('button', { name, exact: true }).locator('span', { hasText: 'EM' });
       await expect(suffix).toBeVisible();
       expect(await suffix.evaluate(n => Number(getComputedStyle(n).opacity))).toBe(1);
@@ -2304,6 +2304,40 @@ for (const dark of [false, true]) {
     }
   });
 }
+
+test("the Projects panel's estimate badge's accessible name starts with its visible text", async ({ page, request }) => {
+  const state = {
+    title: 'EM badge names',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'w', name: 'Exports', color: 'blue', priority: 1 },
+      { id: 'x', name: 'Imports', color: 'green', priority: 2 },
+      { id: 'y', name: 'Search', color: 'red', priority: 3, estimateEM: 2 },
+      { id: 'z', name: 'Billing', color: 'amber', priority: 4, estimateEM: 2 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'z' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'EM badge names', state } })).json();
+  await page.goto(`/${slug}`);
+
+  // No estimate, planned with no estimate, estimate only, planned / estimate.
+  const expected: Array<[string, string]> = [
+    ['Exports', '— EM: no estimate for Exports'],
+    ['Imports', '0.3 / — EM: no estimate for Imports, 0.3 EM planned'],
+    ['Search', '2 EM: estimate for Search, 2 EM'],
+    ['Billing', '0.3 / 2 EM: estimate for Billing, 2 EM, 0.3 EM planned'],
+  ];
+  for (const [project, name] of expected) {
+    const badge = page.locator('tr', { hasText: project }).getByRole('button', { name, exact: true });
+    await expect(badge).toBeVisible();
+    const visible = (await badge.textContent())!.replace(/\s+/g, ' ').trim();
+    expect(name.startsWith(visible), `"${name}" starts with "${visible}"`).toBe(true);
+  }
+});
 
 for (const dark of [false, true]) {
   test(`descoped drawer rows are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
@@ -2674,7 +2708,7 @@ test('the projects table numbers active projects by position after a descope', a
 
   const bravo = page.locator('tr', { hasText: 'Bravo' });
   await expect(bravo.getByRole('button', { name: 'DRI for Bravo: none', exact: true })).toBeVisible();
-  await expect(bravo.getByRole('button', { name: 'Estimate for Bravo: none', exact: true })).toBeVisible();
+  await expect(bravo.getByRole('button', { name: '— EM: no estimate for Bravo', exact: true })).toBeVisible();
   await expect(bravo.getByRole('button', { name: 'Notes for Bravo: none', exact: true })).toBeVisible();
   await expect(bravo.getByRole('button', { name: 'Descope Bravo', exact: true })).toBeVisible();
   await expect(bravo.getByRole('button', { name: 'Delete Bravo', exact: true })).toBeVisible();

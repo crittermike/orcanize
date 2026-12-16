@@ -891,8 +891,9 @@ function InitiativeRow({
   }
 
   const label = projectLabel(project);
+  // Starts with the badge's visible text (WCAG 2.5.3 Label in Name), so speech input can target it.
   const emLabel =
-    `Estimate for ${label}: ${est != null ? `${fmtNum(est)} EM` : 'none'}` +
+    `${emBadgeText} EM: ${est != null ? `estimate for ${label}, ${fmtNum(est)} EM` : `no estimate for ${label}`}` +
     (plannedEM > 0.01 ? `, ${fmtNum(plannedEM)} EM planned` : '');
 
   const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>) => {
@@ -1021,7 +1022,7 @@ function InitiativeRow({
               emBadgeClass
             }
           >
-            {emBadgeText}
+            {emBadgeText}{' '}
             <span className="text-[10px]">EM</span>
           </button>
         </td>
