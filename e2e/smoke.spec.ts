@@ -2946,8 +2946,27 @@ test('a first responder weeks mismatch keeps the field name and a separate sync 
   const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
   await expect(frWeeks).toHaveValue('0');
   await expect(frWeeks).toHaveAccessibleDescription('1 marked in plan — click to sync');
-  await dialog.getByRole('button', { name: '1 marked in plan — click to sync' }).click();
+  await dialog.getByRole('button', { name: '1 marked in plan — click to sync' }).focus();
+  await page.keyboard.press('Enter');
   await expect(frWeeks).toHaveValue('1');
+  // The hint is no longer a button, so focus moves to the field it describes.
+  await expect(frWeeks).toBeFocused();
+  await expect(frWeeks).toHaveAccessibleDescription('1 marked in plan');
+});
+
+test('Install defaults moves focus to the first new buffer', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Install defaults' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+  const install = dialog.getByRole('button', { name: 'Install defaults', exact: true });
+  await install.focus();
+  await page.keyboard.press('Enter');
+  await expect(install).toHaveCount(0);
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1', exact: true })).toBeFocused();
 });
 
 test('Show what fits tints over-capacity project rows instead of fading their text', async ({ page, request }) => {

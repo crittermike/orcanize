@@ -396,7 +396,15 @@ export function QuarterModal({
   const addBufferRef = useRef<HTMLButtonElement>(null);
   /** Index of a buffer just removed by its Remove button, so focus can move to the row that took its place. */
   const removedBufferAt = useRef<number | null>(null);
+  /** Set by Install defaults, whose button unmounts once the buffers exist. */
+  const installedDefaults = useRef(false);
   useEffect(() => {
+    if (installedDefaults.current) {
+      installedDefaults.current = false;
+      const first = bufferListRef.current?.querySelector<HTMLInputElement>('input');
+      (first ?? addBufferRef.current)?.focus();
+      return;
+    }
     if (removedBufferAt.current === null) return;
     const i = removedBufferAt.current;
     removedBufferAt.current = null;
@@ -509,7 +517,10 @@ export function QuarterModal({
               {quarter.buffers.length === 0 && (
                 <button
                   type="button"
-                  onClick={installDefaultBuffers}
+                  onClick={() => {
+                    installedDefaults.current = true;
+                    installDefaultBuffers();
+                  }}
                   className="inline-flex h-6 items-center gap-1 rounded-md border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 hover:bg-ink-50"
                 >
                   Install defaults
@@ -1286,7 +1297,11 @@ function NumberField({
           <button
             id={hintId}
             type="button"
-            onClick={onHintClick}
+            onClick={() => {
+              onHintClick();
+              // The hint stops being a button once synced; keep focus in the field it describes.
+              field.ref.current?.focus();
+            }}
             className={`mt-1 inline-flex cursor-pointer rounded text-left text-[11px] underline-offset-2 transition hover:underline ${hintColor}`}
           >
             {hint}
