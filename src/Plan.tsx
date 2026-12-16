@@ -63,6 +63,7 @@ import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncemen
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { matchSentinelPick } from './sentinelPick';
+import { useCloseOnScroll } from './useCloseOnScroll';
 import { findBareUrl, findMarkdownLink } from './noteLinks';
 import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
@@ -3321,6 +3322,8 @@ function ReleasesPopover(props: {
     setHeight(el.offsetHeight);
     el.querySelector('button')?.focus({ preventScroll: true });
   }, [props.rect]);
+  // A scroll moves the trigger away; hand focus back to it if it was in the list.
+  useCloseOnScroll(ref, () => onClose(!!ref.current?.contains(document.activeElement)));
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
@@ -4703,6 +4706,7 @@ function MilestoneMenu(props: {
   const { onClose } = props;
   const restoreRef = useRef(props.onRestoreFocus);
   restoreRef.current = props.onRestoreFocus;
+  useCloseOnScroll(ref, onClose);
 
   useEffect(() => {
     const menu = ref.current;
@@ -4825,6 +4829,7 @@ function ProjectPicker(props: {
   // Set when the picker closes because focus left it: the close runs during
   // focusout, before focus lands, so the cleanup below must not pull it back.
   const leftByFocus = useRef(false);
+  useCloseOnScroll(ref, props.onClose);
   // Hand focus back to the cell that opened the picker, unless the user has
   // already moved it somewhere else. Skip while the popup is still in the DOM:
   // StrictMode's dev-only effect cleanup runs then, not on a real close.
