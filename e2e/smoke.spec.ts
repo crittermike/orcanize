@@ -456,6 +456,7 @@ test('the new plan, project filter and iteration goal inputs have accessible nam
   await page.keyboard.type('Ship exports');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toHaveText('Ship exports');
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' }))
     .toHaveAttribute('title', 'Ship exports\nClick to edit iteration 2 goal');
   await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toHaveText('+ goal');
@@ -475,6 +476,7 @@ test('Escape in an iteration goal discards the edit in both orientations', async
   await page.keyboard.type('Ship exports');
   await page.locator('body').click({ position: { x: 1, y: 1 } });
   await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).not.toBeFocused();
   await expect.poll(async () => (await goals())[1]).toBe('Ship exports');
 
   for (const transposed of [false, true]) {
@@ -488,11 +490,19 @@ test('Escape in an iteration goal discards the edit in both orientations', async
     await page.keyboard.press('Escape');
     await expect(input).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toHaveText('Ship exports');
+    await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(input).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Edit iteration 2 goal: Ship exports' })).toBeFocused();
 
     await page.getByRole('button', { name: 'Add a goal for iteration 1' }).click();
     await page.keyboard.type('should be discarded');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toHaveText('+ goal');
+    await expect(page.getByRole('button', { name: 'Add a goal for iteration 1' })).toBeFocused();
   }
 
   await page.waitForTimeout(500);

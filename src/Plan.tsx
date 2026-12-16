@@ -2336,6 +2336,16 @@ function IterationGoal(props: {
   // Escape blurs the input, and blur commits synchronously before React
   // re-renders, so the cancel has to be visible to `commit` through a ref.
   const cancelledRef = useRef(false);
+  // Enter and Escape unmount the input, so focus goes back to the button
+  // instead of dropping to the page; other blurs leave focus where it went.
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const refocusButton = useRef(false);
+  useEffect(() => {
+    if (!editing && refocusButton.current) {
+      refocusButton.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [editing]);
   const commit = () => {
     const cancelled = cancelledRef.current;
     cancelledRef.current = false;
@@ -2358,9 +2368,15 @@ function IterationGoal(props: {
         onFocus={props.onTextFocus}
         onBlur={commit}
         onKeyDown={e => {
-          if (e.key === 'Enter' && !isImeEnter(e)) (e.currentTarget as HTMLInputElement).blur();
+          if (e.key === 'Enter' && !isImeEnter(e)) {
+            // Otherwise the Enter would also click the button focused below.
+            e.preventDefault();
+            refocusButton.current = true;
+            (e.currentTarget as HTMLInputElement).blur();
+          }
           if (e.key === 'Escape') {
             cancelledRef.current = true;
+            refocusButton.current = true;
             (e.currentTarget as HTMLInputElement).blur();
           }
         }}
@@ -2376,6 +2392,7 @@ function IterationGoal(props: {
   }
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={e => { e.stopPropagation(); setEditing(true); }}
       title={props.goal ? `${props.goal}\nClick to edit iteration ${props.iterationNumber} goal` : `Add a goal for iteration ${props.iterationNumber}`}
