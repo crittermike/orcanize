@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { csvField, exportAllocationCsv } from '../src/exportCsv.ts';
+import { csvField, exportAllocationCsv, noAllocationMessage } from '../src/exportCsv.ts';
 import type { PlanState } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -96,4 +96,10 @@ test('csvField quotes commas, quotes and newlines and defuses formulas', () => {
   assert.equal(csvField('a\nb'), '"a\nb"');
   assert.equal(csvField('=SUM(A1)'), "'=SUM(A1)");
   assert.equal(csvField('-1,2'), `"'-1,2"`);
+});
+
+test('noAllocationMessage names what the plan is missing', () => {
+  assert.equal(noAllocationMessage(state({ people: [] })), 'This plan has no people yet. Add a person, then download the allocation.');
+  assert.equal(noAllocationMessage(state({ iterations: [] })), 'This plan has no iterations yet. Add an iteration, then download the allocation.');
+  assert.equal(noAllocationMessage(state({ people: [], iterations: [] })), 'This plan has no people or iterations yet. Add both, then download the allocation.');
 });
