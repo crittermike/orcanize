@@ -8,14 +8,14 @@ export const reservedSlugMessage = (slug: string): string | null =>
   RESERVED_SLUGS.has(slug) ? `“${slug}” is reserved. Pick another URL.` : null;
 
 // Letters NFKD doesn't split into a base letter plus an accent, spelled out in ASCII.
-const ASCII_SPELLINGS: Record<string, string> = { ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th' };
+const ASCII_SPELLINGS: Record<string, string> = { ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i', ħ: 'h', ŧ: 't' };
 // Mirrors the server's slugify.
 export const slugify = (s: string) =>
   s
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[ßæøœłđðþ]/g, c => ASCII_SPELLINGS[c])
+    .replace(/[ßæøœłđðþıħŧ]/g, c => ASCII_SPELLINGS[c])
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, MAX_SLUG_LENGTH)
     .replace(/^-+|-+$/g, '') || 'plan';
