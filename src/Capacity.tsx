@@ -162,8 +162,12 @@ function BarRow({
                 left: `${seg.startPct}%`,
                 width: `${seg.pct}%`,
                 backgroundColor: seg.color,
+                // Over capacity: lighter stripes on the background only, so the dark ink keeps its contrast.
+                backgroundImage: seg.overCapacity
+                  ? 'repeating-linear-gradient(135deg, rgb(255 255 255 / 0.6) 0 4px, transparent 4px 8px)'
+                  : undefined,
                 color: inkFor(seg.color),
-                opacity: isDimmed ? 0.35 : seg.overCapacity ? 0.55 : 1,
+                opacity: isDimmed ? 0.35 : 1,
                 justifyContent: roomPct > 10 || split != null ? 'flex-start' : 'center',
               }}
             >
