@@ -94,6 +94,22 @@ test('Home keeps Recent plans edit times current while it stays open', async ({ 
   await expect(row).toContainText('Edited just now');
 });
 
+test('a keyboard-focused Recent plans row shows an inset focus ring the list cannot clip', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Focus ring' } })).json();
+  await page.route(/\/api\/plans(\?|$)/, route => route.fulfill({ json: [{ slug, name: 'Focus ring', updated_at: Date.now() }] }));
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.goto('/');
+  const row = page.getByRole('link', { name: /Focus ring/ });
+  await expect(row).toBeVisible();
+  await row.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(row).toBeFocused();
+  const shadow = await row.evaluate(el => getComputedStyle(el).boxShadow);
+  expect(shadow).toContain('inset');
+});
+
 test('Home announces Recent plans loading and load failures, again after a failed Retry', async ({ page }) => {
   let hold: Promise<void> | undefined;
   let requests = 0;
