@@ -104,7 +104,7 @@ function weekIterationId(weekId: string): string | null {
 const isRecord = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
 const hasStrings = (v: any, keys: string[]): boolean => isRecord(v) && keys.every(k => typeof v[k] === 'string');
 const hasId = (v: any): boolean => hasStrings(v, ['id']);
-/** The first item with each `id`, so a repeated person, project or iteration can't draw twice or count twice. */
+/** The first item with each `id`, so a repeated person, project, iteration or buffer can't draw twice or count twice. */
 const firstOfEachId = (items: any[]): any[] => {
   const seen = new Set<string>();
   return items.filter(v => !seen.has(v.id) && !!seen.add(v.id));
@@ -125,8 +125,8 @@ const NON_NEGATIVE_QUARTER_NUMBERS = ['engineers', 'weeksInQuarter', 'firstRespo
 
 /** Treat a quarter that isn't an object as absent, default missing or non-finite
  *  numbers, raise negative engineers / weeks / first-responder weeks to 0, give it a
- *  `buffers` array, drop buffers without a string id and label and a finite pct, clamp
- *  buffer pct to 0-100, and clear an engineers note or buffer notes that aren't strings.
+ *  `buffers` array, drop buffers without a string id and label and a finite pct, keep only
+ *  the first buffer with each id, clamp buffer pct to 0-100, and clear an engineers note or buffer notes that aren't strings.
  *  Returns the same object when nothing changes. */
 function repairQuarter(quarter: any): any {
   if (!isRecord(quarter)) return undefined;
@@ -146,8 +146,8 @@ function repairQuarter(quarter: any): any {
     fixed.buffers = [];
     changed = true;
   } else {
-    const buffers = quarter.buffers
-      .filter((b: any) => isRecord(b) && typeof b.id === 'string' && typeof b.label === 'string' && Number.isFinite(b.pct))
+    const buffers = firstOfEachId(quarter.buffers
+      .filter((b: any) => isRecord(b) && typeof b.id === 'string' && typeof b.label === 'string' && Number.isFinite(b.pct)))
       .map((b: any) => {
         const pct = Math.min(100, Math.max(0, b.pct));
         const badNote = b.note !== undefined && typeof b.note !== 'string';

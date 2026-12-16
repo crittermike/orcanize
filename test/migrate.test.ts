@@ -326,6 +326,16 @@ test('repairs a quarter so it has every number and only valid buffers', () => {
   assert.equal(migrateState(base()).quarter, undefined);
 });
 
+test('keeps only the first quarter buffer with each id', () => {
+  const pto = { id: 'b1', label: 'PTO', pct: 10 };
+  const quarter = { engineers: 4, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: 4 };
+  const s = migrateState(base({ quarter: { ...quarter, buffers: [pto, { id: 'b1', label: 'Oncall', pct: 15 }] } }));
+  assert.deepEqual(s.quarter!.buffers, [pto]);
+  assert.equal(deriveCapacity(s).bufferPctSum, 10);
+  const unique = { ...quarter, buffers: [pto, { id: 'b2', label: 'Oncall', pct: 15 }] };
+  assert.equal(migrateState(base({ quarter: unique })).quarter, unique);
+});
+
 test('clamps out-of-range quarter numbers and buffer percentages', () => {
   const s = migrateState(base({ quarter: { engineers: -5, weeksInQuarter: -1, firstResponderWeeks: -3, weeksPerEM: 4, buffers: [
     { id: 'b', label: 'Oncall', pct: 150 }, { id: 'c', label: 'Neg', pct: -20, note: 7 }, { id: 'd', label: 'Ok', pct: 10 },
