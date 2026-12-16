@@ -13,6 +13,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Two-week iterations with auto-computed working-week labels
 - Collapse an iteration to a narrow column that summarizes each person's projects for it
 - Duplicate an iteration: copies its goal, week notes and assignments to a new iteration at the end of the plan
+- Add a past iteration: the ⋯ menu's **Add → Past iteration** adds an iteration before the first one
 - People as rows or weeks as rows: swap the chart's orientation from the ⋯ menu
 - Dark mode
 - Drag-and-drop or click-to-pick assignment, to a whole project or one of its milestones
@@ -23,7 +24,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Quarter capacity planning: engineers, weeks, first-responder weeks and buffers give capacity vs. estimated demand, with a "show what fits" view
 - Scope tracking for projects linked to GitHub issues: milestones, scope creep, and finish forecasts (optional; needs a GitHub token)
 - Per-week notes (with markdown) and a goal for each iteration
-- Undo (Ctrl/Cmd+Z) / redo (Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y) of this tab's own edits (not while typing in a field), keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone, iteration or Quarter setup buffer, duplicating an iteration, descoping a project, or clearing the chart
+- Undo (Ctrl/Cmd+Z) / redo (Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y) of this tab's own edits (not while typing in a field), keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone, iteration or Quarter setup buffer, duplicating an iteration, descoping or restoring a project, or clearing the chart
 - Copy markdown: a stakeholder summary of the plan (capacity, quarter setup, committed, milestones and descoped projects)
 - Download release calendar (.ics): project and milestone ship dates as all-day calendar events
 - Download allocation (.csv): who works on what each week as a spreadsheet, one row per person and one column per week
