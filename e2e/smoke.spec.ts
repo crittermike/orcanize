@@ -818,6 +818,17 @@ test('pasting a list of names into a person adds a person per line in both orien
   await expect.poll(values).toEqual(['Person 1', 'Ada', 'Grace', 'Pat 3', 'Quinn']);
   await expect(names.nth(3)).toBeFocused();
   expect(await names.nth(3).evaluate((i: HTMLInputElement) => [i.selectionStart, i.selectionEnd])).toEqual([3, 3]);
+
+  // An edit that puts back the pre-paste text is still saved.
+  await names.nth(1).fill('Ada');
+  await paste(1, 'Adaa\nZed');
+  await expect.poll(values).toEqual(['Person 1', 'Adaa', 'Zed', 'Grace', 'Pat 3', 'Quinn']);
+  await names.nth(1).press('End');
+  await names.nth(1).press('Backspace');
+  await expect(names.nth(1)).toHaveValue('Ada');
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people.map((p: { name: string }) => p.name))
+    .toEqual(['Person 1', 'Ada', 'Zed', 'Grace', 'Pat 3', 'Quinn']);
 });
 
 test('removing a person by keyboard keeps focus in the chart in both orientations', async ({ page, request }) => {
