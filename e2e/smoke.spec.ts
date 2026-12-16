@@ -2536,6 +2536,82 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(menu).toBeFocused();
 });
 
+test('setting a password locks tabs in other browsers but not tabs in the browser that set it', async ({ page, request, context, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Two tabs' } })).json();
+  const sibling = await context.newPage();
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  for (const p of [page, sibling, other]) {
+    await p.goto(`/${slug}`);
+    await expect(p.locator('input[value="Person 1"]')).toBeVisible();
+  }
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await dialog.getByLabel('New password', { exact: true }).fill('hunter2');
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
+  await dialog.getByRole('button', { name: 'Set password' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(other.getByLabel('Password', { exact: true })).toBeVisible();
+  await expect(other.locator('input[value="Person 1"]')).toHaveCount(0);
+  await expect(page.getByTitle('Password-protected — click to change or remove')).toBeVisible();
+  // A tab in the same browser picks up the new token instead of removing it.
+  await expect(sibling.getByTitle('Password-protected — click to change or remove')).toBeVisible();
+  for (const p of [page, sibling]) {
+    await expect(p.getByLabel('Password', { exact: true })).toHaveCount(0);
+    await expect(p.locator('input[value="Person 1"]')).toBeVisible();
+  }
+  await page.reload();
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
+  await sibling.close();
+  await otherContext.close();
+});
+
+test('an edit sent just after the password changed is kept once the tab unlocks, without undoing later edits', async ({ page, request, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Edit in flight' } })).json();
+  let pageSide: import('@playwright/test').WebSocketRoute | null = null;
+  let heldClose: { code?: number; reason?: string } | null = null;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    const server = ws.connectToServer();
+    if (pageSide) return;
+    pageSide = ws;
+    // Hold the server's close so this tab sends an edit after the server revoked its socket.
+    server.onClose((code, reason) => { heldClose = { code, reason }; });
+  });
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  await expect.poll(() => heldClose?.code).toBe(4401);
+  await page.locator('input[value="Person 1"]').fill('Alice');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(400);
+  const saved = async () => (await (await request.get(`/api/plans/${slug}`, { headers: { authorization: `Bearer ${token}` } })).json()).state.people.map((p: { name: string }) => p.name);
+  expect(await saved()).toEqual(['Person 1', 'Person 2', 'Person 3']);
+
+  // Someone else edits the plan before this tab unlocks.
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  await other.goto(`/${slug}`);
+  await other.locator('input[type="password"]').fill('hunter2');
+  await other.getByRole('button', { name: 'Unlock' }).click();
+  await other.locator('input[value="Person 2"]').fill('Bob');
+  await other.keyboard.press('Tab');
+  await expect.poll(saved).toEqual(['Person 1', 'Bob', 'Person 3']);
+
+  await pageSide!.close({ code: heldClose!.code, reason: heldClose!.reason });
+  await page.locator('input[type="password"]').fill('hunter2');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.locator('input[value="Alice"]')).toBeVisible();
+  await expect(page.locator('input[value="Bob"]')).toBeVisible();
+  await expect.poll(saved).toEqual(['Alice', 'Bob', 'Person 3']);
+  await expect(other.locator('input[value="Alice"]')).toBeVisible();
+  await otherContext.close();
+});
+
 test('the password dialog closes on an unreadable success reply and shows Plan not found on a 404', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Odd replies' } })).json();
   const errors: string[] = [];
