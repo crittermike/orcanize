@@ -15,6 +15,27 @@ function addDaysISO(iso: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+/** `iso` (`YYYY-MM-DD`) moved by `days` calendar days, or null when the result
+ *  falls outside years 0001–9999, which no reader of a saved plan accepts (an
+ *  iteration starting there would be dropped with its assignments and notes). */
+export function shiftedDay(iso: string, days: number): string | null {
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d + days);
+  const year = date.getUTCFullYear();
+  if (!(year >= 1 && year <= 9999)) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(year).padStart(4, '0')}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+/** Day of the week of `iso` (0 = Sunday), by calendar days. */
+export function weekdayOf(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getUTCDay();
+}
+
 /** Moves iteration `id` to start on the Monday of `isoDate` and respaces the
  *  others two weeks apart around it. Returns `iterations` itself when the date
  *  is unreadable, the id is unknown, or the iteration already starts that week

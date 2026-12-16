@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeDateInput, currentWeekId, msUntilNextDay, startDateTitle, withIterationStart } from '../src/weeks.ts';
+import { completeDateInput, currentWeekId, msUntilNextDay, shiftedDay, startDateTitle, withIterationStart } from '../src/weeks.ts';
 
 const weeks = [
   { id: 'it0:0', startDate: '2026-10-12' },
@@ -90,4 +90,13 @@ test('startDateTitle writes the stored day out with its year, across DST and yea
   assert.equal(startDateTitle('2026-12-28'), 'Set start date (currently Mon, Dec 28, 2026)');
   assert.equal(startDateTitle('bad'), 'Set start date (currently bad)');
   assert.equal(startDateTitle('2026-02-30'), 'Set start date (currently 2026-02-30)');
+});
+
+test('shiftedDay moves by calendar days and gives null outside years 0001–9999', () => {
+  assert.equal(shiftedDay('2026-12-28', 14), '2027-01-11');
+  assert.equal(shiftedDay('0050-01-11', -14), '0049-12-28');
+  assert.equal(shiftedDay('9999-12-17', 14), '9999-12-31');
+  assert.equal(shiftedDay('9999-12-27', 14), null);
+  assert.equal(shiftedDay('0001-01-15', -14), '0001-01-01');
+  assert.equal(shiftedDay('0001-01-01', -14), null);
 });
