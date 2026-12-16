@@ -99,6 +99,7 @@ type State = {
 
 const PANEL_KEY = 'gantt-maker-panel-v1';
 const TRANSPOSED_KEY = 'gantt-maker-transposed-v1';
+const COPIED_MESSAGE = 'Copied!';
 
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1169,6 +1170,7 @@ function PlanView({
   // set up capacity, they probably want to see the over/under-capacity cut line.
   const [showWhatFits, setShowWhatFits] = useState<boolean>(() => !!state.quarter);
   const [copiedMd, setCopiedMd] = useState(false);
+  const [copiedMdStatus, setCopiedMdStatus] = useState('');
   const [markdownToCopy, setMarkdownToCopy] = useState<string | null>(null);
   const closeCopyMarkdown = useCallback(() => setMarkdownToCopy(null), []);
   const copiedMdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1235,10 +1237,12 @@ function PlanView({
     try {
       await navigator.clipboard.writeText(md);
       setCopiedMd(true);
+      setCopiedMdStatus(prev => repeatSafeStatus(prev, COPIED_MESSAGE));
       if (copiedMdTimer.current) clearTimeout(copiedMdTimer.current);
       copiedMdTimer.current = setTimeout(() => {
         copiedMdTimer.current = null;
         setCopiedMd(false);
+        setCopiedMdStatus(prev => clearedStatus(prev, COPIED_MESSAGE));
       }, 1800);
     } catch {
       // The clipboard is missing or denied: show the Markdown, selected, to copy by hand.
@@ -1482,7 +1486,7 @@ function PlanView({
           onFocus={onTextFocus}
           onBlur={onTitleBlur}
         />
-        <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
+        <span role="status" className="sr-only">{copiedMdStatus}</span>
         <span role="status" className="sr-only">{personMoveStatus}</span>
         <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
         <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>

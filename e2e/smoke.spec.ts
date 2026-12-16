@@ -1255,8 +1255,11 @@ test('Copy markdown announces Copied! and a second copy restarts its timer', asy
 
   await copy();
   await expect(status).toHaveCount(1);
+  expect(await status.textContent()).toBe('Copied!');
   await page.waitForTimeout(1000);
   await copy();
+  // The repeat copy changes the region's text so screen readers announce it again.
+  await expect.poll(() => status.textContent()).toBe('Copied!\u00a0');
   await page.waitForTimeout(1200);
   // 2.2 s after the first copy: the first copy's timer would have hidden it.
   await expect(status).toHaveCount(1);
