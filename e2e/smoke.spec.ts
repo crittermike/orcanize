@@ -2704,6 +2704,13 @@ test('password and new-plan errors are announced and point their field at the me
   await expect(page.getByRole('alert')).toHaveText('Name required');
   await expect(name).toHaveAccessibleDescription('Name required');
   await expect(createButton).toBeEnabled();
+
+  // Editing the name clears the error, which described the name that was submitted.
+  await name.press('End');
+  await name.press('!');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await expect(name).not.toHaveAttribute('aria-describedby');
 });
 
 test('iteration header controls name their iteration in both orientations', async ({ page, request }) => {

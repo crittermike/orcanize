@@ -109,7 +109,7 @@ export function Home() {
                 placeholder="e.g. Q4 Big Orca Plan"
                 value={name}
                 maxLength={MAX_PLAN_NAME_LENGTH}
-                onChange={e => setName(e.target.value)}
+                onChange={e => { setName(e.target.value); setError(null); }}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? 'new-plan-error' : undefined}
                 className="min-w-0 flex-1 rounded-lg border border-ink-200 bg-white px-3.5 py-2.5 text-[15px] outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
