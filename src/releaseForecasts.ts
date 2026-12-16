@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { analyzeScope, issueCompleted, releaseForecast, trackingFromHistory, type GitHubIssueRef, type ReleaseForecast, type ScopeAnalysis } from './scope';
-import { lastScope, onScopeStored, requestScope, scopeSourceFor, storeScope, useScopeConfig, type ScopeSource } from './scopeApi';
+import { lastScope, onScopeStored, replacesStoredScope, requestScope, scopeSourceFor, storeScope, useScopeConfig, type ScopeSource } from './scopeApi';
 import { chosenScenarios, demoScope } from './scopeDemo';
 import type { Project } from './types';
 
@@ -36,8 +36,10 @@ async function loadUntilFresh(slug: string, url: string) {
       await wait(1500);
       continue;
     }
-    storeScope(slug, url, res);
-    if (res.status !== 'ready' || !res.refreshing || polls >= MAX_POLLS) return;
+    // A failed poll keeps the ready scope already stored, and polling goes on.
+    const kept = !replacesStoredScope(lastScope(slug, url), res);
+    if (!kept) storeScope(slug, url, res);
+    if (polls >= MAX_POLLS || (!kept && (res.status !== 'ready' || !res.refreshing))) return;
     await wait(POLL_MS);
   }
 }
