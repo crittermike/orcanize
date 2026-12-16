@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, milestoneWeeks, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -403,4 +403,17 @@ test('estimate bar empty message asks for estimates once there are projects', ()
   assert.equal(estimateEmptyMessage(false, true), 'Set up the quarter to see capacity, then estimate projects.');
   assert.equal(estimateEmptyMessage(true, false), 'No estimates yet. Add projects below.');
   assert.equal(estimateEmptyMessage(false, false), 'Set up the quarter to see capacity, then add projects.');
+});
+
+test('milestoneWeeks skips milestone work in a person-week marked N/A', () => {
+  const assignments = [
+    { id: 'a1', personId: 'p1', weekId: 'it1:0', projectId: 'x', milestoneId: 'm1' },
+    { id: 'a2', personId: 'p1', weekId: 'it1:1', projectId: 'x', milestoneId: 'm1' },
+    { id: 'a3', personId: 'p1', weekId: 'it1:1', projectId: '__unavailable__' },
+    { id: 'a4', personId: 'p2', weekId: 'it1:1', projectId: 'x', milestoneId: 'm2' },
+    { id: 'a5', personId: 'p2', weekId: 'it1:1', projectId: 'y', milestoneId: 'm9' },
+    { id: 'a6', personId: 'p2', weekId: 'it1:0', projectId: 'x' },
+  ];
+  assert.deepEqual(milestoneWeeks(assignments, 'x'), { m1: 1, m2: 1 });
+  assert.deepEqual(milestoneWeeks(assignments, null), {});
 });

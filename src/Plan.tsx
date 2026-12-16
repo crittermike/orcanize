@@ -14,7 +14,7 @@ import {
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
-import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -1482,13 +1482,10 @@ function PlanView({
       setIsAddingProject(false);
     }
   }, [editingProjectId, editingProject]);
-  const assignedByMilestone = useMemo(() => {
-    const counts: Record<ID, number> = {};
-    for (const a of state.assignments) {
-      if (a.projectId === editingProjectId && a.milestoneId) counts[a.milestoneId] = (counts[a.milestoneId] ?? 0) + 1;
-    }
-    return counts;
-  }, [state.assignments, editingProjectId]);
+  const assignedByMilestone = useMemo(
+    () => milestoneWeeks(state.assignments, editingProjectId),
+    [state.assignments, editingProjectId],
+  );
 
   return (
     <>
