@@ -13,7 +13,7 @@ import {
 } from './Capacity';
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
-import { exportAllocationCsv } from './exportCsv';
+import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
@@ -1254,7 +1254,7 @@ function PlanView({
   const downloadAllocationCsv = useCallback(() => {
     const csv = exportAllocationCsv(state);
     if (csv === null) {
-      window.alert('This plan has no people or no iterations yet. Add both, then download the allocation.');
+      window.alert(noAllocationMessage(state));
       return;
     }
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
@@ -1266,7 +1266,11 @@ function PlanView({
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }, [state, slug]);
+  // The ref guards a second run before React re-renders; the state drives the menu item and status.
+  const startingNextQuarterRef = useRef(false);
+  const [startingNextQuarter, setStartingNextQuarter] = useState(false);
   const startNextQuarter = useCallback(async () => {
+    if (startingNextQuarterRef.current) return;
     const name = nextQuarterName(state.title);
     const ok = window.confirm(
       `Create "${name}" with this plan's people, projects and quarter setup?\n\n` +
@@ -1274,7 +1278,9 @@ function PlanView({
       (hasPassword ? 'The password is not copied, so anyone with the new plan\'s link can open it. ' : '') +
       'This plan stays unchanged.',
     );
-    if (!ok) return;
+    if (!ok || startingNextQuarterRef.current) return;
+    startingNextQuarterRef.current = true;
+    setStartingNextQuarter(true);
     try {
       const r = await fetch('/api/plans', {
         method: 'POST',
@@ -1287,6 +1293,8 @@ function PlanView({
       const { slug: nextSlug } = await r.json();
       navigate('/' + nextSlug);
     } catch (e) {
+      startingNextQuarterRef.current = false;
+      setStartingNextQuarter(false);
       // Network failures and unreadable success bodies get the generic line.
       window.alert(e instanceof CreatePlanError && e.message ? e.message : NEXT_QUARTER_FALLBACK);
     }
@@ -1453,6 +1461,7 @@ function PlanView({
         <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
         <span role="status" className="sr-only">{personMoveStatus}</span>
         <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
+        <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
@@ -1490,7 +1499,9 @@ function PlanView({
             { label: 'Copy markdown', icon: <IconClipboard />, onClick: copyMarkdown, title: 'Copy a markdown summary of the plan to share with stakeholders' },
             { label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' },
             { label: 'Download allocation (.csv)', icon: <IconDownload />, onClick: downloadAllocationCsv, title: 'Download who works on what each week as a spreadsheet' },
-            { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
+            startingNextQuarter
+              ? { label: 'Creating next quarter…', icon: <IconArrowRight />, onClick: startNextQuarter, disabled: true, title: 'Creating the next quarter’s plan' }
+              : { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
@@ -1863,9 +1874,9 @@ function IconToolbarButton(props: {
 }
 
 type OverflowItem =
-  | { divider: true; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; icon?: undefined; sectionLabel?: undefined }
-  | { divider?: false; sectionLabel?: undefined; label: string; onClick: () => void; title?: string; danger?: boolean; icon?: React.ReactNode }
-  | { sectionLabel: string; divider?: undefined; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; icon?: undefined };
+  | { divider: true; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; icon?: undefined; sectionLabel?: undefined }
+  | { divider?: false; sectionLabel?: undefined; label: string; onClick: () => void; title?: string; danger?: boolean; disabled?: boolean; icon?: React.ReactNode }
+  | { sectionLabel: string; divider?: undefined; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; icon?: undefined };
 
 /* Compact 14×14 line icons used in the overflow menu. */
 const iconSvg = (path: React.ReactNode) => (
@@ -1985,10 +1996,13 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
                 key={i}
                 type="button"
                 title={item.title}
+                disabled={item.disabled}
                 onClick={() => { setOpen(false); btnRef.current?.focus(); item.onClick?.(); }}
                 className={
                   'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition ' +
-                  (item.danger
+                  (item.disabled
+                    ? 'cursor-default text-ink-400'
+                    : item.danger
                     ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50'
                     : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900')
                 }
