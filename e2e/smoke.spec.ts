@@ -778,6 +778,53 @@ test('chart cells open the project picker from the keyboard in both orientations
   await expect(filter).toBeFocused();
 });
 
+test('an N/A cell takes no new work from clicks, keys or drops, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const state = {
+    title: 'N/A cells',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', driId: null }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'na', personId: 'p1', weekId: 'i1:0', projectId: '__unavailable__' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'N/A cells', state } })).json();
+  const assignments = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments;
+
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const cell = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]');
+    await expect(cell).toHaveAttribute('aria-label', /^Not on the team: Ada, week of /);
+    await expect(cell).not.toHaveAttribute('title', /add a project/i);
+
+    await cell.click({ position: { x: 4, y: 4 } });
+    await expect(filter).toBeHidden();
+    await cell.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press(' ');
+    await expect(filter).toBeHidden();
+
+    const dataTransfer = await page.evaluateHandle(() => {
+      const dt = new DataTransfer();
+      dt.setData('application/x-project', 'x');
+      return dt;
+    });
+    await cell.dispatchEvent('dragover', { dataTransfer });
+    await expect(cell.getByText('drop here')).toHaveCount(0);
+    await cell.dispatchEvent('drop', { dataTransfer });
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  }
+  expect(await assignments()).toHaveLength(1);
+
+  await page.getByRole('button', { name: /^Remove N\/A status for Ada/ }).click();
+  await expect(page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]')).toHaveAttribute('aria-label', /^Add a project for Ada/);
+  await expect.poll(assignments).toHaveLength(0);
+});
+
 test('the project picker and Projects panel point to the Descoped drawer when every project is descoped, in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'All descoped' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();
