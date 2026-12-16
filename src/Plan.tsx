@@ -360,7 +360,7 @@ function PlanNotFound({ slug }: { slug: string }) {
         </p>
         <a
           href="/"
-          className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+          className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98]"
           onClick={(e) => {
             if (!isPlainLeftClick(e)) return;
             e.preventDefault();
@@ -448,7 +448,7 @@ function UnlockPrompt({
         <button
           type="submit"
           disabled={submitting || !pw}
-          className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? 'Unlocking…' : 'Unlock'}
         </button>
@@ -2242,8 +2242,8 @@ function PasswordDialog(props: {
             className={
               'inline-flex h-9 items-center rounded-lg px-4 text-[12.5px] font-semibold text-[#fff] shadow-sm transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 ' +
               (accent === 'rose'
-                ? 'bg-rose-600 hover:bg-rose-700'
-                : 'bg-brand-600 hover:bg-brand-700')
+                ? 'bg-rose-600 hover:bg-[#be123c]'
+                : 'bg-brand-600 hover:bg-[#6d28d9]')
             }
           >
             {submitting

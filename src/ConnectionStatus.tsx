@@ -36,7 +36,7 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
         <p className="mt-2 text-[13px] text-ink-500">Check your connection and try again.</p>
         <div className="mt-5 flex items-center justify-center gap-2">
         <button
-          className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+          className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98]"
           onClick={onRetry}
         >
           Retry
