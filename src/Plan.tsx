@@ -1309,34 +1309,44 @@ function PlanView({
     }
   }, [state, hasPassword]);
   const changeUrl = useCallback(async () => {
-    const input = window.prompt(
-      'Change this plan’s URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):',
-      slug,
-    );
-    if (input === null || input.trim().toLowerCase() === slug) return;
-    const newSlug = parseSlugInput(input);
-    if (newSlug === null) {
-      window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
-      return;
-    }
-    const reserved = reservedSlugMessage(newSlug);
-    if (reserved) {
-      window.alert(reserved);
-      return;
-    }
-    const result = await renameSlug(newSlug);
-    if (!result.ok) {
-      // The plan is gone from this URL; the Plan not found screen explains it.
-      if (result.error === 'missing') return;
-      window.alert(
-        result.error === 'slug_exists' ? 'That URL is already in use.'
-          : result.error === 'invalid_slug' ? 'Use lowercase letters, numbers, and hyphens, up to 80 characters.'
-          : result.error === 'auth_required' ? 'Unlock this plan before changing its URL.'
-          : 'Could not change the plan URL. Try again.',
+    // After a rejected slug the prompt reopens with what was typed, so it can be fixed.
+    let suggested = slug;
+    for (;;) {
+      const input = window.prompt(
+        'Change this plan’s URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):',
+        suggested,
       );
+      if (input === null) return;
+      suggested = input.trim().toLowerCase();
+      if (suggested === slug) return;
+      const newSlug = parseSlugInput(input);
+      if (newSlug === null) {
+        window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+        continue;
+      }
+      const reserved = reservedSlugMessage(newSlug);
+      if (reserved) {
+        window.alert(reserved);
+        continue;
+      }
+      const result = await renameSlug(newSlug);
+      if (!result.ok) {
+        // The plan is gone from this URL; the Plan not found screen explains it.
+        if (result.error === 'missing') return;
+        if (result.error === 'slug_exists' || result.error === 'invalid_slug') {
+          window.alert(result.error === 'slug_exists' ? 'That URL is already in use.'
+            : 'Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+          continue;
+        }
+        window.alert(
+          result.error === 'auth_required' ? 'Unlock this plan before changing its URL.'
+            : 'Could not change the plan URL. Try again.',
+        );
+        return;
+      }
+      replaceSlug(newSlug);
       return;
     }
-    replaceSlug(newSlug);
   }, [renameSlug, slug]);
   useEffect(() => {
     try { localStorage.setItem(TRANSPOSED_KEY, transposed ? '1' : '0'); } catch {}
