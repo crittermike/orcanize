@@ -399,13 +399,18 @@ export function usePlan(slug: string | null): UsePlan {
   // Another tab in this browser saved a token (unlocked or set the password): use it.
   useEffect(() => {
     if (!slug || !passwordRequired) return;
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== tokenKey(slug) || !e.newValue || e.newValue === tokenRef.current) return;
-      tokenRef.current = e.newValue;
+    const adopt = (token: string | null) => {
+      if (!token || token === tokenRef.current) return;
+      tokenRef.current = token;
       setPasswordRequired(false);
       setReloadKey(k => k + 1);
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === tokenKey(slug)) adopt(e.newValue);
+    };
     window.addEventListener('storage', onStorage);
+    // It may have been stored after this tab's 401 but before this listener was added.
+    adopt(readToken(slug));
     return () => window.removeEventListener('storage', onStorage);
   }, [slug, passwordRequired]);
 
