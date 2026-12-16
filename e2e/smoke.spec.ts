@@ -1713,6 +1713,33 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`the Projects panel's estimate badge EM suffix is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'EM suffix contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'x', name: 'Exports', color: 'blue', priority: 1 },
+        { id: 'y', name: 'Imports', color: 'green', priority: 2, estimateEM: 0.1 },
+        { id: 'z', name: 'Search', color: 'red', priority: 3, estimateEM: 2 },
+      ],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'y' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'EM suffix contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    // No estimate, planned over estimate, and a plain estimate.
+    for (const name of ['Estimate for Exports: none', /^Estimate for Imports: 0\.1 EM, /, 'Estimate for Search: 2 EM']) {
+      const suffix = page.getByRole('button', { name, exact: true }).locator('span', { hasText: 'EM' });
+      await expect(suffix).toBeVisible();
+      expect(await suffix.evaluate(n => Number(getComputedStyle(n).opacity))).toBe(1);
+      await expect.poll(async () => (await suffix.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+  });
+}
+
+for (const dark of [false, true]) {
   test(`descoped drawer rows are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Descoped contrast',
