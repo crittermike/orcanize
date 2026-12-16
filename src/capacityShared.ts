@@ -153,6 +153,17 @@ export function descopedTitle(p: Pick<Project, 'name' | 'estimateEM'>): string {
   return p.estimateEM != null ? `${name} — ${fmtNum(p.estimateEM)} EM` : name;
 }
 
+export function estimateEmptyMessage(hasConfiguredQuarter: boolean, hasActiveProjects: boolean): string {
+  if (hasActiveProjects) {
+    return hasConfiguredQuarter
+      ? 'No estimates yet. Set one on a project below.'
+      : 'Set up the quarter to see capacity, then estimate projects.';
+  }
+  return hasConfiguredQuarter
+    ? 'No estimates yet. Add projects below.'
+    : 'Set up the quarter to see capacity, then add projects.';
+}
+
 export type BarSegment = {
   id: string;
   name: string;

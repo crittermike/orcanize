@@ -1830,12 +1830,13 @@ for (const dark of [false, true]) {
     await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
 
     await page.goto(`/${slug}`);
-    const empty = page.getByText('Set up the quarter to see capacity, then add projects.').first();
+    const empty = page.getByText('Set up the quarter to see capacity, then estimate projects.').first();
     const untitled = page.locator('span.italic', { hasText: /^Untitled project$/ });
     for (const el of [empty, untitled]) {
       await expect(el).toBeVisible();
       await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
     }
+    await expect(page.getByRole('button', { name: /^Estimate:/ })).toHaveAccessibleDescription('Set up the quarter to see capacity, then estimate projects.');
   });
 }
 
