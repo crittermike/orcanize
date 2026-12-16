@@ -922,6 +922,45 @@ test('an N/A cell takes no new work from clicks, keys or drops, in both orientat
   await expect.poll(assignments).toHaveLength(0);
 });
 
+test('the project picker closes when a collaborator removes its person, in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Removed under picker' } })).json();
+  const sendState = (mutate: (state: any) => any) => request.get(`/api/plans/${slug}`)
+    .then(r => r.json())
+    .then(({ state }) => page.evaluate(
+      ({ slug, next }) =>
+        new Promise<void>((resolve, reject) => {
+          const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+          ws.onmessage = e => {
+            if (JSON.parse(e.data).type !== 'hello') return;
+            ws.send(JSON.stringify({ type: 'update', state: next }));
+            ws.close();
+            resolve();
+          };
+          ws.onerror = () => reject(new Error('ws error'));
+        }),
+      { slug, next: mutate(state) },
+    ));
+
+  await page.goto(`/${slug}`);
+  await sendState(state => ({ ...state, projects: [{ id: 'a', name: 'Alpha', color: 'blue', driId: null }] }));
+  await expect(page.getByRole('button', { name: 'Alpha' }).first()).toBeVisible();
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+
+  for (const [transposed, name] of [[false, 'Person 1'], [true, 'Person 2']] as const) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.getByRole('cell', { name: new RegExp(`^Add a project for ${name}, week of `) }).first().click();
+    await expect(filter).toBeFocused();
+    await sendState(state => ({ ...state, people: state.people.filter((p: any) => p.name !== name) }));
+    await expect(page.getByRole('button', { name: `Remove ${name}` })).toHaveCount(0);
+    await expect(filter).toBeHidden();
+  }
+  await page.waitForTimeout(300);
+  expect((await (await request.get(`/api/plans/${slug}`)).json()).state.assignments).toEqual([]);
+});
+
 test('the project picker and Projects panel point to the Descoped drawer when every project is descoped, in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'All descoped' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();

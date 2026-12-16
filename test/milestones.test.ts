@@ -207,7 +207,7 @@ test('setAssignmentMilestone moves an assignment, or merges it into an identical
 
 test('adding or moving an assignment that changes nothing returns the same plan', () => {
   const s = {
-    title: 'T', people: [], iterations: [],
+    title: 'T', people: [{ id: 'u1', name: 'A' }, { id: 'u2', name: 'B' }], iterations: [{ id: 'w', startDate: '2026-01-05' }],
     projects: [{ id: 'p', name: 'P', color: 'blue' }],
     assignments: [{ id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' }],
   } as unknown as PlanState;
@@ -223,13 +223,27 @@ test('adding or moving an assignment that changes nothing returns the same plan'
 
 test('moving an assignment onto the same slot merges it', () => {
   const s = {
-    title: 'T', people: [], iterations: [], projects: [],
+    title: 'T', people: [{ id: 'u1', name: 'A' }, { id: 'u2', name: 'B' }], iterations: [{ id: 'w', startDate: '2026-01-05' }], projects: [],
     assignments: [
       { id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' },
       { id: 'a2', personId: 'u2', weekId: 'w:0', projectId: 'p' },
     ],
   } as unknown as PlanState;
   assert.deepEqual(withAssignmentMoved(s, 'a1', 'u2', 'w:0').assignments.map(a => a.id), ['a2']);
+});
+
+test('adding or moving an assignment to a person or week no longer in the plan returns the same plan', () => {
+  const s = {
+    title: 'T', people: [{ id: 'u1', name: 'A' }], iterations: [{ id: 'w', startDate: '2026-01-05' }],
+    projects: [{ id: 'p', name: 'P', color: 'blue' }],
+    assignments: [{ id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' }],
+  } as unknown as PlanState;
+  assert.equal(withAssignmentAdded(s, { personId: 'gone', weekId: 'w:1', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'removed:1', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:7', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentMoved(s, 'a1', 'gone', 'w:1'), s);
+  assert.equal(withAssignmentMoved(s, 'a1', 'u1', 'removed:0'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p' }, 'n').assignments.length, 2);
 });
 
 test('picker filter matches the "Untitled …" labels of blank names', () => {
