@@ -1767,6 +1767,7 @@ function PlanView({
               {descopedInitiatives.length > 0 && (
                 <DescopedDrawer
                   descoped={descopedInitiatives}
+                  descopedEM={cap.descopedEM}
                   restoreInitiative={id => removeDescoped('restore', id)}
                   removeInitiative={id => removeDescoped('delete', id)}
                 />
