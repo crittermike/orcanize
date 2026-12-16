@@ -1595,6 +1595,48 @@ test('"Back to plans" on the Plan not found screen is a link that opens in a new
   await expect(page).toHaveTitle('Orcanize');
 });
 
+test('a failed unlock or password change submitted from its button puts focus back in the field', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Failed submit focus' } })).json();
+  await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } });
+  await page.goto(`/${slug}`);
+  const pw = page.getByLabel('Password', { exact: true });
+  await pw.fill('wrong');
+  await page.getByRole('button', { name: 'Unlock' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('Wrong password.');
+  await expect(pw).toBeFocused();
+  await page.keyboard.type('hunter2');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  // The tab's unlock token would authorize the change, so make the server reject it.
+  await page.route(`**/api/plans/${slug}/password`, route =>
+    route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"auth_required"}' }));
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Change password' }).click();
+  const change = page.getByRole('dialog', { name: 'Change password' });
+  await change.getByLabel('Current password', { exact: true }).fill('nope');
+  await change.getByLabel('New password', { exact: true }).fill('hunter3');
+  await change.getByLabel('Confirm new password', { exact: true }).fill('hunter3');
+  await change.getByRole('button', { name: 'Change password' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(change.getByRole('alert')).toHaveText('Current password is incorrect.');
+  await expect(change.getByLabel('Current password', { exact: true })).toBeFocused();
+});
+
+test('a failed Create plan submitted from its button puts focus back in the name field', async ({ page }) => {
+  await page.route('**/api/plans', route => route.request().method() === 'POST'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"server_error"}' })
+    : route.continue());
+  await page.goto('/');
+  const name = page.getByLabel('Create a new plan');
+  await name.fill('Will fail');
+  await page.getByRole('button', { name: 'Create plan' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#new-plan-error')).toBeVisible();
+  await expect(name).toBeFocused();
+});
+
 test('the tab title names an untitled plan, the unlock screen and Plan not found', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Tab title' } })).json();
   await page.goto(`/${slug}`);
