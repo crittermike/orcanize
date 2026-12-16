@@ -2142,7 +2142,7 @@ function PasswordDialog(props: {
   const title = mode === 'set' ? 'Set a password' : mode === 'change' ? 'Change password' : 'Remove password';
   const accent = mode === 'remove' ? 'rose' : 'brand';
 
-  const dialogRef = useRef<HTMLFormElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   useModalFocus(dialogRef);
   // Focus the first field after useModalFocus has recorded the opener, so
@@ -2201,15 +2201,15 @@ function PasswordDialog(props: {
       className="fixed inset-0 z-[100] flex items-center justify-center bg-backdrop/40 dark:bg-backdrop/60 p-6 backdrop-blur-sm"
       onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}
     >
-      <form
+      <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="password-dialog-title"
         tabIndex={-1}
-        onSubmit={submit}
         className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-backdrop/30 outline-none"
       >
+        <form onSubmit={submit}>
         <h2 id="password-dialog-title" className="text-[16px] font-semibold text-ink-900">{title}</h2>
         {mode === 'set' && (
           <p className="mt-1 text-[12.5px] text-ink-500">
@@ -2297,7 +2297,8 @@ function PasswordDialog(props: {
               : (mode === 'set' ? 'Set password' : mode === 'change' ? 'Change password' : 'Remove password')}
           </button>
         </div>
-      </form>
+        </form>
+      </div>
     </div>
   );
 }
