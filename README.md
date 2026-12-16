@@ -12,6 +12,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Project and milestone release dates, listed under each week's date like calendar events (a week with more than three shows the first two and folds the rest into "+N more"); a release turns amber when its scope forecast is at risk, or red with the forecast finish when it's late
 - Two-week iterations with auto-computed working-week labels
 - Collapse an iteration to a narrow column that summarizes each person's projects for it
+- Duplicate an iteration: copies its goal, week notes and assignments to a new iteration at the end of the plan
 - People as rows or weeks as rows: swap the chart's orientation from the ⋯ menu
 - Dark mode
 - Drag-and-drop or click-to-pick assignment, to a whole project or one of its milestones
