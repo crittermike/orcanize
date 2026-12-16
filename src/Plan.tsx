@@ -1967,6 +1967,17 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
+  // Indexes of items whose label still doesn't fit (e.g. at a larger font size); their tooltip leads with the full label.
+  const [cutLabels, setCutLabels] = useState<ReadonlySet<number>>(() => new Set());
+
+  useLayoutEffect(() => {
+    if (!open || !popRef.current) return;
+    const cut = new Set<number>();
+    popRef.current.querySelectorAll<HTMLElement>('[data-menu-label]').forEach(span => {
+      if (span.scrollWidth > span.clientWidth) cut.add(Number(span.dataset.menuLabel));
+    });
+    setCutLabels(prev => (prev.size === cut.size && [...cut].every(i => prev.has(i)) ? prev : cut));
+  }, [open, props.items]);
 
   useEffect(() => {
     if (!open) return;
@@ -2012,7 +2023,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
       {open && (
         <div
           ref={popRef}
-          className="anim-pop-in absolute right-0 top-9 z-50 w-60 overflow-hidden rounded-xl border border-ink-200 bg-white py-1.5 shadow-xl shadow-backdrop/10"
+          className="anim-pop-in absolute right-0 top-9 z-50 w-68 max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-ink-200 bg-white py-1.5 shadow-xl shadow-backdrop/10"
         >
           {props.items.map((item, i) => {
             if (item.divider) return <div key={i} className="my-1 border-t border-ink-100" />;
@@ -2027,7 +2038,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
               <button
                 key={i}
                 type="button"
-                title={item.title}
+                title={cutLabels.has(i) ? (item.title ? `${item.label}\n${item.title}` : item.label) : item.title}
                 disabled={item.disabled}
                 onClick={() => { setOpen(false); btnRef.current?.focus(); item.onClick?.(); }}
                 className={
@@ -2043,7 +2054,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
                 <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-ink-500" aria-hidden>
                   {item.icon}
                 </span>
-                <span className="flex-1 truncate">{item.label}</span>
+                <span className="flex-1 truncate" data-menu-label={i}>{item.label}</span>
               </button>
             );
           })}
