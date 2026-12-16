@@ -1761,6 +1761,24 @@ for (const dark of [false, true]) {
   });
 }
 
+for (const dark of [false, true]) {
+  test(`Unlock and Back to plans hover to dark violet in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Hover contrast' } })).json();
+    await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } });
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    const unlock = page.getByRole('button', { name: 'Unlock' });
+    await unlock.hover();
+    await expect(unlock).toHaveCSS('background-color', 'rgb(109, 40, 217)');
+
+    await page.goto('/no-such-plan-hover');
+    const back = page.getByRole('link', { name: '← Back to plans' });
+    await back.hover();
+    await expect(back).toHaveCSS('background-color', 'rgb(109, 40, 217)');
+  });
+}
+
 const contrast = (el: Element) => {
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const parse = (c: string) => {
