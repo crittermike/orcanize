@@ -29,6 +29,7 @@ import {
   noReleasesMessage,
   sameSlot,
   setAssignmentMilestone as setAssignmentMilestoneInState,
+  isChartCell,
   withAssignmentAdded,
   withAssignmentMoved,
   type ScheduledRelease,
@@ -2597,6 +2598,10 @@ function Chart(props: {
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
+  const pickerCellGone = !!picker && !isChartCell(state, picker.personId, picker.weekId);
+  useEffect(() => {
+    if (pickerCellGone) setPicker(null);
+  }, [pickerCellGone]);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
       iter,
@@ -3055,7 +3060,7 @@ function Chart(props: {
         </tbody>
       </table>
 
-      {picker && (
+      {picker && !pickerCellGone && (
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
@@ -3696,6 +3701,10 @@ function ChartTransposed(props: {
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
+  const pickerCellGone = !!picker && !isChartCell(state, picker.personId, picker.weekId);
+  useEffect(() => {
+    if (pickerCellGone) setPicker(null);
+  }, [pickerCellGone]);
   const iterationRows = useMemo(
     () => state.iterations.map((iter, idx) => ({
       iter,
@@ -4184,7 +4193,7 @@ function ChartTransposed(props: {
         </tbody>
       </table>
 
-      {picker && (
+      {picker && !pickerCellGone && (
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
