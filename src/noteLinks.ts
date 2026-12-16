@@ -31,19 +31,21 @@ const count = (s: string, c: string) => s.split(c).length - 1;
 
 /** The first bare http(s) or www. URL in `s`, without trailing punctuation or an unbalanced closing `)`. */
 export function findBareUrl(s: string): LinkMatch | null {
-  const m = /(https?:\/\/[^\s<>"'\]]+|www\.[^\s<>"'\]]+)/.exec(s);
-  if (!m) return null;
-  let url = m[1];
-  for (;;) {
-    if (/[.,;:!?]$/.test(url)) url = url.slice(0, -1);
-    else if (url.endsWith(')') && count(url, ')') > count(url, '(')) url = url.slice(0, -1);
-    else break;
+  const re = /(https?:\/\/[^\s<>"'\]]+|www\.[^\s<>"'\]]+)/g;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    let url = m[1];
+    for (;;) {
+      if (/[.,;:!?]$/.test(url)) url = url.slice(0, -1);
+      else if (url.endsWith(')') && count(url, ')') > count(url, '(')) url = url.slice(0, -1);
+      else break;
+    }
+    if (!/^(https?:\/\/|www\.)./.test(url)) continue;
+    return {
+      start: m.index,
+      end: m.index + url.length,
+      label: url,
+      href: url.startsWith('http') ? url : `https://${url}`,
+    };
   }
-  if (!/^(https?:\/\/|www\.)./.test(url)) return null;
-  return {
-    start: m.index,
-    end: m.index + url.length,
-    label: url,
-    href: url.startsWith('http') ? url : `https://${url}`,
-  };
+  return null;
 }

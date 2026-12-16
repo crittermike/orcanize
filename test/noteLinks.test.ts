@@ -31,3 +31,8 @@ test('findBareUrl still trims trailing punctuation and adds https to www links',
   assert.deepEqual(findBareUrl('www.example.com!'), { start: 0, end: 15, label: 'www.example.com', href: 'https://www.example.com' });
   assert.equal(findBareUrl('no links here'), null);
 });
+
+test('findBareUrl skips an empty candidate and finds a later URL on the line', () => {
+  assert.equal(findBareUrl('Use https://... as a placeholder; docs at https://example.com/docs')?.href, 'https://example.com/docs');
+  assert.equal(findBareUrl('just https://...'), null);
+});
