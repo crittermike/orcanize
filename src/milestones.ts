@@ -63,6 +63,12 @@ export function sanitizeMilestones(raw: unknown): Milestone[] | undefined {
 
 /** Clear milestone references that no longer point at a milestone of the assignment's project. */
 export function pruneMilestoneRefs(assignments: Assignment[], projects: Project[]): Assignment[] {
+  const out = clearStaleMilestoneRefs(assignments, projects);
+  return out === assignments ? assignments : dedupeSlots(out);
+}
+
+/** `pruneMilestoneRefs` without the slot dedupe: the same array when every reference is valid. */
+export function clearStaleMilestoneRefs(assignments: Assignment[], projects: Project[]): Assignment[] {
   const valid = new Map(projects.map(p => [p.id, new Set((p.milestones ?? []).map(m => m.id))]));
   let changed = false;
   const out = assignments.map(a => {
@@ -72,14 +78,31 @@ export function pruneMilestoneRefs(assignments: Assignment[], projects: Project[
     const { milestoneId: _drop, ...rest } = a;
     return rest;
   });
-  return changed ? dedupeSlots(out) : assignments;
+  return changed ? out : assignments;
+}
+
+const slotKey = (a: Assignment): string => `${a.personId}\0${a.weekId}\0${a.projectId}\0${a.milestoneId ?? ''}`;
+
+/** Keep the first assignment with each `id` and in each slot, reserving an id and a slot only for an assignment
+ *  that is kept, so dropping a repeated id doesn't also drop a later chip in that chip's slot. */
+export function dedupeIdsAndSlots(assignments: Assignment[]): Assignment[] {
+  const ids = new Set<string>();
+  const slots = new Set<string>();
+  const out = assignments.filter(a => {
+    const key = slotKey(a);
+    if (ids.has(a.id) || slots.has(key)) return false;
+    ids.add(a.id);
+    slots.add(key);
+    return true;
+  });
+  return out.length === assignments.length ? assignments : out;
 }
 
 /** Keep the first assignment in each person/week/project/milestone slot; the same array when none repeat. */
 export function dedupeSlots(assignments: Assignment[]): Assignment[] {
   const seen = new Set<string>();
   const out = assignments.filter(a => {
-    const key = `${a.personId}\0${a.weekId}\0${a.projectId}\0${a.milestoneId ?? ''}`;
+    const key = slotKey(a);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
