@@ -105,8 +105,9 @@ const insertPlan = db.prepare(
   'INSERT INTO plans (slug, name, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
 );
 const updatePlan = db.prepare(
-  // A blank name keeps the stored one, so a stale socket can't revert a rename.
-  "UPDATE plans SET state = ?, name = COALESCE(NULLIF(?, ''), name), updated_at = ? WHERE slug = ?",
+  // A null name (the update's title is missing or not a string) keeps the stored one;
+  // a blank string is a cleared title and is saved as the blank name.
+  'UPDATE plans SET state = ?, name = COALESCE(?, name), updated_at = ? WHERE slug = ?',
 );
 const updatePlanPassword = db.prepare(
   'UPDATE plans SET password_hash = ?, password_version = password_version + 1, updated_at = ? WHERE slug = ?',
@@ -644,7 +645,7 @@ server.on('upgrade', (req, socket, head) => {
       const state = withoutMalformedIterations(msg.state);
       if (isPlanState(state)) {
         const title = state.title;
-        const name = typeof title === 'string' ? cutName(title) : '';
+        const name = typeof title === 'string' ? cutName(title) : null;
         const target = ws._slug;
         const { changes } = target
           ? updatePlan.run(JSON.stringify(state), name, Date.now(), target)
