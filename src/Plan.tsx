@@ -863,7 +863,9 @@ function PlanView({
     }));
   };
   const restoreProject = (id: ID) => {
+    const proj = stateRef.current.projects.find(p => p.id === id);
     pushUndo();
+    showUndoToast(`Restored ${toastName(proj?.name, 'Untitled project')}`);
     setState(s => ({ ...s, projects: restoreProjectInList(s.projects, id) }));
   };
   const moveProjectToIndex = (id: ID, targetIndex: number) => {
