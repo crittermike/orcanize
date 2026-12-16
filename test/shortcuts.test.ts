@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyShortcut, isApplePlatform, shortcutKey, undoShortcuts } from '../src/shortcuts.ts';
+import { copyShortcut, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from '../src/shortcuts.ts';
 
 test('isApplePlatform recognizes Apple platforms only', () => {
   for (const p of ['MacIntel', 'macOS', 'iPhone', 'iPad']) assert.equal(isApplePlatform(p), true, p);
@@ -36,4 +36,19 @@ test('shortcutKey uses the typed Latin letter, else the physical key', () => {
   assert.equal(shortcutKey({ key: 'ζ', code: 'KeyZ' }), 'z');
   assert.equal(shortcutKey({ key: 'ז', code: 'KeyZ' }), 'z');
   assert.equal(shortcutKey({ key: 'Enter', code: 'Enter' }), 'enter');
+});
+
+test('isTextEntryTarget skips only fields that take text', () => {
+  for (const type of ['text', 'number', 'date', 'search', 'url', 'email', 'password', undefined]) {
+    assert.equal(isTextEntryTarget({ tagName: 'INPUT', type }), true, String(type));
+  }
+  for (const type of ['checkbox', 'radio', 'range', 'button', 'submit', 'color', 'file']) {
+    assert.equal(isTextEntryTarget({ tagName: 'INPUT', type }), false, type);
+  }
+  assert.equal(isTextEntryTarget({ tagName: 'TEXTAREA' }), true);
+  assert.equal(isTextEntryTarget({ tagName: 'SELECT' }), true);
+  assert.equal(isTextEntryTarget({ tagName: 'DIV', isContentEditable: true }), true);
+  assert.equal(isTextEntryTarget({ tagName: 'BUTTON' }), false);
+  assert.equal(isTextEntryTarget({ tagName: 'DIV' }), false);
+  assert.equal(isTextEntryTarget(null), false);
 });

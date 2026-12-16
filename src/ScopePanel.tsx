@@ -626,7 +626,7 @@ const established = (s: ScopeSummary) =>
   s.status === 'converging' || s.status === 'not-converging' || s.status === 'no-progress';
 
 function CreepCell({ summary: s }: { summary: ScopeSummary }) {
-  if (!established(s) || !s.pace) return <span className="text-ink-300">—</span>;
+  if (!established(s) || !s.pace) return <span className="text-ink-500">—</span>;
   const tone = creepTone(s);
   const { completionRate, creepRate } = s.pace;
   const ratio = completionRate > 0 ? `${fmtRate(creepRate / completionRate)} new per point finished` : 'nothing finished';
@@ -645,7 +645,7 @@ function FinishCell({ summary: s, target }: { summary: ScopeSummary; target: Tar
     return <span className="text-ink-500">{s.finishedAt ? fmtDay(Date.parse(s.finishedAt)) : 'Done'}</span>;
   }
   const f = projectFinish(s, 1);
-  if (!f) return <span className="text-ink-300">—</span>;
+  if (!f) return <span className="text-ink-500">—</span>;
   if (s.status === 'not-started') {
     return (
       <span className="text-ink-600" title="Once work starts, at the pace of finished milestones">

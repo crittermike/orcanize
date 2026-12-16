@@ -22,6 +22,78 @@ test('adds an assignment that survives a reload', async ({ page, request }) => {
   await expect(cells.first()).toContainText('PTO');
 });
 
+test('Home and the plan page have one main landmark, and the plan page an h1 naming the plan', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('main').getByRole('textbox', { name: 'Create a new plan' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Recent plans' })).toBeVisible();
+
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Landmarks' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('banner')).toHaveCount(1);
+  await expect(page.getByRole('banner').getByRole('textbox', { name: 'Plan name' })).toBeVisible();
+  const h1 = page.getByRole('heading', { level: 1 });
+  await expect(h1).toHaveCount(1);
+  await expect(h1).toHaveText('Landmarks');
+  await expect(page.getByRole('main').getByRole('heading', { level: 2, name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('main').locator('td[data-cell]').first()).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Plan name' }).fill('   ');
+  await expect(h1).toHaveText('Untitled plan');
+});
+
+test('Home keeps Recent plans edit times current while it stays open', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Edited times' } })).json();
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  let reply: { status: number; updatedAt: number; hold?: Promise<void> } = { status: 200, updatedAt: start };
+  await page.route(/\/api\/plans(\?|$)/, async route => {
+    const r = reply;
+    await r.hold;
+    await route.fulfill(r.status === 200
+      ? { json: [{ slug, name: 'Edited times', updated_at: r.updatedAt }] }
+      : { status: r.status, json: { error: 'server_error' } });
+  });
+  await page.goto('/');
+  const row = page.getByRole('link', { name: /Edited times/ });
+  await expect(row).toContainText('Edited just now');
+
+  await page.clock.fastForward('02:00');
+  await expect(row).toContainText('Edited 2m ago');
+
+  const becomeVisible = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  // A failed background reload keeps the list as it was, with no error row.
+  reply = { status: 500, updatedAt: start };
+  await becomeVisible();
+  await expect(row).toContainText('Edited 2m ago');
+  await expect(page.getByText("Couldn't load plans.")).toHaveCount(0);
+
+  // An edit made elsewhere shows up when the tab becomes visible again.
+  reply = { status: 200, updatedAt: await page.evaluate(() => Date.now()) };
+  await becomeVisible();
+  await expect(row).toContainText('Edited just now');
+
+  // An older reload that finishes after a newer one doesn't bring back its stale time.
+  await page.clock.fastForward('05:00');
+  await expect(row).toContainText('Edited 5m ago');
+  let release!: () => void;
+  reply = { status: 200, updatedAt: start, hold: new Promise<void>(r => { release = r; }) };
+  await becomeVisible();
+  reply = { status: 200, updatedAt: await page.evaluate(() => Date.now()) };
+  await becomeVisible();
+  await expect(row).toContainText('Edited just now');
+  const staleResponse = page.waitForResponse(/\/api\/plans(\?|$)/);
+  release();
+  await staleResponse;
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  await expect(row).toContainText('Edited just now');
+});
+
 test('person names and buffer fields have accessible names', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
 
@@ -41,6 +113,7 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
   await dialog.getByRole('button', { name: '+ Buffer' }).click();
   await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).fill('');
+  await expect(dialog.getByRole('columnheader')).toHaveText(['Label', '%', 'Note', 'Remove']);
   for (const row of ['On-call', 'buffer 2']) {
     await expect(dialog.getByRole('spinbutton', { name: `Percent for ${row}`, exact: true })).toBeVisible();
     await expect(dialog.getByRole('textbox', { name: `Note for ${row}`, exact: true })).toBeVisible();
@@ -52,8 +125,9 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Remove buffer buffer 1', exact: true })).toBeVisible();
 
-  const toast = page.getByRole('status').filter({ hasText: 'Removed buffer' });
+  const toast = page.getByTestId('undo-toast');
   await expect(toast).toContainText('Removed buffer "On-call"');
+  await expect(page.getByTestId('notice-status')).toHaveText('Removed buffer "On-call". Undo available.');
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('On-call');
   await expect(dialog.getByRole('spinbutton', { name: 'Percent for On-call', exact: true })).toHaveValue('15');
@@ -83,6 +157,24 @@ test('a plan URL with capital letters opens the lowercase plan and keeps the pro
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('Capital project');
   await expect(page).toHaveURL(new RegExp(`/${slug}/p/PrX$`));
+});
+
+test('Couldn’t load this plan explains itself and links back to the plans list', async ({ page }) => {
+  await page.route(/\/api\/plans\/load-error-plan$/, route => route.fulfill({ status: 500, json: { error: 'server_error' } }));
+  await page.goto('/load-error-plan');
+
+  const alert = page.getByRole('alert');
+  await expect(alert.getByRole('heading', { name: 'Couldn’t load this plan' })).toBeVisible();
+  await expect(alert).toContainText('Check your connection and try again.');
+  await expect(alert.getByRole('button', { name: 'Retry' })).toBeVisible();
+  const back = alert.getByRole('link', { name: '← Back to plans' });
+  await expect(back).toHaveAttribute('href', '/');
+
+  await page.evaluate(() => { (window as any).__noReload = true; });
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('main')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
 });
 
 test('removing a milestone or buffer by keyboard keeps focus in its list', async ({ page, request }) => {
@@ -379,6 +471,31 @@ test('add and remove person buttons have accessible names in both orientations',
   await expect(page.getByRole('button', { name: 'Remove Person 2', exact: true })).toHaveCount(1);
 });
 
+test('iteration header controls show at full opacity once the header is hovered, in both orientations and on touch screens', async ({ page, request, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration reveal' } })).json();
+  const duplicate = page.getByRole('button', { name: 'Duplicate iteration 1', exact: true });
+  const header = duplicate.locator('xpath=ancestor::*[contains(@class, "group/iter")][1]');
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.mouse.move(0, 0);
+    await expect(duplicate).toHaveCSS('opacity', '0');
+    await header.hover({ position: { x: 2, y: 2 } });
+    await expect(duplicate).toHaveCSS('opacity', '1');
+    await expect(header.getByRole('button', { name: 'Remove iteration 1', exact: true })).toHaveCSS('opacity', '1');
+  }
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  await expect(touchPage.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).first()).toHaveCSS('opacity', '1');
+  await touch.close();
+});
+
 test('add person focuses the new name so typing renames it in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Add focus' } })).json();
   const names = page.getByRole('textbox', { name: 'Person name' });
@@ -495,16 +612,20 @@ test('a plan with no people shows an add-person hint in both orientations', asyn
     await page.getByRole('button', { name: `Remove ${await names.first().inputValue()}`, exact: true }).click();
     await expect(names).toHaveCount(i - 1);
   }
-  await expect(page.getByText('Add a person above to get started.')).toBeVisible();
+  const hint = page.getByText('in the header to add a person.');
+  await expect(hint).toHaveText('Click + in the header to add a person.');
+  await expect(hint.getByText('+', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
-  await expect(page.getByText('in the header to add a person.')).toBeInViewport();
+  await expect(hint).toBeInViewport();
+  await expect(hint).toHaveText('Click + in the header to add a person.');
+  await expect(hint.getByText('+', { exact: true })).toBeVisible();
   await expect(page.getByText('to add 2 weeks.')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add person', exact: true }).click();
   await expect(names).toHaveCount(1);
-  await expect(page.getByText('in the header to add a person.')).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
 });
 
 test('weeks-as-rows scrolls the current iteration below the no-people hint', async ({ page, request }) => {
@@ -570,6 +691,80 @@ test('chart cells open the project picker from the keyboard in both orientations
   await tcell.focus();
   await page.keyboard.press('Enter');
   await expect(filter).toBeFocused();
+});
+
+test('the project picker points to the Descoped drawer when every project is descoped, in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'All descoped' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const next = { ...state, projects: [{ id: 'a', name: 'Alpha', color: 'blue', driId: null, descoped: true }] };
+  await page.goto('/');
+  await page.evaluate(
+    ({ slug, next }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+        ws.onmessage = e => {
+          if (JSON.parse(e.data).type !== 'hello') return;
+          ws.send(JSON.stringify({ type: 'update', state: next }));
+          ws.close();
+          resolve();
+        };
+        ws.onerror = () => reject(new Error('ws error'));
+      }),
+    { slug, next },
+  );
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.length)
+    .toBe(1);
+
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  const allDescoped = 'All projects are descoped — restore one from Descoped in the Projects panel below.';
+  const cell = () => page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).first();
+
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await cell().click();
+    await expect(picker).toContainText(allDescoped);
+    await expect(picker).not.toContainText('No projects yet');
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeHidden();
+  }
+
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+  await page.getByRole('button', { name: 'Delete Alpha', exact: true }).click();
+  await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
+  await cell().click();
+  await expect(picker).toContainText('No projects yet — add one in the Projects panel below.');
+  await expect(picker).not.toContainText('All projects are descoped');
+});
+
+test('an empty chart cell shows its + hint on hover and keyboard focus in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Hint' } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const index of [0, 1]) {
+    const cell = page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).nth(index);
+    const plus = cell.getByText('+', { exact: true });
+    await expect(plus).toHaveCSS('opacity', '0');
+    await cell.focus();
+    await expect(plus).toHaveCSS('opacity', '1');
+    await cell.blur();
+    await expect(plus).toHaveCSS('opacity', '0');
+    await cell.hover();
+    await expect(plus).toHaveCSS('opacity', '1');
+    await page.mouse.move(0, 0);
+    if (index === 0) {
+      // Use the keyboard so the next cell's programmatic focus still counts as keyboard focus.
+      await page.getByRole('button', { name: 'More options' }).focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: 'Weeks as rows' }).focus();
+      await page.keyboard.press('Enter');
+    }
+  }
 });
 
 test('assignment chips can be removed from the keyboard in both orientations', async ({ page, request }) => {
@@ -916,6 +1111,47 @@ test('starts a new quarter from the plan without a feature flag', async ({ page,
   expect(next.iterations).toHaveLength(sourceState.iterations.length);
 });
 
+test('start next quarter shows progress and sends one request while it runs', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Slow carryover' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  let posts = 0;
+  let release!: () => void;
+  const released = new Promise<void>(resolve => { release = resolve; });
+  let failNext = true;
+  await page.route('**/api/plans', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts++;
+    await released;
+    if (failNext) {
+      failNext = false;
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"server_error"}' });
+    }
+    return route.continue();
+  });
+  page.on('dialog', dialog => { void dialog.accept(); });
+
+  const more = page.getByRole('button', { name: 'More options' });
+  await more.click();
+  await page.getByRole('button', { name: 'Start next quarter' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Creating next quarter…' })).toHaveCount(1);
+  await more.click();
+  const creating = page.getByRole('button', { name: 'Creating next quarter…' });
+  await expect(creating).toBeDisabled();
+  await creating.click({ force: true });
+  await expect(page.getByRole('button', { name: 'Start next quarter' })).toHaveCount(0);
+  expect(posts).toBe(1);
+
+  // A failed request alerts and makes the item usable again.
+  release();
+  await expect(page.getByRole('status').filter({ hasText: 'Creating next quarter…' })).toHaveCount(0);
+  if (!(await page.getByRole('button', { name: 'Start next quarter' }).isVisible())) await more.click();
+  await page.getByRole('button', { name: 'Start next quarter' }).click();
+  await expect(page).not.toHaveURL(new RegExp(`/${slug}$`));
+  expect(posts).toBe(2);
+});
+
 test('start next quarter warns that the password is not copied only on a locked plan', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Locked carryover' } })).json();
   const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
@@ -1187,6 +1423,27 @@ test('the renaming tab follows the new URL when the rename reply body cannot be 
   }).toContain('Kept Kim');
 });
 
+test('Change URL on a plan gone from its slug shows Plan not found instead of "Try again"', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone before rename' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.route('**/api/plans/*/rename', route =>
+    route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' }));
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'prompt') return dialog.accept('gone-before-renamed');
+    alerts.push(dialog.message());
+    return dialog.dismiss();
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page).toHaveTitle('Plan not found — Orcanize');
+  expect(alerts).toEqual([]);
+});
+
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone' } })).json();
 
@@ -1208,6 +1465,62 @@ test('a tab that misses the delete close shows the plan is gone instead of recon
   await first!.page.close({ code: 4000, reason: 'connection lost' });
 
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+});
+
+test('unlocking a plan deleted while its unlock screen was open shows Plan not found', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Deleted while locked' } })).json();
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[type="password"]')).toBeVisible();
+
+  expect((await request.delete(`/api/plans/${slug}`, { headers: { authorization: `Bearer ${token}` } })).status()).toBe(200);
+  await page.locator('input[type="password"]').fill('hunter2');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '← Back to plans' })).toBeVisible();
+});
+
+test('"Back to plans" on the Plan not found screen is a link that opens in a new tab', async ({ page }) => {
+  await page.goto('/no-such-plan-xyz');
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  const back = page.getByRole('link', { name: '← Back to plans' });
+  await expect(back).toHaveAttribute('href', '/');
+
+  const [plansTab] = await Promise.all([
+    page.context().waitForEvent('page'),
+    back.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await expect(plansTab).toHaveURL(/\/$/);
+  await plansTab.close();
+  await expect(page).toHaveURL(/\/no-such-plan-xyz$/);
+
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle('Orcanize');
+});
+
+test('the tab title names an untitled plan, the unlock screen and Plan not found', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Tab title' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page).toHaveTitle('Tab title — Orcanize');
+  await page.getByRole('textbox', { name: 'Plan name' }).fill('   ');
+  await expect(page).toHaveTitle('Untitled plan — Orcanize');
+  await page.getByRole('textbox', { name: 'Plan name' }).fill('Renamed');
+  await expect(page).toHaveTitle('Renamed — Orcanize');
+  await page.getByRole('link', { name: '← Plans' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle('Orcanize');
+
+  const locked = await (await request.post('/api/plans', { data: { name: 'Locked tab' } })).json();
+  await request.post(`/api/plans/${locked.slug}/password`, { data: { newPassword: 'hunter2' } });
+  await page.goto(`/${locked.slug}`);
+  await expect(page.locator('input[type="password"]')).toBeVisible();
+  await expect(page).toHaveTitle('Locked tab — Orcanize');
+
+  await page.goto('/no-such-plan-tab-title');
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page).toHaveTitle('Plan not found — Orcanize');
 });
 
 test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
@@ -1254,7 +1567,7 @@ for (const dark of [false, true]) {
     await expect.poll(() => first !== null).toBe(true);
     await first!.close({ code: 4000, reason: 'connection lost' });
 
-    const banner = page.getByRole('status').filter({ hasText: 'Offline' });
+    const banner = page.getByTestId('offline-banner');
     await expect(banner).toBeVisible({ timeout: 10_000 });
     const [text, bg] = await banner.evaluate(el => {
       const s = getComputedStyle(el);
@@ -1358,6 +1671,152 @@ for (const dark of [false, true]) {
     await page.goto(`/${slug}/p/x`);
     const add = await page.getByRole('button', { name: '+ Add milestone' }).evaluate(contrast);
     expect(add.ratio, add.label).toBeGreaterThan(4.5);
+  });
+}
+
+for (const dark of [false, true]) {
+  test(`the project editor's Clear estimate button is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Clear estimate contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: 'blue', estimateEM: 2 }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Clear estimate contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}/p/x`);
+    const clear = page.getByRole('button', { name: 'Clear estimate' });
+    await expect(clear).toBeVisible();
+    // The modal's colors settle after its open transition.
+    await expect.poll(async () => (await clear.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    await clear.hover();
+    await expect.poll(async () => (await clear.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+  });
+}
+
+for (const dark of [false, true]) {
+  test(`the project editor's Planned badge is readable without an estimate in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Planned badge contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'idle', name: 'Idle', color: 'blue' }, { id: 'busy', name: 'Busy', color: 'green' }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'busy' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Planned badge contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    // No planned work (the zero state), then planned work with no estimate.
+    for (const id of ['idle', 'busy']) {
+      await page.goto(`/${slug}/p/${id}`);
+      const badge = page.locator('span[title="Planned EM across all assignments"]');
+      await expect(badge).toBeVisible();
+      for (const el of [badge, badge.locator('span', { hasText: 'EM' })]) {
+        await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+      }
+    }
+  });
+}
+
+for (const dark of [false, true]) {
+  test(`descoped drawer rows are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Descoped contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'x', name: 'Exports', color: 'blue', priority: 1 },
+        { id: 'y', name: 'Imports', color: 'green', priority: 2, estimateEM: 3, descoped: true },
+      ],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    await page.locator('[data-descoped-drawer] > button').click();
+    const row = page.locator('[data-descoped-drawer] li').filter({ hasText: 'Imports' });
+    for (const el of [row.getByText('Imports', { exact: true }), row.getByText('3 EM', { exact: true })]) {
+      await expect(el).toBeVisible();
+      // Ancestor opacity would fade the text without changing its computed color.
+      expect(await el.evaluate(n => {
+        let o = 1;
+        for (let e: Element | null = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+        return o;
+      })).toBe(1);
+      await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+  });
+}
+
+test('iteration collapse chevrons keep full opacity and 3:1 contrast on every header tone, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const day = (offset: number) => {
+    const d = new Date(monday);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const state = {
+    title: 'Chevron contrast',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [-14, 0, 14, 28].map((offset, i) => ({ id: `i${i + 1}`, startDate: day(offset) })),
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Chevron contrast', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '0'));
+  await page.goto(`/${slug}`);
+
+  const check = async (name: RegExp, count: number) => {
+    const buttons = page.getByRole('button', { name });
+    await expect(buttons).toHaveCount(count);
+    await page.mouse.move(0, 0);
+    for (const button of await buttons.all()) {
+      expect(await button.evaluate(n => {
+        let o = 1;
+        for (let e: Element | null = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+        return o;
+      })).toBe(1);
+      await expect.poll(async () => (await button.evaluate(contrast)).ratio).toBeGreaterThan(3);
+    }
+  };
+
+  // Past iterations start collapsed, so check the expand chevron too.
+  const toggle = /^(Collapse|Expand) iteration \d+$/;
+  await check(toggle, 4);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await check(toggle, 4);
+  for (const n of [1, 2, 3, 4]) {
+    const collapse = page.getByRole('button', { name: `Collapse iteration ${n}`, exact: true });
+    if (await collapse.count()) await collapse.click();
+  }
+  await check(/^Expand iteration \d+$/, 4);
+});
+
+for (const dark of [false, true]) {
+  test(`the empty capacity bars message and "Untitled project" are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Empty bars contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: '', color: 'blue', priority: 1 }],
+      iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Empty bars contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    const empty = page.getByText('Set up the quarter to see capacity, then add projects.').first();
+    const untitled = page.locator('span.italic', { hasText: /^Untitled project$/ });
+    for (const el of [empty, untitled]) {
+      await expect(el).toBeVisible();
+      await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
   });
 }
 
@@ -1775,7 +2234,7 @@ test('a plan name left blank goes back to its name without an undo step', async 
   await expect(page).toHaveTitle('Q1 plan — Orcanize');
 
   await name.fill('   ');
-  await expect(page).toHaveTitle('Orcanize');
+  await expect(page).toHaveTitle('Untitled plan — Orcanize');
   await name.fill('');
   await expect(name).toHaveAttribute('placeholder', 'Plan name');
   await name.press('Tab');
@@ -1791,7 +2250,18 @@ test('a plan name left blank goes back to its name without an undo step', async 
   await expect(name).toHaveValue('Q1 plan');
   await expect.poll(titleOf).toBe('Q1 plan');
 
-  await page.getByRole('button', { name: '← Plans' }).click();
+  const plansLink = page.getByRole('link', { name: '← Plans' });
+  await expect(plansLink).toHaveAttribute('href', '/');
+  const [plansTab] = await Promise.all([
+    page.context().waitForEvent('page'),
+    plansLink.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await expect(plansTab).toHaveURL(/\/$/);
+  await plansTab.close();
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(name).toHaveValue('Q1 plan');
+
+  await plansLink.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page).toHaveTitle('Orcanize');
 });
@@ -1815,7 +2285,8 @@ test('clear chart on an empty chart does nothing', async ({ page, request }) => 
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Clear chart' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Cleared chart' })).toHaveCount(0);
+  await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+  await expect(page.getByTestId('notice-status')).toHaveText('');
   await expect(redo).toBeEnabled();
   await expect(undo).toBeDisabled();
 });
@@ -1893,6 +2364,26 @@ test('undo and redo shortcuts work on a non-Latin keyboard layout', async ({ pag
   await expect.poll(buffersOf).toBe(0);
   await press('н', 'KeyY');
   await expect.poll(buffersOf).toBe(1);
+});
+
+test('undo shortcut works while the Show what fits checkbox has focus', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Checkbox undo' } })).json();
+  const buffersOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter' });
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(buffersOf).toBe(1);
+
+  const fits = page.getByRole('checkbox', { name: 'Show what fits' });
+  await fits.click();
+  await expect(fits).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(buffersOf).toBe(0);
 });
 
 test('quarter setup number fields add one undo step per edit, not per keystroke', async ({ page, request }) => {
@@ -2197,6 +2688,119 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(menu).toBeFocused();
 });
 
+test('setting a password locks tabs in other browsers but not tabs in the browser that set it', async ({ page, request, context, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Two tabs' } })).json();
+  const sibling = await context.newPage();
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  for (const p of [page, sibling, other]) {
+    await p.goto(`/${slug}`);
+    await expect(p.locator('input[value="Person 1"]')).toBeVisible();
+  }
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await dialog.getByLabel('New password', { exact: true }).fill('hunter2');
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
+  await dialog.getByRole('button', { name: 'Set password' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(other.getByLabel('Password', { exact: true })).toBeVisible();
+  await expect(other.locator('input[value="Person 1"]')).toHaveCount(0);
+  await expect(page.getByTitle('Password-protected — click to change or remove')).toBeVisible();
+  // A tab in the same browser picks up the new token instead of removing it.
+  await expect(sibling.getByTitle('Password-protected — click to change or remove')).toBeVisible();
+  for (const p of [page, sibling]) {
+    await expect(p.getByLabel('Password', { exact: true })).toHaveCount(0);
+    await expect(p.locator('input[value="Person 1"]')).toBeVisible();
+  }
+  await page.reload();
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
+  await sibling.close();
+  await otherContext.close();
+});
+
+test('an edit sent just after the password changed is kept once the tab unlocks, without undoing later edits', async ({ page, request, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Edit in flight' } })).json();
+  let pageSide: import('@playwright/test').WebSocketRoute | null = null;
+  let heldClose: { code?: number; reason?: string } | null = null;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    const server = ws.connectToServer();
+    if (pageSide) return;
+    pageSide = ws;
+    // Hold the server's close so this tab sends an edit after the server revoked its socket.
+    server.onClose((code, reason) => { heldClose = { code, reason }; });
+  });
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  await expect.poll(() => heldClose?.code).toBe(4401);
+  await page.locator('input[value="Person 1"]').fill('Alice');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(400);
+  const saved = async () => (await (await request.get(`/api/plans/${slug}`, { headers: { authorization: `Bearer ${token}` } })).json()).state.people.map((p: { name: string }) => p.name);
+  expect(await saved()).toEqual(['Person 1', 'Person 2', 'Person 3']);
+
+  // Someone else edits the plan before this tab unlocks.
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  await other.goto(`/${slug}`);
+  await other.locator('input[type="password"]').fill('hunter2');
+  await other.getByRole('button', { name: 'Unlock' }).click();
+  await other.locator('input[value="Person 2"]').fill('Bob');
+  await other.keyboard.press('Tab');
+  await expect.poll(saved).toEqual(['Person 1', 'Bob', 'Person 3']);
+
+  await pageSide!.close({ code: heldClose!.code, reason: heldClose!.reason });
+  await page.locator('input[type="password"]').fill('hunter2');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.locator('input[value="Alice"]')).toBeVisible();
+  await expect(page.locator('input[value="Bob"]')).toBeVisible();
+  await expect.poll(saved).toEqual(['Alice', 'Bob', 'Person 3']);
+  await expect(other.locator('input[value="Alice"]')).toBeVisible();
+  await otherContext.close();
+});
+
+test('the password dialog closes on an unreadable success reply and shows Plan not found on a 404', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Odd replies' } })).json();
+  const errors: string[] = [];
+  page.on('pageerror', err => errors.push(err.message));
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.route(`**/api/plans/${slug}/password`, async route => {
+    const real = await route.fetch();
+    await route.fulfill({ status: real.status(), contentType: 'application/json', body: 'not json' });
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set a password' });
+  await dialog.getByLabel('New password', { exact: true }).fill('hunter2');
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
+  await dialog.getByRole('button', { name: 'Set password' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+  await page.getByLabel('Password', { exact: true }).fill('hunter2');
+  await page.getByLabel('Password', { exact: true }).press('Enter');
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.unroute(`**/api/plans/${slug}/password`);
+  await page.route(`**/api/plans/${slug}/password`, route =>
+    route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' }));
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Change password' }).click();
+  const change = page.getByRole('dialog', { name: 'Change password' });
+  await change.getByLabel('Current password', { exact: true }).fill('hunter2');
+  await change.getByLabel('New password', { exact: true }).fill('hunter3');
+  await change.getByLabel('Confirm new password', { exact: true }).fill('hunter3');
+  await change.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('password and new-plan errors are announced and point their field at the message', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Announced errors' } })).json();
 
@@ -2252,6 +2856,13 @@ test('password and new-plan errors are announced and point their field at the me
   await expect(page.getByRole('alert')).toHaveText('Name required');
   await expect(name).toHaveAccessibleDescription('Name required');
   await expect(createButton).toBeEnabled();
+
+  // Editing the name clears the error, which described the name that was submitted.
+  await name.press('End');
+  await name.press('!');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await expect(name).not.toHaveAttribute('aria-describedby');
 });
 
 test('iteration header controls name their iteration in both orientations', async ({ page, request }) => {
@@ -2721,17 +3332,53 @@ test('undo toast stacks above the offline banner instead of covering it', async 
   await page.goto(`/${slug}`);
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   await expect.poll(() => first !== null).toBe(true);
+  const status = page.getByTestId('notice-status');
+  await expect(status).toHaveRole('status');
+  const statusHandle = await status.elementHandle();
   await first!.close({ code: 4000, reason: 'connection lost' });
-  const banner = page.getByRole('status').filter({ hasText: 'Offline' });
+  const banner = page.getByTestId('offline-banner');
   await expect(banner).toBeVisible({ timeout: 10_000 });
+  await expect(status).toHaveText('Offline — changes will sync when reconnected');
+  expect(await statusHandle!.evaluate(el => el.isConnected), 'the same region announces it').toBe(true);
+  await expect(banner).not.toHaveAttribute('role');
 
   await page.getByRole('button', { name: 'Remove Person 1' }).click();
-  const toast = page.getByRole('status').filter({ hasText: 'Removed Person 1' });
-  await expect(toast).toBeVisible();
+  const toast = page.getByTestId('undo-toast');
+  await expect(toast).toContainText('Removed Person 1');
   const [t, b] = [await toast.boundingBox(), await banner.boundingBox()];
   expect(t!.y + t!.height, 'toast sits above the banner').toBeLessThanOrEqual(b!.y);
-  const atBanner = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role="status"]')?.textContent, [b!.x + b!.width / 2, b!.y + b!.height / 2]);
+  const atBanner = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid="offline-banner"]')?.textContent, [b!.x + b!.width / 2, b!.y + b!.height / 2]);
   expect(atBanner).toContain('Offline');
+});
+
+test('status region clears the offline text on reconnect and re-announces a toast whose Undo returns', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Status clears' } })).json();
+  let first: import('@playwright/test').WebSocketRoute | null = null;
+  let allow = false;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    if (first && !allow) return ws.close({ code: 4000, reason: 'still offline' });
+    first ??= ws;
+    ws.connectToServer();
+  });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await expect.poll(() => first !== null).toBe(true);
+  const status = page.getByTestId('notice-status');
+  await first!.close({ code: 4000, reason: 'connection lost' });
+  await expect(status).toHaveText('Offline — changes will sync when reconnected', { timeout: 10_000 });
+  allow = true;
+  await expect(page.getByTestId('offline-banner')).toHaveCount(0, { timeout: 20_000 });
+  await expect(status).toHaveText('');
+
+  await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  await expect(status).toHaveText('Removed Person 1. Undo available.');
+  await page.getByRole('button', { name: 'Add person' }).first().click();
+  await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+  await expect(status).toHaveText('');
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await expect(page.getByTestId('undo-toast')).toContainText('Removed Person 1');
+  await expect(status).toHaveText('Removed Person 1. Undo available.');
 });
 
 test('undo toast stays while hovered or focused', async ({ page, request }) => {
@@ -2740,9 +3387,16 @@ test('undo toast stays while hovered or focused', async ({ page, request }) => {
   await page.goto(`/${slug}`);
   const names = page.getByRole('textbox', { name: 'Person name' });
   await expect(names.first()).toHaveValue('Person 1');
-  const toastFor = (name: string) => page.getByRole('status').filter({ hasText: `Removed ${name}` });
+  const toastFor = (name: string) => page.getByTestId('undo-toast').filter({ hasText: `Removed ${name}` });
+  const status = page.getByTestId('notice-status');
+  await expect(status).toHaveRole('status');
+  await expect(status).toHaveText('');
+  const statusHandle = await status.elementHandle();
 
   await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  await expect(status).toHaveText('Removed Person 1. Undo available.');
+  expect(await statusHandle!.evaluate(el => el.isConnected), 'the region was there before the toast').toBe(true);
+  await expect(page.getByRole('status').filter({ hasText: 'Undo available' }).getByRole('button')).toHaveCount(0);
   await expect(toastFor('Person 1').getByText('Removed Person 1')).toHaveAttribute('title', 'Removed Person 1');
   await toastFor('Person 1').hover();
   await page.clock.runFor(7000);
@@ -2757,6 +3411,12 @@ test('undo toast stays while hovered or focused', async ({ page, request }) => {
   await page.clock.runFor(7000);
   await expect(undo).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove Person 2' })).toHaveCount(1);
+  const before = await status.textContent();
+  await page.getByRole('button', { name: 'Remove Person 2' }).click();
+  await expect.poll(() => status.textContent(), 'a repeat still changes the text').not.toBe(before);
+  await expect(status).toContainText('Removed Person 2. Undo available.');
+  await toastFor('Person 2').getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('button', { name: 'Remove Person 2' })).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Remove Person 3' }).click();
@@ -2955,6 +3615,32 @@ test('a collapsed iteration tooltip names a blank project "Untitled project" in 
   }
 });
 
+test('a collapsed iteration cell tells screen readers which projects it hides, in both orientations', async ({ page, request }) => {
+  // A past iteration renders collapsed.
+  const state = {
+    title: 'Collapsed screen reader',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
+    projects: [{ id: 'b', name: 'Billing', color: 'blue', milestones: [{ id: 'm1', name: 'M1' }] }],
+    iterations: [{ id: 'i0', startDate: '2020-01-06' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i0:0', projectId: 'b', milestoneId: 'm1' },
+      { id: 'a2', personId: 'p1', weekId: 'i0:1', projectId: 'b', milestoneId: 'm1' },
+      { id: 'a3', personId: 'p1', weekId: 'i0:1', projectId: '__pto__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Collapsed screen reader', state } })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.locator('td[title^="Ada: "]')).toHaveText('Iteration collapsed: Billing (M1), 2 weeks; PTO, 1 week');
+    await expect(page.locator('td[title="Iteration is collapsed. Click to expand."]')).toHaveText('Iteration collapsed, no assignments');
+  }
+});
+
 test('the current iteration’s Now badge has readable contrast in both orientations and themes', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Now badge' } })).json();
   const badge = page.getByTitle('Today is in this iteration');
@@ -2998,6 +3684,50 @@ test('the current iteration’s Now badge has readable contrast in both orientat
 
     await page.getByRole('button', { name: 'More options' }).click();
     await page.getByRole('button', { name: 'People as rows' }).click();
+  }
+});
+
+test('the project editor’s Notes and custom EM placeholders have readable contrast in both themes', async ({ page, request }) => {
+  const state = {
+    title: 'Placeholders',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Placeholders', state } })).json();
+  const placeholderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const rgba = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    };
+    const lum = (color: string) => {
+      const [r, g, b] = rgba(color).slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let bgEl: Element | null = el;
+    while (bgEl && rgba(getComputedStyle(bgEl).backgroundColor)[3] === 0) bgEl = bgEl.parentElement;
+    const bg = bgEl ? getComputedStyle(bgEl).backgroundColor : 'white';
+    const [hi, lo] = [lum(getComputedStyle(el, '::placeholder').color), lum(bg)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  for (const dark of [false, true]) {
+    // Init scripts run in the order added, so the latest one sets the mode.
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    await page.goto(`/${slug}/p/x`);
+    const notes = page.getByPlaceholder('Scope, dependencies, risks, links to docs…');
+    const custom = page.getByRole('spinbutton', { name: 'Custom estimate in EM' });
+    await expect(notes).toBeVisible();
+    for (const field of [notes, custom]) {
+      expect(await field.evaluate(placeholderContrast)).toBeGreaterThanOrEqual(4.5);
+    }
   }
 });
 
@@ -3135,4 +3865,64 @@ test('an Enter that confirms an IME composition keeps the project editor open', 
 
   await name.press('Enter');
   await expect(dialog).toHaveCount(0);
+});
+
+test('an empty week note’s Notes… hint and editor placeholder have readable contrast in both themes and orientations', async ({ page, request }) => {
+  const state = {
+    title: 'Week note hint',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2099-01-05' }],
+    assignments: [],
+  };
+  const placeholderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const rgba = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    };
+    const lum = (color: string) => {
+      const [r, g, b] = rgba(color).slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let bgEl: Element | null = el;
+    while (bgEl && rgba(getComputedStyle(bgEl).backgroundColor)[3] === 0) bgEl = bgEl.parentElement;
+    const bg = bgEl ? getComputedStyle(bgEl).backgroundColor : 'white';
+    const [hi, lo] = [lum(getComputedStyle(el, '::placeholder').color), lum(bg)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  for (const dark of [false, true]) {
+    for (const transposed of [false, true]) {
+      const { slug } = await (await request.post('/api/plans', { data: { name: 'Week note hint', state } })).json();
+      // Init scripts run in the order added, so the latest one sets the mode.
+      await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+      await page.goto(`/${slug}`);
+      if (transposed) {
+        await page.getByRole('button', { name: 'More options' }).click();
+        await page.getByRole('button', { name: 'Weeks as rows' }).click();
+      }
+      const note = page.getByRole('button', { name: /^Note for week of / }).first();
+      await note.hover();
+      const hint = note.locator('..').getByText('Notes…', { exact: true });
+      await expect(hint).toBeVisible();
+      const ratio = await hint.evaluate(contrast);
+      expect(ratio.ratio, `${ratio.label} (dark ${dark}, transposed ${transposed})`).toBeGreaterThan(4.5);
+
+      await note.click();
+      const editor = page.getByPlaceholder('Notes… (supports markdown)');
+      await expect(editor).toBeFocused();
+      expect(await editor.evaluate(placeholderContrast)).toBeGreaterThanOrEqual(4.5);
+      await page.keyboard.press('Escape');
+      if (transposed) {
+        await page.getByRole('button', { name: 'More options' }).click();
+        await page.getByRole('button', { name: 'People as rows' }).click();
+      }
+    }
+  }
 });

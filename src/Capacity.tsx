@@ -203,7 +203,7 @@ function BarRow({
           </div>
         )}
         {segments.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-400">
+          <div className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-600">
             {emptyMessage}
           </div>
         )}
@@ -438,7 +438,7 @@ export function QuarterModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-400 transition hover:bg-ink-100 hover:text-ink-700"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-500 transition hover:bg-ink-100 hover:text-ink-700"
           >
             ×
           </button>
@@ -542,7 +542,9 @@ export function QuarterModal({
                       <th className="px-3 py-1.5 text-left">Label</th>
                       <th className="w-[80px] px-3 py-1.5 text-right">%</th>
                       <th className="px-3 py-1.5 text-left">Note</th>
-                      <th className="w-[40px] px-3 py-1.5" />
+                      <th className="w-[40px] px-3 py-1.5">
+                        <span className="sr-only">Remove</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody ref={bufferListRef} className="divide-y divide-ink-100">
@@ -568,7 +570,7 @@ export function QuarterModal({
                             onFocus={onNumberFocus}
                             onBlur={onNumberBlur}
                           />
-                          <span className="ml-0.5 text-[11px] text-ink-400">%</span>
+                          <span className="ml-0.5 text-[11px] text-ink-500">%</span>
                         </td>
                         <td className="px-3 py-1.5">
                           <input
@@ -578,7 +580,7 @@ export function QuarterModal({
                             onFocus={onTextFocus}
                             onBlur={onTextBlur}
                             placeholder="optional note"
-                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-300 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
                         <td className="px-3 py-1.5">
@@ -591,7 +593,7 @@ export function QuarterModal({
                             }}
                             title="Remove buffer"
                             aria-label={`Remove buffer ${rowName}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
                           >
                             ×
                           </button>
@@ -857,7 +859,7 @@ function InitiativeRow({
   }, [index]);
 
   const est = project.estimateEM;
-  let emBadgeClass = 'border-transparent text-ink-300';
+  let emBadgeClass = 'border-transparent text-ink-500';
   let emBadgeText = '—';
   let emBadgeTitle = 'Click to set estimate';
   if (est != null) {
@@ -930,7 +932,7 @@ function InitiativeRow({
                 e.dataTransfer.effectAllowed = 'move';
                 onDragStart();
               }}
-              className="cursor-grab text-ink-300 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
+              className="cursor-grab text-ink-500 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
             >
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden>
                 <g fill="currentColor">
@@ -969,7 +971,7 @@ function InitiativeRow({
               {project.name.trim().slice(0, 1).toUpperCase() || '·'}
             </span>
             <span className={'truncate text-[13.5px] font-medium ' + (isDone ? 'text-ink-500' : 'text-ink-900')}>
-              {project.name.trim() ? label : <span className="italic text-ink-400">{label}</span>}
+              {project.name.trim() ? label : <span className="italic text-ink-500">{label}</span>}
             </span>
             {isDone && (
               <span className="shrink-0 text-[11.5px] font-medium text-emerald-700" title="Issue closed as completed">
@@ -988,7 +990,7 @@ function InitiativeRow({
           >
             {dri
               ? <span className="truncate text-ink-700">{personLabel(dri)}</span>
-              : <span className="italic text-ink-300">—</span>}
+              : <span className="italic text-ink-500">—</span>}
           </button>
         </td>
         <td className="px-2 py-2 text-right align-middle">
@@ -1023,7 +1025,7 @@ function InitiativeRow({
           >
             {project.notes
               ? <span className="truncate">{project.notes}</span>
-              : <span className="italic text-ink-300">—</span>}
+              : <span className="italic text-ink-500">—</span>}
           </button>
         </td>
         <td className="px-2 py-2 text-right align-middle">
@@ -1035,7 +1037,7 @@ function InitiativeRow({
                 rel="noopener noreferrer"
                 title={`Open link: ${project.url}`}
                 aria-label={`Open link for ${label}`}
-                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 onClick={e => e.stopPropagation()}
               >
                 <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -1066,7 +1068,7 @@ function InitiativeRow({
               data-delete-project
               title="Delete project and its chart assignments"
               aria-label={`Delete ${label}`}
-              className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-700"
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-700"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 4.5h10" />
@@ -1125,8 +1127,8 @@ export function DescopedDrawer({
                 style={{ background: p.color }}
                 aria-hidden
               />
-              <span className="flex min-w-0 flex-1 items-baseline gap-2 opacity-70" title={descopedTitle(p)}>
-                <span className="min-w-0 truncate text-[13px] text-ink-700 line-through">{projectLabel(p)}</span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-2" title={descopedTitle(p)}>
+                <span className="min-w-0 truncate text-[13px] text-ink-600 line-through">{projectLabel(p)}</span>
                 {p.estimateEM != null && (
                   <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM)} EM</span>
                 )}
@@ -1146,7 +1148,7 @@ export function DescopedDrawer({
                 data-delete-descoped
                 title="Delete project and its chart assignments"
                 aria-label={`Delete ${projectLabel(p)}`}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 ×
               </button>

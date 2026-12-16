@@ -19,9 +19,10 @@ export function UndoToast({ id, message, onUndo, onDismiss }: {
   }, [id, onDismiss, paused]);
 
   return (
+    // Not a live region: PlanView announces the message through its always-mounted status region,
+    // which a screen reader reads reliably and without the Undo button.
     <div
-      role="status"
-      aria-live="polite"
+      data-testid="undo-toast"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}

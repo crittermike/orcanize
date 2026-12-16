@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
 import { COLLAPSED_ITERATIONS_KEY } from './collapsedIterations';
 import { createPortal } from 'react-dom';
-import { navigate, replaceSlug } from './router';
+import { isPlainLeftClick, navigate, replaceSlug } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
 import {
   CapacityBars,
@@ -13,10 +13,10 @@ import {
 } from './Capacity';
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
-import { exportAllocationCsv } from './exportCsv';
+import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
-import { LoadError, OfflineBanner } from './ConnectionStatus';
+import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
 import {
   milestoneLabel,
@@ -46,7 +46,8 @@ import { useToday } from './useToday';
 import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
-import { MAX_PLAN_NAME_LENGTH } from './planName';
+import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
+import { useDocumentTitle } from './useDocumentTitle';
 import { useModalFocus } from './useModalFocus';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
@@ -56,10 +57,10 @@ import { parseSlugInput } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { pastedNames } from './pasteNames';
-import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
+import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
-import { browserPlatform, isApplePlatform, shortcutKey, undoShortcuts } from './shortcuts';
+import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
   DEFAULT_PANEL,
@@ -316,24 +317,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     renameSlug,
   } = usePlan(slug);
 
-  if (conn === 'missing') {
-    return (
-      <div className="flex h-screen w-screen items-center justify-center p-6">
-        <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
-          <p className="mt-2 text-[13px] text-ink-500">
-            No plan exists at <span className="font-mono">/{slug}</span>.
-          </p>
-          <button
-            className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
-            onClick={() => navigate('/')}
-          >
-            ← Back to plans
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (conn === 'missing') return <PlanNotFound slug={slug} />;
 
   if (passwordRequired) {
     return <UnlockPrompt slug={slug} name={planName} onSubmit={submitPassword} />;
@@ -364,6 +348,31 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
   );
 }
 
+function PlanNotFound({ slug }: { slug: string }) {
+  useDocumentTitle('Plan not found');
+  return (
+    <div className="flex h-screen w-screen items-center justify-center p-6">
+      <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
+        <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
+        <p className="mt-2 text-[13px] text-ink-500">
+          No plan exists at <span className="font-mono">/{slug}</span>.
+        </p>
+        <a
+          href="/"
+          className="mt-5 inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            navigate('/');
+          }}
+        >
+          ← Back to plans
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function UnlockPrompt({
   slug,
   name,
@@ -373,6 +382,7 @@ function UnlockPrompt({
   name: string | null;
   onSubmit: (pw: string) => Promise<{ ok: true } | { ok: false; error: PasswordError; message?: string }>;
 }) {
+  useDocumentTitle(name?.trim() || slug);
   const [pw, setPw] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -437,13 +447,17 @@ function UnlockPrompt({
         >
           {submitting ? 'Unlocking…' : 'Unlock'}
         </button>
-        <button
-          type="button"
-          onClick={() => navigate('/')}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            navigate('/');
+          }}
           className="mt-2 inline-flex h-8 w-full items-center justify-center rounded-lg text-[12px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-700"
         >
           ← Back to plans
-        </button>
+        </a>
       </form>
     </div>
   );
@@ -472,15 +486,10 @@ function PlanView({
     { ok: true } | { ok: false; error: PasswordError; message?: string }
   >;
   renameSlug: (newSlug: string) => Promise<
-    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'unknown' }
+    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
 }) {
-  // Set page title to plan name
-  useEffect(() => {
-    const name = state.title.trim();
-    document.title = name ? `${name} — Orcanize` : 'Orcanize';
-    return () => { document.title = 'Orcanize'; };
-  }, [state.title]);
+  useDocumentTitle(planLabel(state.title));
 
   const projectsById = useMemo(
     () => Object.fromEntries(state.projects.map(p => [p.id, p])),
@@ -602,10 +611,33 @@ function PlanView({
   // Destructive actions apply immediately; this toast offers to undo the latest one.
   const [undoToast, setUndoToast] = useState<UndoToastState<UndoEntry> | null>(null);
   const undoToastIdRef = useRef(0);
+  // Toasts and the offline banner are announced here, in a region that is always in the page:
+  // screen readers often skip a live region mounted together with its text.
+  const [noticeStatus, setNoticeStatus] = useState('');
   const showUndoToast = (message: string) => {
     const checkpoint = undoStackRef.current[undoStackRef.current.length - 1];
     setUndoToast({ id: ++undoToastIdRef.current, message, checkpoint });
   };
+  // Announced whenever the toast is shown with its Undo (again after undoing a later edit), and
+  // cleared once it's gone, unless a newer message replaced it.
+  const undoToastId = undoToast?.id;
+  const undoToastShown = !!undoToast && canUndoToast(undoStackRef.current, undoToast);
+  const toastStatusRef = useRef('');
+  useEffect(() => {
+    if (undoToastShown && undoToast) {
+      const message = `${undoToast.message}. Undo available.`;
+      toastStatusRef.current = message;
+      setNoticeStatus(prev => repeatSafeStatus(prev, message));
+    } else if (toastStatusRef.current) {
+      const message = toastStatusRef.current;
+      toastStatusRef.current = '';
+      setNoticeStatus(prev => clearedStatus(prev, message));
+    }
+  }, [undoToastId, undoToastShown]);
+  const offline = useOffline(conn);
+  useEffect(() => {
+    setNoticeStatus(prev => offline ? repeatSafeStatus(prev, OFFLINE_MESSAGE) : clearedStatus(prev, OFFLINE_MESSAGE));
+  }, [offline]);
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
   const undoFromToast = () => {
     if (canUndoToast(undoStackRef.current, undoToast)) undo();
@@ -655,8 +687,7 @@ function PlanView({
   // Keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (isTextEntryTarget(e.target as HTMLInputElement | null)) return;
       // Shift or Caps Lock report an uppercase key; non-Latin layouts use the physical key.
       const key = shortcutKey(e);
       if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
@@ -1246,7 +1277,7 @@ function PlanView({
   const downloadAllocationCsv = useCallback(() => {
     const csv = exportAllocationCsv(state);
     if (csv === null) {
-      window.alert('This plan has no people or no iterations yet. Add both, then download the allocation.');
+      window.alert(noAllocationMessage(state));
       return;
     }
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
@@ -1258,7 +1289,11 @@ function PlanView({
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }, [state, slug]);
+  // The ref guards a second run before React re-renders; the state drives the menu item and status.
+  const startingNextQuarterRef = useRef(false);
+  const [startingNextQuarter, setStartingNextQuarter] = useState(false);
   const startNextQuarter = useCallback(async () => {
+    if (startingNextQuarterRef.current) return;
     const name = nextQuarterName(state.title);
     const ok = window.confirm(
       `Create "${name}" with this plan's people, projects and quarter setup?\n\n` +
@@ -1266,7 +1301,9 @@ function PlanView({
       (hasPassword ? 'The password is not copied, so anyone with the new plan\'s link can open it. ' : '') +
       'This plan stays unchanged.',
     );
-    if (!ok) return;
+    if (!ok || startingNextQuarterRef.current) return;
+    startingNextQuarterRef.current = true;
+    setStartingNextQuarter(true);
     try {
       const r = await fetch('/api/plans', {
         method: 'POST',
@@ -1279,6 +1316,8 @@ function PlanView({
       const { slug: nextSlug } = await r.json();
       navigate('/' + nextSlug);
     } catch (e) {
+      startingNextQuarterRef.current = false;
+      setStartingNextQuarter(false);
       // Network failures and unreadable success bodies get the generic line.
       window.alert(e instanceof CreatePlanError && e.message ? e.message : NEXT_QUARTER_FALLBACK);
     }
@@ -1301,6 +1340,8 @@ function PlanView({
     }
     const result = await renameSlug(newSlug);
     if (!result.ok) {
+      // The plan is gone from this URL; the Plan not found screen explains it.
+      if (result.error === 'missing') return;
       window.alert(
         result.error === 'slug_exists' ? 'That URL is already in use.'
           : result.error === 'invalid_slug' ? 'Use lowercase letters, numbers, and hyphens, up to 80 characters.'
@@ -1416,14 +1457,20 @@ function PlanView({
     <>
     <div className="flex h-screen w-screen flex-col">
       {/* Toolbar */}
-      <div className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
-        <button
-          onClick={() => navigate('/')}
+      <header className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
+        <h1 className="sr-only">{planLabel(state.title)}</h1>
+        <a
+          href="/"
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            navigate('/');
+          }}
           className="mr-1 inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
           title="Back to all plans"
         >
           ← Plans
-        </button>
+        </a>
         <input
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
           aria-label="Plan name"
@@ -1436,6 +1483,8 @@ function PlanView({
         />
         <span role="status" className="sr-only">{copiedMd ? 'Copied!' : ''}</span>
         <span role="status" className="sr-only">{personMoveStatus}</span>
+        <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
+        <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
@@ -1473,7 +1522,9 @@ function PlanView({
             { label: 'Copy markdown', icon: <IconClipboard />, onClick: copyMarkdown, title: 'Copy a markdown summary of the plan to share with stakeholders' },
             { label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' },
             { label: 'Download allocation (.csv)', icon: <IconDownload />, onClick: downloadAllocationCsv, title: 'Download who works on what each week as a spreadsheet' },
-            { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
+            startingNextQuarter
+              ? { label: 'Creating next quarter…', icon: <IconArrowRight />, onClick: startNextQuarter, disabled: true, title: 'Creating the next quarter’s plan' }
+              : { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
@@ -1489,9 +1540,9 @@ function PlanView({
             { label: 'Clear chart', icon: <IconTrash />, onClick: clearAssignments, danger: true, title: 'Remove all assignments' },
           ]}
         />
-      </div>
+      </header>
 
-      <div className="flex min-h-0 flex-1 flex-col">
+      <main className="flex min-h-0 flex-1 flex-col">
         {/* Chart pane */}
         <div ref={chartScrollRef} className="m-4 mb-6 min-h-0 min-w-0 flex-1 overflow-auto">
           {transposed ? (
@@ -1695,7 +1746,7 @@ function PlanView({
             </div>
           )}
         </div>
-      </div>
+      </main>
     </div>
     {quarterModalOpen && (
       <QuarterModal
@@ -1767,7 +1818,7 @@ function PlanView({
           onDismiss={dismissUndoToast}
         />
       )}
-      <OfflineBanner conn={conn} />
+      <OfflineBanner offline={offline} />
     </div>
     </>
   );
@@ -1848,9 +1899,9 @@ function IconToolbarButton(props: {
 }
 
 type OverflowItem =
-  | { divider: true; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; icon?: undefined; sectionLabel?: undefined }
-  | { divider?: false; sectionLabel?: undefined; label: string; onClick: () => void; title?: string; danger?: boolean; icon?: React.ReactNode }
-  | { sectionLabel: string; divider?: undefined; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; icon?: undefined };
+  | { divider: true; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; icon?: undefined; sectionLabel?: undefined }
+  | { divider?: false; sectionLabel?: undefined; label: string; onClick: () => void; title?: string; danger?: boolean; disabled?: boolean; icon?: React.ReactNode }
+  | { sectionLabel: string; divider?: undefined; label?: undefined; onClick?: undefined; title?: undefined; danger?: undefined; disabled?: undefined; icon?: undefined };
 
 /* Compact 14×14 line icons used in the overflow menu. */
 const iconSvg = (path: React.ReactNode) => (
@@ -1970,10 +2021,13 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
                 key={i}
                 type="button"
                 title={item.title}
+                disabled={item.disabled}
                 onClick={() => { setOpen(false); btnRef.current?.focus(); item.onClick?.(); }}
                 className={
                   'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition ' +
-                  (item.danger
+                  (item.disabled
+                    ? 'cursor-default text-ink-400'
+                    : item.danger
                     ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50'
                     : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900')
                 }
@@ -2191,7 +2245,7 @@ function IconButton(props: {
       title={props.title}
       aria-label={props.ariaLabel}
       className={
-        'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-400 transition ' +
+        'inline-flex h-[22px] w-[22px] items-center justify-center rounded text-[14px] leading-none text-ink-500 transition ' +
         (props.danger
           ? 'hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400'
           : 'hover:bg-ink-100 hover:text-ink-800') +
@@ -2348,7 +2402,7 @@ function useRunLayout(
 }
 
 const ITER_REVEAL =
-  'opacity-0 group-hover/iter:opacity-50 group-focus-within/iter:opacity-50 [@media(hover:none)]:opacity-50 hover:!opacity-100 focus-visible:!opacity-100 focus-within:!opacity-100';
+  'opacity-0 group-hover/iter:opacity-100 group-focus-within/iter:opacity-100 [@media(hover:none)]:opacity-100';
 
 // The start-date input is invisible (stretched over the calendar icon), so its
 // label draws the keyboard focus ring.
@@ -2646,7 +2700,7 @@ function Chart(props: {
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                       aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
-                      className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                     >
                       <Chevron open={!isCollapsed} />
                     </button>
@@ -2726,7 +2780,7 @@ function Chart(props: {
                 aria-label="Add iteration"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
-                +
+                <span aria-hidden="true">+</span>
               </button>
             </th>
             {state.iterations.length === 0 && (
@@ -2746,7 +2800,7 @@ function Chart(props: {
               const weekToneClass = isCurrent
                 ? 'border-amber-300 bg-amber-50 text-amber-800'
                 : isPast
-                  ? 'border-ink-200 bg-ink-50 text-ink-400'
+                  ? 'border-ink-200 bg-ink-50 text-ink-500'
                   : 'border-ink-200 bg-ink-50/70 text-ink-600';
               if (isCollapsed) {
                 return (
@@ -2759,7 +2813,7 @@ function Chart(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={`Expand iteration (${iterationDateRange(iter)})`}
                   >
-                    <span className="opacity-80">{iterationDateRange(iter)}</span>
+                    <span>{iterationDateRange(iter)}</span>
                     <WeekReleases
                       releases={weeks.flatMap(w => props.releasesByWeek[w.id] ?? [])}
                       when={iterationDateRange(iter)}
@@ -2820,7 +2874,7 @@ function Chart(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, rowIdx === 1)}
                       disabled={rowIdx === 0}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move up"
                       aria-label={`Move ${personLabel(person)} up`}
                     >▲</button>
@@ -2828,7 +2882,7 @@ function Chart(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, rowIdx === state.people.length - 2)}
                       disabled={rowIdx === state.people.length - 1}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move down"
                       aria-label={`Move ${personLabel(person)} down`}
                     >▼</button>
@@ -2959,7 +3013,7 @@ function Chart(props: {
                 colSpan={Math.max(1, 1 + timelineColumnCount)}
                 className="px-6 py-10 text-center text-[13px] text-ink-500"
               >
-                Add a person above to get started.
+                Click <span className="rounded bg-white px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-ink-200">+</span> in the header to add a person.
               </td>
             </tr>
           )}
@@ -2970,6 +3024,7 @@ function Chart(props: {
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
+          hasDescoped={state.projects.some(p => p.descoped)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -2999,21 +3054,24 @@ function CollapsedIterationCell(props: {
           ? 'bg-ink-50/60 hover:bg-brand-50/60'
           : 'bg-ink-50/30 hover:bg-brand-50/60';
   const summary = props.assignments;
-  const totalWeeks = summary.reduce((acc, s) => acc + s.weeks, 0);
-  const tooltipLines = summary
-    .map(s => {
-      const project = lookupProject(props.projectsById, s.projectId);
-      const name = project ? projectLabel(project) : 'Unknown';
-      const milestones = s.milestoneIds
-        .map(id => milestoneOf(project, id))
-        .filter((m): m is Milestone => !!m)
-        .map(milestoneLabel);
-      return `${name}${milestones.length ? ` (${milestones.join(', ')})` : ''} · ${s.weeks} ${s.weeks === 1 ? 'wk' : 'wks'}`;
-    });
+  const entries = summary.map(s => {
+    const project = lookupProject(props.projectsById, s.projectId);
+    const name = project ? projectLabel(project) : 'Unknown';
+    const milestones = s.milestoneIds
+      .map(id => milestoneOf(project, id))
+      .filter((m): m is Milestone => !!m)
+      .map(milestoneLabel);
+    return { label: `${name}${milestones.length ? ` (${milestones.join(', ')})` : ''}`, weeks: s.weeks };
+  });
+  const tooltipLines = entries.map(e => `${e.label} · ${e.weeks} ${e.weeks === 1 ? 'wk' : 'wks'}`);
   const tooltip =
     summary.length === 0
       ? 'Iteration is collapsed. Click to expand.'
       : `${props.personName ? props.personName + ': ' : ''}${tooltipLines.join('\n')}\n(Click to expand)`;
+  const srText =
+    entries.length === 0
+      ? 'Iteration collapsed, no assignments'
+      : `Iteration collapsed: ${entries.map(e => `${e.label}, ${e.weeks} ${e.weeks === 1 ? 'week' : 'weeks'}`).join('; ')}`;
 
   return (
     <td
@@ -3074,11 +3132,7 @@ function CollapsedIterationCell(props: {
             />
           );
         })}
-        {summary.length > 0 && totalWeeks > 0 && (
-          <span className="sr-only">
-            {summary.length} {summary.length === 1 ? 'project' : 'projects'} hidden
-          </span>
-        )}
+        <span className="sr-only">{srText}</span>
       </div>
     </td>
   );
@@ -3375,7 +3429,7 @@ function WeekNoteTextarea(props: {
         aria-label={name}
         rows={1}
         className={
-          'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-300/60 ' +
+          'block w-full resize-none rounded-lg border border-brand-300 bg-white px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none ring-2 ring-brand-200 transition placeholder:text-ink-500 ' +
           (props.muted ? 'text-ink-500' : 'text-ink-700')
         }
         style={{ overflow: 'hidden' }}
@@ -3409,7 +3463,7 @@ function WeekNoteTextarea(props: {
           <MarkdownText text={props.value} />
         </div>
       ) : (
-        <span aria-hidden="true" className="pointer-events-none relative text-ink-300/60 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
+        <span aria-hidden="true" className="pointer-events-none relative text-ink-500 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
       )}
     </div>
   );
@@ -3724,7 +3778,7 @@ function ChartTransposed(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, colIdx === 1)}
                       disabled={colIdx === 0}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move left"
                       aria-label={`Move ${personLabel(person)} left`}
                     >◀</button>
@@ -3732,7 +3786,7 @@ function ChartTransposed(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, colIdx === state.people.length - 2)}
                       disabled={colIdx === state.people.length - 1}
-                      className="px-0.5 text-[9px] leading-none text-ink-400 hover:text-ink-700 disabled:invisible"
+                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
                       title="Move right"
                       aria-label={`Move ${personLabel(person)} right`}
                     >▶</button>
@@ -3808,7 +3862,7 @@ function ChartTransposed(props: {
             const weekBg = isCurrent
               ? 'bg-amber-50 text-amber-800'
               : isPast
-                ? 'bg-ink-50 text-ink-400'
+                ? 'bg-ink-50 text-ink-500'
                 : 'bg-[color-mix(in_srgb,var(--color-ink-50)_70%,var(--color-white))] text-ink-600';
             const iterationControls = (
               <div className="flex flex-col items-start gap-1">
@@ -3818,7 +3872,7 @@ function ChartTransposed(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                     aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
-                    className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                    className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                   >
                     <Chevron open={!isCollapsed} />
                   </button>
@@ -3886,7 +3940,7 @@ function ChartTransposed(props: {
                   onClick={() => props.toggleIterationCollapsed(iter.id)}
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
-                  className="inline-flex h-4 w-4 items-center justify-center rounded text-current opacity-60 transition hover:bg-white/50 hover:opacity-100"
+                  className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
                 >
                   <Chevron open={!isCollapsed} />
                 </button>
@@ -3957,7 +4011,7 @@ function ChartTransposed(props: {
                     onClick={() => props.toggleIterationCollapsed(iter.id)}
                     title={`Expand iteration (${iterationDateRange(iter)})`}
                   >
-                    <span className="opacity-80">{iterationDateRange(iter)}</span>
+                    <span>{iterationDateRange(iter)}</span>
                     <WeekReleases
                       releases={weeks.flatMap(w => props.releasesByWeek[w.id] ?? [])}
                       when={iterationDateRange(iter)}
@@ -4094,7 +4148,7 @@ function ChartTransposed(props: {
                 aria-label="Add iteration"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
-                +
+                <span aria-hidden="true">+</span>
               </button>
             </td>
             <td colSpan={2 + state.people.length} />
@@ -4106,6 +4160,7 @@ function ChartTransposed(props: {
         <ProjectPicker
           rect={picker.rect}
           projects={activeProjects(state.projects)}
+          hasDescoped={state.projects.some(p => p.descoped)}
           onPick={(pid, milestoneId) => {
             props.addAssignment(picker.personId, picker.weekId, pid, milestoneId);
             setPicker(null);
@@ -4221,7 +4276,7 @@ function Cell(props: {
           <div className="flex w-full items-center justify-center">
             <button
               type="button"
-              className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-400 transition hover:bg-white/60 hover:text-ink-600"
+              className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-600 transition hover:bg-white/60 hover:text-ink-800"
               title="Click to remove N/A status"
               aria-label={`Remove N/A status for ${cellWhere}`}
               onClick={e => {
@@ -4242,7 +4297,7 @@ function Cell(props: {
               'pointer-events-none w-full select-none text-center transition ' +
               (hover
                 ? 'text-[11px] italic font-medium text-brand-600 dark:text-brand-300 opacity-100'
-                : 'text-[18px] font-light text-ink-300 opacity-0 group-hover/cell:opacity-60')
+                : 'text-[18px] font-light text-ink-500 opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100')
             }
           >
             {hover ? 'drop here' : '+'}
@@ -4667,7 +4722,7 @@ function MilestoneMenu(props: {
           m.id,
           milestoneLabel(m),
           m.releaseDate ? (
-            <span className="ml-auto shrink-0 pl-2 text-[10.5px] font-normal tabular-nums text-ink-400">
+            <span className="ml-auto shrink-0 pl-2 text-[10.5px] font-normal tabular-nums text-ink-500">
               {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
             </span>
           ) : null,
@@ -4680,6 +4735,8 @@ function MilestoneMenu(props: {
 function ProjectPicker(props: {
   rect: DOMRect;
   projects: Project[];
+  /** The plan has projects, but every one is descoped. */
+  hasDescoped: boolean;
   onPick: (id: ID, milestoneId?: ID) => void;
   onClose: () => void;
 }) {
@@ -4761,7 +4818,9 @@ function ProjectPicker(props: {
         )}
         {props.projects.length === 0 && (
           <div className="px-3 py-4 text-center text-[12px] text-ink-500">
-            No projects yet — add one in the Projects panel below.
+            {props.hasDescoped
+              ? 'All projects are descoped — restore one from Descoped in the Projects panel below.'
+              : 'No projects yet — add one in the Projects panel below.'}
           </div>
         )}
         {filtered.map(({ project: p, milestones }) => (
@@ -4791,7 +4850,7 @@ function ProjectPicker(props: {
                 />
                 <span className="truncate">{milestoneLabel(m)}</span>
                 {m.releaseDate && (
-                  <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-ink-400">
+                  <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-ink-500">
                     {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </span>
                 )}
