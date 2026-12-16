@@ -778,7 +778,7 @@ test('chart cells open the project picker from the keyboard in both orientations
   await expect(filter).toBeFocused();
 });
 
-test('the project picker points to the Descoped drawer when every project is descoped, in both orientations', async ({ page, request }) => {
+test('the project picker and Projects panel point to the Descoped drawer when every project is descoped, in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'All descoped' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();
   const next = { ...state, projects: [{ id: 'a', name: 'Alpha', color: 'blue', driId: null, descoped: true }] };
@@ -819,9 +819,15 @@ test('the project picker points to the Descoped drawer when every project is des
     await expect(filter).toBeHidden();
   }
 
+  const main = page.getByRole('main');
+  await expect(main).toContainText('All projects are descoped. Restore one from Descoped below, or click + Add project.');
+  await expect(main).not.toContainText('No projects yet. Click');
+
   await page.getByRole('button', { name: /^Descoped/ }).click();
   await page.getByRole('button', { name: 'Delete Alpha', exact: true }).click();
   await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
+  await expect(main).toContainText('No projects yet. Click + Add project to start.');
+  await expect(main).not.toContainText('All projects are descoped');
   await cell().click();
   await expect(picker).toContainText('No projects yet — add one in the Projects panel below.');
   await expect(picker).not.toContainText('All projects are descoped');

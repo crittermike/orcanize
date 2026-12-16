@@ -1733,6 +1733,7 @@ function PlanView({
             <div ref={projectListRef} className="flex-1 overflow-auto">
               <PrioritizationTable
                 initiatives={activeInitiatives}
+                descopedCount={descopedInitiatives.length}
                 people={state.people}
                 peopleById={peopleById}
                 capacityEM={cap.capacityEM}
