@@ -2090,6 +2090,38 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`over-capacity Estimate bar segments stay readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const state = {
+      title: 'Over capacity contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'pa', name: 'Alpha', color: '#bfdbfe', estimateEM: 2, priority: 0 },
+        { id: 'pb', name: 'Beta', color: '#bfdbfe', estimateEM: 9, priority: 1 },
+      ],
+      iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+      assignments: [],
+      quarter: { engineers: 2, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Over capacity contrast', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    const bar = page.getByRole('button', { name: /^Estimate:/ });
+    await expect(bar).toHaveAccessibleDescription('Alpha: 2 EM; Beta: 9 EM, over capacity');
+    const segment = (name: string) => bar.locator('> div', { hasText: name });
+    const look = (name: string) => segment(name).evaluate(el => ({ opacity: getComputedStyle(el).opacity, image: getComputedStyle(el).backgroundImage }));
+    expect(await look('Alpha')).toEqual({ opacity: '1', image: 'none' });
+    const beta = await look('Beta');
+    expect(beta.opacity).toBe('1');
+    expect(beta.image).not.toBe('none');
+    for (const el of [segment('Beta').getByText('Beta', { exact: true }), segment('Beta').getByText('9', { exact: true })]) {
+      await expect(el).toBeVisible();
+      await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+  });
+}
+
+for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Link hover contrast',
