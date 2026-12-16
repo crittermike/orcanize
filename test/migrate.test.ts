@@ -94,6 +94,36 @@ test('clears a milestoneId that does not belong to its project but keeps the ass
   assert.equal(s.assignments[1].projectId, 'q');
 });
 
+test('drops duplicate same-slot assignments, including sentinels, keeping the first', () => {
+  const s = migrateState(base({
+    people: [{ id: 'x', name: 'X' }],
+    projects: [{ id: 'p' }],
+    iterations: [{ id: 'i', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'x', weekId: 'i:0', projectId: '__fr__' },
+      { id: 'a2', personId: 'x', weekId: 'i:0', projectId: '__fr__' },
+      { id: 'a3', personId: 'x', weekId: 'i:1', projectId: 'p' },
+      { id: 'a4', personId: 'x', weekId: 'i:1', projectId: 'p' },
+    ],
+  }));
+  assert.deepEqual(s.assignments.map(a => a.id), ['a1', 'a3']);
+  assert.equal(deriveCapacity(s).frWeeksInPlan, 1);
+});
+
+test('keeps a project assignment with and without a milestone in one cell, and the same assignments array', () => {
+  const assignments = [
+    { id: 'a1', personId: 'x', weekId: 'i:0', projectId: 'p' },
+    { id: 'a2', personId: 'x', weekId: 'i:0', projectId: 'p', milestoneId: 'm1' },
+  ];
+  const s = migrateState(base({
+    people: [{ id: 'x', name: 'X' }],
+    projects: [{ id: 'p', milestones: [{ id: 'm1', name: 'M1' }] }],
+    iterations: [{ id: 'i', startDate: '2026-01-05' }],
+    assignments,
+  }));
+  assert.equal(s.assignments, assignments);
+});
+
 test('tolerates null projects and non-object input', () => {
   assert.equal(migrateState(null), null);
   const s = migrateState(base({ people: [{ id: 'x', name: 'X' }], projects: [null, { id: 'p' }], iterations: [{ id: 'i', startDate: '2026-01-05' }], assignments: [{ id: 'a', personId: 'x', weekId: 'i:0', projectId: 'p' }] }));

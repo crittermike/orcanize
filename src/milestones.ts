@@ -75,15 +75,16 @@ export function pruneMilestoneRefs(assignments: Assignment[], projects: Project[
   return changed ? dedupeSlots(out) : assignments;
 }
 
-/** Keep the first assignment in each person/week/project/milestone slot. */
-function dedupeSlots(assignments: Assignment[]): Assignment[] {
+/** Keep the first assignment in each person/week/project/milestone slot; the same array when none repeat. */
+export function dedupeSlots(assignments: Assignment[]): Assignment[] {
   const seen = new Set<string>();
-  return assignments.filter(a => {
+  const out = assignments.filter(a => {
     const key = `${a.personId}\0${a.weekId}\0${a.projectId}\0${a.milestoneId ?? ''}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+  return out.length === assignments.length ? assignments : out;
 }
 
 /** Remove a milestone. Its assignments stay on the project, without a milestone. */
