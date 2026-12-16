@@ -3547,6 +3547,12 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(dialog.getByLabel('New password', { exact: true })).toBeFocused();
   await expect(dialog.getByLabel('New password', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
   await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
+  // ARIA doesn't allow role="dialog" on a <form>; the form sits inside the dialog.
+  expect(await dialog.evaluate(el => el.tagName)).toBe('DIV');
+  await dialog.getByLabel('New password', { exact: true }).fill('abcd');
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill('abce');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('Passwords do not match.');
 
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
