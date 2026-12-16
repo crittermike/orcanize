@@ -1616,6 +1616,11 @@ test('Change URL trims and lowercases the typed slug', async ({ page, request })
   await expect(page).toHaveURL(/\/trimmed-plan$/);
   expect((await request.get('/api/plans/trimmed-plan')).status()).toBe(200);
   expect(alerts).toEqual([]);
+  // The rename is confirmed visibly and through a polite status region, which then empties.
+  await expect(page.getByTestId('renamed-url')).toHaveText('URL changed to /trimmed-plan');
+  await expect(page.getByTestId('renamed-status')).toHaveText('URL changed to /trimmed-plan');
+  await expect(page.getByTestId('renamed-url')).toBeHidden({ timeout: 6000 });
+  await expect(page.getByTestId('renamed-status')).toHaveText('');
 
   // The rejected slug reopens the prompt; dismissing it ends the flow.
   await page.getByRole('button', { name: 'More options' }).click();
@@ -1654,6 +1659,8 @@ test('Change URL reopens the prompt with a taken or reserved slug so it can be f
   await expect.poll(() => prompts).toEqual([slug, 'api']);
   expect(alerts).toHaveLength(1);
   await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(page.getByTestId('renamed-url')).toHaveCount(0);
+  await expect(page.getByTestId('renamed-status')).toHaveText('');
 
   prompts.length = 0;
   alerts.length = 0;

@@ -55,7 +55,7 @@ import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
-import { parseSlugInput } from './slugInput';
+import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
@@ -1179,6 +1179,22 @@ function PlanView({
   useEffect(() => () => {
     if (copiedMdTimer.current) clearTimeout(copiedMdTimer.current);
   }, []);
+  // Change URL remounts the plan at its new slug; the view mounted there confirms the rename.
+  const [renamedTo] = useState(() => hasPendingRename(slug) ? slug : null);
+  const [renamedShown, setRenamedShown] = useState(false);
+  const [renamedStatus, setRenamedStatus] = useState('');
+  useEffect(() => {
+    if (!renamedTo) return;
+    clearPendingRename();
+    const message = renamedUrlMessage(renamedTo);
+    setRenamedShown(true);
+    setRenamedStatus(prev => repeatSafeStatus(prev, message));
+    const timer = setTimeout(() => {
+      setRenamedShown(false);
+      setRenamedStatus(prev => clearedStatus(prev, message));
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [renamedTo]);
 
   const editProject = (id: ID) => {
     setIsAddingProject(false);
@@ -1355,6 +1371,7 @@ function PlanView({
         );
         return;
       }
+      notePendingRename(newSlug);
       replaceSlug(newSlug);
       return;
     }
@@ -1497,12 +1514,18 @@ function PlanView({
           onBlur={onTitleBlur}
         />
         <span role="status" className="sr-only">{copiedMdStatus}</span>
+        <span role="status" className="sr-only" data-testid="renamed-status">{renamedStatus}</span>
         <span role="status" className="sr-only">{personMoveStatus}</span>
         <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
         <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
+          </span>
+        )}
+        {renamedShown && renamedTo && (
+          <span aria-hidden="true" data-testid="renamed-url" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
+            {renamedUrlMessage(renamedTo)}
           </span>
         )}
         {hasPassword && (
