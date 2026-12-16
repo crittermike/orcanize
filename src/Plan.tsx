@@ -41,6 +41,7 @@ import { canUndoToast, removedBufferMessage, removedIterationMessage, toastName,
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
+import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
 import { completeDateInput, currentWeekId as findCurrentWeekId, withIterationStart } from './weeks';
 import { useToday } from './useToday';
 import { darkBgFor, inkFor, nextProjectColor } from './palette';
@@ -259,30 +260,6 @@ const iterationDateRange = (iter: Iteration): string => {
   return m1 === m2
     ? `${m1} ${start.getDate()}–${end.getDate()}`
     : `${m1} ${start.getDate()}–${m2} ${end.getDate()}`;
-};
-
-type CollapsedAssignmentSummary = { projectId: ID; weeks: number; milestoneIds: ID[] };
-
-const summarizeIterationAssignments = (
-  assignments: Assignment[],
-  personId: ID,
-  iterationId: ID,
-): CollapsedAssignmentSummary[] => {
-  const byProject = new Map<ID, { weeks: Set<string>; milestoneIds: Set<ID> }>();
-  const prefix = `${iterationId}:`;
-  for (const a of assignments) {
-    if (a.personId !== personId) continue;
-    if (!a.weekId.startsWith(prefix)) continue;
-    const entry = byProject.get(a.projectId) ?? { weeks: new Set(), milestoneIds: new Set() };
-    entry.weeks.add(a.weekId);
-    if (a.milestoneId) entry.milestoneIds.add(a.milestoneId);
-    byProject.set(a.projectId, entry);
-  }
-  return Array.from(byProject.entries()).map(([projectId, { weeks, milestoneIds }]) => ({
-    projectId,
-    weeks: weeks.size,
-    milestoneIds: [...milestoneIds],
-  }));
 };
 
 const collectIterationNotes = (
