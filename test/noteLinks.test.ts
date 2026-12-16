@@ -35,4 +35,13 @@ test('findBareUrl still trims trailing punctuation and adds https to www links',
 test('findBareUrl skips an empty candidate and finds a later URL on the line', () => {
   assert.equal(findBareUrl('Use https://... as a placeholder; docs at https://example.com/docs')?.href, 'https://example.com/docs');
   assert.equal(findBareUrl('just https://...'), null);
+  assert.equal(findBareUrl('www.)https://example.com/x')?.href, 'https://example.com/x');
+});
+
+test('findBareUrl ends at the first unmatched ) so adjacent parenthesized links stay separate', () => {
+  const s = '(https://example.com/a),(https://example.org/b)';
+  const first = findBareUrl(s);
+  assert.deepEqual(first, { start: 1, end: 22, label: 'https://example.com/a', href: 'https://example.com/a' });
+  assert.equal(findBareUrl(s.slice(first!.end))?.href, 'https://example.org/b');
+  assert.equal(findBareUrl(`https://example.com/a${')'.repeat(50000)}`)?.href, 'https://example.com/a');
 });

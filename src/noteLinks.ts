@@ -27,19 +27,32 @@ export function findMarkdownLink(s: string): LinkMatch | null {
   return null;
 }
 
-const count = (s: string, c: string) => s.split(c).length - 1;
+// The length of `url` up to its first unmatched `)`, so balanced pairs stay and an enclosing `)` is left out.
+function balancedLength(url: string): number {
+  let depth = 0;
+  for (let i = 0; i < url.length; i++) {
+    if (url[i] === '(') depth++;
+    else if (url[i] === ')') {
+      if (depth === 0) return i;
+      depth--;
+    }
+  }
+  return url.length;
+}
 
-/** The first bare http(s) or www. URL in `s`, without trailing punctuation or an unbalanced closing `)`. */
+/** The first bare http(s) or www. URL in `s`, ending before an unmatched closing `)` and without trailing punctuation. */
 export function findBareUrl(s: string): LinkMatch | null {
   const re = /(https?:\/\/[^\s<>"'\]]+|www\.[^\s<>"'\]]+)/g;
   for (let m = re.exec(s); m; m = re.exec(s)) {
-    let url = m[1];
-    for (;;) {
-      if (/[.,;:!?]$/.test(url)) url = url.slice(0, -1);
-      else if (url.endsWith(')') && count(url, ')') > count(url, '(')) url = url.slice(0, -1);
-      else break;
+    const cut = balancedLength(m[1]);
+    let end = cut;
+    while (end > 0 && '.,;:!?'.includes(m[1][end - 1])) end--;
+    const url = m[1].slice(0, end);
+    if (!/^(https?:\/\/|www\.)./.test(url)) {
+      // Resume after the cut, so a URL following an unmatched `)` in this candidate is still found.
+      re.lastIndex = m.index + Math.max(cut, 1);
+      continue;
     }
-    if (!/^(https?:\/\/|www\.)./.test(url)) continue;
     return {
       start: m.index,
       end: m.index + url.length,
