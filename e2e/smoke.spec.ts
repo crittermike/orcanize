@@ -2393,6 +2393,24 @@ test('the overflow menu exposes its open state and Escape returns focus to it', 
   await expect(trigger).toBeFocused();
 });
 
+test('the overflow menu shows every label whole, and a cut one in its tooltip', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Overflow labels' } })).json();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  const ics = page.getByRole('button', { name: 'Download release calendar (.ics)' });
+  await expect(ics).toHaveAttribute('title', 'Download project and milestone ship dates as calendar events');
+  const cut = await page.locator('[data-menu-label]').evaluateAll(spans => spans.filter(s => s.scrollWidth > s.clientWidth).length);
+  expect(cut).toBe(0);
+
+  await page.keyboard.press('Escape');
+  await page.addStyleTag({ content: '[data-menu-label] { font-size: 20px; }' });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await expect(ics).toHaveAttribute('title', 'Download release calendar (.ics)\nDownload project and milestone ship dates as calendar events');
+});
+
 test('the overflow menu closes when keyboard focus leaves it', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Overflow focus' } })).json();
 
