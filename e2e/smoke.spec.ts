@@ -1300,9 +1300,53 @@ test('Change URL trims and lowercases the typed slug', async ({ page, request })
   expect((await request.get('/api/plans/trimmed-plan')).status()).toBe(200);
   expect(alerts).toEqual([]);
 
-  await openChangeUrl('bad_slug');
-  await expect.poll(() => alerts.length).toBe(1);
+  // The rejected slug reopens the prompt; dismissing it ends the flow.
+  await page.getByRole('button', { name: 'More options' }).click();
+  const prompts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() !== 'prompt') return;
+    prompts.push(dialog.defaultValue());
+    void (prompts.length === 1 ? dialog.accept('bad_slug') : dialog.dismiss());
+  });
+  await page.getByRole('button', { name: 'Change URL' }).click();
+  await expect.poll(() => prompts.length).toBe(2);
+  expect(alerts.length).toBe(1);
+  expect(prompts[1]).toBe('bad_slug');
   await expect(page).toHaveURL(/\/trimmed-plan$/);
+});
+
+test('Change URL reopens the prompt with a taken or reserved slug so it can be fixed', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Retry URL' } })).json();
+  const { slug: taken } = await (await request.post('/api/plans', { data: { name: 'Retry URL taken' } })).json();
+  const alerts: string[] = [];
+  const prompts: string[] = [];
+  let answers: (string | null)[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'alert') { alerts.push(dialog.message()); void dialog.accept(); return; }
+    prompts.push(dialog.defaultValue());
+    const answer = answers.shift();
+    void (answer == null ? dialog.dismiss() : dialog.accept(answer));
+  });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  answers = [' API ', null];
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Change URL' }).click();
+  await expect.poll(() => prompts).toEqual([slug, 'api']);
+  expect(alerts).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+
+  prompts.length = 0;
+  alerts.length = 0;
+  answers = [taken, `${taken}-v2`];
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Change URL' }).click();
+  await expect(page).toHaveURL(new RegExp(`/${taken}-v2$`));
+  expect(prompts).toEqual([slug, taken]);
+  expect(alerts).toEqual(['That URL is already in use.']);
+  expect((await request.get(`/api/plans/${taken}-v2`)).status()).toBe(200);
 });
 
 test('other open tabs follow a renamed plan to its new URL', async ({ page, context, request }) => {
