@@ -43,7 +43,7 @@ import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry 
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
-import { completeDateInput, currentWeekId as findCurrentWeekId, withIterationStart } from './weeks';
+import { completeDateInput, currentWeekId as findCurrentWeekId, startDateTitle, withIterationStart } from './weeks';
 import { useToday } from './useToday';
 import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
@@ -2806,7 +2806,7 @@ function Chart(props: {
                     )}
                     <label
                       className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
-                      title={`Set start date (currently ${iter.startDate})`}
+                      title={startDateTitle(iter.startDate)}
                     >
                       <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
                         <rect x="2" y="3" width="10" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
@@ -3966,7 +3966,7 @@ function ChartTransposed(props: {
                 <div className="flex items-center gap-0.5">
                   <label
                     className={'relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
-                    title={`Set start date (currently ${iter.startDate})`}
+                    title={startDateTitle(iter.startDate)}
                   >
                     <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
                       <rect x="2" y="3" width="10" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
@@ -4033,7 +4033,7 @@ function ChartTransposed(props: {
                 )}
                 <label
                   className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
-                  title={`Set start date (currently ${iter.startDate})`}
+                  title={startDateTitle(iter.startDate)}
                 >
                   <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
                     <rect x="2" y="3" width="10" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
