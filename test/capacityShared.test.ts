@@ -68,6 +68,20 @@ test('excludes descoped projects from demand', () => {
   assert.equal(capacity.gap, -3);
 });
 
+test('sums descoped estimates into descopedEM without changing demand', () => {
+  const capacity = deriveCapacity(state({
+    projects: [
+      { id: 'active', name: 'Active', color: '#000', driId: null, estimateEM: 3 },
+      { id: 'd1', name: 'D1', color: '#000', driId: null, estimateEM: 2, descoped: true },
+      { id: 'd2', name: 'D2', color: '#000', driId: null, estimateEM: 1.5, descoped: true },
+      { id: 'd3', name: 'D3', color: '#000', driId: null, descoped: true },
+    ],
+  }));
+
+  assert.equal(capacity.descopedEM, 3.5);
+  assert.equal(capacity.demandEM, 3);
+});
+
 test('excludes sentinel assignments and fractionally credits multi-project weeks', () => {
   const capacity = deriveCapacity(state({
     assignments: [

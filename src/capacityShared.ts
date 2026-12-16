@@ -37,6 +37,9 @@ export type CapacityInfo = {
   capacityEM: number;
   /** Sum of estimateEM across non-descoped projects. */
   demandEM: number;
+  /** Sum of estimateEM across descoped projects (the Descoped drawer's
+   *  "EM cut" total). */
+  descopedEM: number;
   /** capacityEM − demandEM. */
   gap: number;
   /** Planned eng-weeks per project, computed from non-sentinel assignments
@@ -91,6 +94,9 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   const demandEM = state.projects
     .filter(p => !p.descoped)
     .reduce((sum, p) => sum + (p.estimateEM ?? 0), 0);
+  const descopedEM = state.projects
+    .filter(p => p.descoped)
+    .reduce((sum, p) => sum + (p.estimateEM ?? 0), 0);
 
   // Planned-per-project: each distinct project in a person-week gets 1/N,
   // where N is the number of distinct non-sentinel projects that person has
@@ -136,6 +142,7 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     remainingPct,
     capacityEM,
     demandEM,
+    descopedEM,
     gap: capacityEM - demandEM,
     plannedByProject,
     plannedEMByProject,

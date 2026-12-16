@@ -1107,15 +1107,17 @@ function InitiativeRow({
 
 export function DescopedDrawer({
   descoped,
+  descopedEM,
   restoreInitiative,
   removeInitiative,
 }: {
   descoped: Project[];
+  /** From `deriveCapacity`'s `descopedEM`. */
+  descopedEM: number;
   restoreInitiative: (id: ID) => void;
   removeInitiative: (id: ID) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const totalEM = descoped.reduce((s, p) => s + (p.estimateEM ?? 0), 0);
   return (
     <section className="border-t border-ink-200 bg-white" data-descoped-drawer>
       <button
@@ -1128,8 +1130,8 @@ export function DescopedDrawer({
         <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-600">
           {descoped.length}
         </span>
-        {totalEM > 0 && (
-          <span className="text-[12px] text-ink-500">≈ {fmtNum(totalEM, 1)} EM cut</span>
+        {descopedEM > 0 && (
+          <span className="text-[12px] text-ink-500">≈ {fmtNum(descopedEM, 1)} EM cut</span>
         )}
         <span className="flex-1" />
         <span className="text-[12px] text-ink-500">{open ? 'Hide' : 'Show'}</span>
