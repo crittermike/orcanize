@@ -1,5 +1,5 @@
 import type { PlanState } from './types';
-import { isCalendarDay, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
+import { dedupeSlots, isCalendarDay, pruneMilestoneRefs, sanitizeMilestones } from './milestones.ts';
 import { cutName, MAX_PLAN_NAME_LENGTH } from './planName.ts';
 import { DEFAULT_QUARTER, isSentinel } from './capacityShared.ts';
 import { COLORS } from './palette.ts';
@@ -78,9 +78,10 @@ export function migrateState(raw: any): PlanState {
         && (!personIds || personIds.has(a.personId))
         && (!projectIds || projectIds.has(a.projectId) || isSentinel(a.projectId))))
     : raw.assignments;
-  const assignments = Array.isArray(keptAssignments) && Array.isArray(projects)
+  const prunedAssignments = Array.isArray(keptAssignments) && Array.isArray(projects)
     ? pruneMilestoneRefs(keptAssignments, projects)
     : keptAssignments;
+  const assignments = Array.isArray(prunedAssignments) ? dedupeSlots(prunedAssignments) : prunedAssignments;
   const weekNotes = pruneWeekNotes(raw.weekNotes, iterations);
   const quarter = repairQuarter(raw.quarter);
   const out = { ...raw, title, people, projects, iterations, assignments, weekNotes };
