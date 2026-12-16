@@ -485,7 +485,7 @@ function PlanView({
     { ok: true } | { ok: false; error: PasswordError; message?: string }
   >;
   renameSlug: (newSlug: string) => Promise<
-    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'unknown' }
+    { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
 }) {
   useDocumentTitle(planLabel(state.title));
@@ -1295,6 +1295,8 @@ function PlanView({
     }
     const result = await renameSlug(newSlug);
     if (!result.ok) {
+      // The plan is gone from this URL; the Plan not found screen explains it.
+      if (result.error === 'missing') return;
       window.alert(
         result.error === 'slug_exists' ? 'That URL is already in use.'
           : result.error === 'invalid_slug' ? 'Use lowercase letters, numbers, and hyphens, up to 80 characters.'

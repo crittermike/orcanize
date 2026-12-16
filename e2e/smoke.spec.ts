@@ -1293,6 +1293,27 @@ test('the renaming tab follows the new URL when the rename reply body cannot be 
   }).toContain('Kept Kim');
 });
 
+test('Change URL on a plan gone from its slug shows Plan not found instead of "Try again"', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone before rename' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.route('**/api/plans/*/rename', route =>
+    route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' }));
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'prompt') return dialog.accept('gone-before-renamed');
+    alerts.push(dialog.message());
+    return dialog.dismiss();
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Change URL' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page).toHaveTitle('Plan not found — Orcanize');
+  expect(alerts).toEqual([]);
+});
+
 test('a tab that misses the delete close shows the plan is gone instead of reconnecting', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone' } })).json();
 
