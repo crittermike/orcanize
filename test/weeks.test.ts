@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeDateInput, currentWeekId, msUntilNextDay, withIterationStart } from '../src/weeks.ts';
+import { completeDateInput, currentWeekId, msUntilNextDay, startDateTitle, withIterationStart } from '../src/weeks.ts';
 
 const weeks = [
   { id: 'it0:0', startDate: '2026-10-12' },
@@ -81,4 +81,12 @@ test('msUntilNextDay counts down to the next local midnight', () => {
   const lateSunday = new Date(2026, 11, 13, 22, 30);
   const monday = new Date(lateSunday.getTime() + msUntilNextDay(lateSunday));
   assert.deepEqual([monday.getDate(), monday.getHours(), monday.getMinutes()], [14, 0, 0]);
+});
+
+test('startDateTitle writes the stored day out with its year, across DST and year boundaries', () => {
+  assert.equal(startDateTitle('2026-01-05'), 'Set start date (currently Mon, Jan 5, 2026)');
+  assert.equal(startDateTitle('2026-03-09'), 'Set start date (currently Mon, Mar 9, 2026)');
+  assert.equal(startDateTitle('2026-11-02'), 'Set start date (currently Mon, Nov 2, 2026)');
+  assert.equal(startDateTitle('2026-12-28'), 'Set start date (currently Mon, Dec 28, 2026)');
+  assert.equal(startDateTitle('bad'), 'Set start date (currently bad)');
 });
