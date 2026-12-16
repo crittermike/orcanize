@@ -35,7 +35,7 @@ export function OfflineBanner({ offline }: { offline: boolean }) {
  */
 export function LoadError({ onRetry, retrying = false, attempt = 0 }: { onRetry: () => void; retrying?: boolean; attempt?: number }) {
   return (
-    <div className="flex h-screen w-screen items-center justify-center p-6">
+    <main className="flex h-screen w-screen items-center justify-center p-6">
       <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
         <div key={attempt} role="alert">
           <h1 className="text-[20px] font-semibold text-ink-900">Couldn't load this plan</h1>
@@ -66,6 +66,6 @@ export function LoadError({ onRetry, retrying = false, attempt = 0 }: { onRetry:
         </a>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

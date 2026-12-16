@@ -353,7 +353,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
 function PlanNotFound({ slug }: { slug: string }) {
   useDocumentTitle('Plan not found');
   return (
-    <div className="flex h-screen w-screen items-center justify-center p-6">
+    <main className="flex h-screen w-screen items-center justify-center p-6">
       <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
         <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
         <p className="mt-2 text-[13px] text-ink-500">
@@ -371,7 +371,7 @@ function PlanNotFound({ slug }: { slug: string }) {
           ← Back to plans
         </a>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -408,7 +408,7 @@ function UnlockPrompt({
   };
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-ink-50 p-6">
+    <main className="flex h-screen w-screen items-center justify-center bg-ink-50 p-6">
       <form
         onSubmit={submit}
         className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-8 shadow-xl shadow-backdrop/10"
@@ -465,7 +465,7 @@ function UnlockPrompt({
           ← Back to plans
         </a>
       </form>
-    </div>
+    </main>
   );
 }
 

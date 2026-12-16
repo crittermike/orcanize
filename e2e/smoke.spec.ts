@@ -1927,6 +1927,7 @@ test('unlocking a plan deleted while its unlock screen was open shows Plan not f
 test('"Back to plans" on the Plan not found screen is a link that opens in a new tab', async ({ page }) => {
   await page.goto('/no-such-plan-xyz');
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Plan not found' })).toBeVisible();
   const back = page.getByRole('link', { name: '← Back to plans' });
   await expect(back).toHaveAttribute('href', '/');
 
