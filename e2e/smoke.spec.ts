@@ -44,6 +44,23 @@ test('Home and the plan page have one main landmark, and the plan page an h1 nam
   await expect(h1).toHaveText('Untitled plan');
 });
 
+test('the toolbar plan name shows the full name as a tooltip when a narrow screen clips it', async ({ page, request }) => {
+  const name = 'A rather long plan name for a narrow phone screen';
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`/${slug}`);
+  const input = page.getByRole('textbox', { name: 'Plan name' });
+  await expect(input).toHaveValue(name);
+  expect(await input.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  await expect(input).toHaveAttribute('title', name);
+  await expect(input).toHaveAttribute('maxlength', '200');
+
+  await input.fill('Renamed');
+  await expect(input).toHaveAttribute('title', 'Renamed');
+  await input.fill('');
+  await expect(input).toHaveAttribute('title', 'Untitled plan');
+});
+
 test('Home keeps Recent plans edit times current while it stays open', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Edited times' } })).json();
   const start = Date.now();
