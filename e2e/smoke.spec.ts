@@ -2114,6 +2114,27 @@ test('a tab reconnects when the post-close probe hits a transient server error',
 });
 
 for (const dark of [false, true]) {
+  test(`the current week header's amber lines are ${dark ? 'muted in dark' : 'unchanged in light'} mode`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Current week lines' } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    await page.goto(`/${slug}`);
+    const firstWeek = page.locator('thead tr').nth(1).locator('th[aria-current="date"]').first();
+    await expect(firstWeek).toBeVisible();
+    const [bottom, right] = await page.locator('thead tr').nth(1).locator('th').evaluateAll(ths => {
+      const current = ths.filter(th => th.classList.contains('border-amber-300'));
+      return [getComputedStyle(current[0]).borderBottomColor, getComputedStyle(current[0]).borderRightColor];
+    });
+    if (dark) {
+      expect(bottom).toBe('rgb(124, 90, 26)');
+      expect(right).toBe('rgb(92, 69, 32)');
+    } else {
+      expect(bottom).toBe('oklch(0.879 0.169 91.605)');
+      expect(right).toBe('oklch(0.924 0.12 95.746)');
+    }
+  });
+}
+
+for (const dark of [false, true]) {
   test(`the offline banner text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const { slug } = await (await request.post('/api/plans', { data: { name: 'Offline contrast' } })).json();
     await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
