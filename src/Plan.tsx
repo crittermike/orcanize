@@ -3288,6 +3288,9 @@ function RocketIcon() {
 
 /** A week's releases as plain text under its date, like events on a calendar.
  *  Past three, the rest fold into "+N more". */
+// Stacked release rows are 16 px tall; on touch screens each gets a 24 px tap target (WCAG 2.5.8).
+const RELEASE_TOUCH_HEIGHT = ' [@media(hover:none)]:min-h-6';
+
 function WeekReleases({ releases, when, center, onEdit }: {
   releases: ScheduledRelease[] | undefined;
   /** The dates shown in the header above, so each week's list, button and popover can be told apart. */
@@ -3314,7 +3317,7 @@ function WeekReleases({ releases, when, center, onEdit }: {
               aria-label={d.label}
               title={d.tooltip}
               className={
-                'flex min-w-0 items-center gap-1 text-[10.5px] font-normal normal-case leading-4 tracking-normal hover:underline focus-visible:underline focus-visible:outline-none ' +
+                'flex min-w-0 items-center gap-1 text-[10.5px] font-normal normal-case leading-4 tracking-normal hover:underline focus-visible:underline focus-visible:outline-none' + RELEASE_TOUCH_HEIGHT + ' ' +
                 (status ? RELEASE_TEXT[status] : 'text-ink-600')
               }
             >
@@ -3334,7 +3337,7 @@ function WeekReleases({ releases, when, center, onEdit }: {
             aria-expanded={!!rect}
             aria-haspopup="dialog"
             aria-label={`${hidden} more ${hidden === 1 ? 'release' : 'releases'}, ${when}`}
-            className="text-[10.5px] font-normal normal-case leading-4 tracking-normal text-ink-500 hover:text-ink-800 hover:underline"
+            className={'text-[10.5px] font-normal normal-case leading-4 tracking-normal text-ink-500 hover:text-ink-800 hover:underline' + RELEASE_TOUCH_HEIGHT}
           >
             +{hidden} more
           </button>
