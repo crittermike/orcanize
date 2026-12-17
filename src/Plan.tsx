@@ -3781,6 +3781,19 @@ function ChartTransposed(props: {
   const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
   const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
+  // Collapsed and expanded iterations render different header trees, so the
+  // chevron remounts on toggle; move focus to the new one, as `Chart` keeps it.
+  const refocusIterationToggle = useRef<ID | null>(null);
+  const toggleIterationFromButton = (id: ID, e: React.MouseEvent<HTMLButtonElement>) => {
+    if (document.activeElement === e.currentTarget) refocusIterationToggle.current = id;
+    props.toggleIterationCollapsed(id);
+  };
+  useLayoutEffect(() => {
+    const id = refocusIterationToggle.current;
+    if (id === null) return;
+    refocusIterationToggle.current = null;
+    document.querySelector<HTMLButtonElement>(`[data-iter-id="${CSS.escape(id)}"] [data-iter-toggle]`)?.focus();
+  });
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const pickerCellGone = !!picker && !isChartCell(state, picker.personId, picker.weekId);
   useEffect(() => {
@@ -3986,7 +3999,8 @@ function ChartTransposed(props: {
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => props.toggleIterationCollapsed(iter.id)}
+                    onClick={e => toggleIterationFromButton(iter.id, e)}
+                    data-iter-toggle
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                     aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
                     aria-expanded={!isCollapsed}
@@ -4055,7 +4069,8 @@ function ChartTransposed(props: {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => props.toggleIterationCollapsed(iter.id)}
+                  onClick={e => toggleIterationFromButton(iter.id, e)}
+                  data-iter-toggle
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
                   aria-expanded={!isCollapsed}

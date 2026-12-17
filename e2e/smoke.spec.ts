@@ -460,6 +460,34 @@ test('removing an iteration by keyboard keeps focus on the iteration headers in 
   }
 });
 
+test('collapsing and expanding an iteration by keyboard keeps focus on its chevron in both orientations', async ({ page, request }) => {
+  const state = {
+    title: 'Iteration toggles',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [
+      { id: 'i1', startDate: '2099-09-14' },
+      { id: 'i2', startDate: '2099-09-28' },
+    ],
+    assignments: [],
+  };
+  const focused = (name: string) => expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+
+  for (const transposed of [false, true]) {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration toggles', state } })).json();
+    await page.goto(`/${slug}`);
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.getByRole('button', { name: 'Collapse iteration 2', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await focused('Expand iteration 2');
+    await page.keyboard.press('Enter');
+    await focused('Collapse iteration 2');
+  }
+});
+
 test('the new plan, project filter and iteration goal inputs have accessible names', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orcanize');
