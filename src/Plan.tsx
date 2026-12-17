@@ -2851,8 +2851,9 @@ function Chart(props: {
                             : 'border-ink-200 border-r-ink-300 bg-indigo-50 text-indigo-700'))
                   }
                 >
-                  <div className="flex flex-col items-center gap-0.5">
-                  <div className="flex items-center justify-center gap-1.5">
+                  {/* Below sm an iteration is wider than the visible chart, so its label sticks just right of the Person column. */}
+                  <div className="sticky left-[136px] flex w-fit max-w-full flex-col items-start gap-0.5 sm:static sm:w-auto sm:items-center">
+                  <div className="flex items-center justify-start gap-1.5 sm:justify-center">
                     <button
                       type="button"
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
