@@ -2961,7 +2961,7 @@ test('the empty capacity bars message stays inside its bar on a narrow screen', 
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow empty bars', state } })).json();
   const messages = {
     Estimate: 'Set up the quarter to see capacity, then estimate projects.',
-    Actual: 'Nothing planned yet. Drag projects onto the chart above.',
+    Actual: 'Nothing planned yet. Click a chart cell above to add a project, or drag one in.',
   };
   for (const dark of [false, true]) {
     for (const width of [375, 768]) {
@@ -5911,7 +5911,7 @@ test('capacity bars open Quarter setup from the keyboard and name every segment'
   await page.goto(`/${slug}`);
   const estimate = page.getByRole('button', { name: /^Estimate: 5\.1 EM of [\d.]+ EM capacity\. Edit the quarter$/ });
   await expect(estimate).toHaveAccessibleDescription('Big: 5 EM; Tiny: 0.1 EM');
-  await expect(page.getByRole('button', { name: /^Actual: 0 EM/ })).toHaveAccessibleDescription(/Nothing planned yet/);
+  await expect(page.getByRole('button', { name: /^Actual: 0 EM/ })).toHaveAccessibleDescription(/Nothing planned yet\. Click a chart cell above/);
 
   await estimate.focus();
   await page.keyboard.press('Enter');
