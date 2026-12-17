@@ -4660,6 +4660,50 @@ test('the projects panel resizes from the keyboard and its toggle reports whethe
   await expect(grabber).toHaveAttribute('aria-valuenow', '256');
 });
 
+test('the projects panel resizes by mouse, touch and pen drags on a touch-sized grabber', async ({ page, request, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Panel drag' } })).json();
+  const savedHeight = (p: typeof page) => p.evaluate(() => JSON.parse(localStorage.getItem('gantt-maker-panel-v1') ?? 'null')?.height ?? null);
+
+  await page.goto(`/${slug}`);
+  const grabber = page.getByRole('separator', { name: 'Resize projects panel' });
+  const start = Number(await grabber.getAttribute('aria-valuenow'));
+  let box = (await grabber.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(grabber).toHaveAttribute('aria-valuenow', String(start + 40));
+  await expect.poll(() => savedHeight(page)).toBe(start + 40);
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  const touchGrabber = touchPage.getByRole('separator', { name: 'Resize projects panel' });
+  const before = Number(await touchGrabber.getAttribute('aria-valuenow'));
+  box = (await touchGrabber.boundingBox())!;
+  // The visible bar is 8px; a touch 10px above its center still lands in the hit area.
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height / 2 - 10);
+  const cdp = await touch.newCDPSession(touchPage);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (const dy of [10, 20, 30]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(touchGrabber).toHaveAttribute('aria-valuenow', String(before + 30));
+  await expect.poll(() => savedHeight(touchPage)).toBe(before + 30);
+
+  // A pen drags it down too.
+  await touchGrabber.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: x, clientY: y, bubbles: true });
+  await touchPage.evaluate(({ x, y }) => {
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, pointerType: 'pen', clientX: x, clientY: y + 50 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7, pointerType: 'pen', clientX: x, clientY: y + 50 }));
+  }, { x, y });
+  await expect(touchGrabber).toHaveAttribute('aria-valuenow', String(before - 20));
+  await expect.poll(() => savedHeight(touchPage)).toBe(before - 20);
+  await touch.close();
+});
+
 test('a whitespace-only person name reads "Unnamed person" in both orientations', async ({ page, request }) => {
   // A past iteration renders collapsed; the current one stays open.
   const monday = new Date();
