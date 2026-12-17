@@ -4957,6 +4957,21 @@ test('project modal milestone rows name their milestone', async ({ page, request
   await added.fill('Launch');
   await expect(added).toBeFocused();
   await expect(dialog.getByText('0 assignment-weeks planned on Launch', { exact: true })).toHaveCount(1);
+
+  // On a phone each name gets its own line; on wider screens the row stays on one line.
+  const nameInput = dialog.getByRole('textbox', { name: 'Name of milestone 2', exact: true });
+  await nameInput.fill('GA rollout');
+  const removeButton = dialog.getByRole('button', { name: 'Remove milestone GA rollout', exact: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect.poll(async () => (await nameInput.boundingBox())!.width).toBeGreaterThanOrEqual(200);
+  expect(await nameInput.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect((await removeButton.boundingBox())!.y).toBeGreaterThan((await nameInput.boundingBox())!.y);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => {
+    const name = (await nameInput.boundingBox())!;
+    const remove = (await removeButton.boundingBox())!;
+    return Math.abs((name.y + name.height / 2) - (remove.y + remove.height / 2)) < 2;
+  }).toBe(true);
 });
 
 test('a modified click on a Home recent plan opens it in a new tab', async ({ page, context, request }) => {
