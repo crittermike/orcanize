@@ -2706,7 +2706,7 @@ function Chart(props: {
   /* ------ Click-drag-to-extend ------
    * When the user grabs the right edge of a chip and drags right, we add
    * assignments for the same project in the consecutive weeks they hover.
-   * Live preview is stored in `extending`; we commit on mouseup.
+   * Live preview is stored in `extending`; we commit on pointerup (mouse, touch or pen).
    */
   const [extending, setExtending] = useState<null | {
     personId: ID;
@@ -2716,13 +2716,14 @@ function Chart(props: {
     toIdx: number;
   }>(null);
 
-  const startExtend = (personId: ID, projectId: ID, milestoneId: ID | undefined, weekId: string) => {
+  const startExtend = (personId: ID, projectId: ID, milestoneId: ID | undefined, weekId: string, pointerId: number) => {
     const fromIdx = visibleWeeks.findIndex(w => w.id === weekId);
     if (fromIdx === -1) return;
     setExtending({ personId, projectId, milestoneId, fromIdx, toIdx: fromIdx });
     let toIdx = fromIdx;
 
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
       const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest(
         '[data-cell="1"]',
       ) as HTMLElement | null;
@@ -2733,15 +2734,20 @@ function Chart(props: {
       toIdx = idx;
       setExtending(prev => (prev && prev.toIdx !== idx ? { ...prev, toIdx: idx } : prev));
     };
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       setExtending(null);
+      // A cancelled pointer (e.g. the browser took over the touch) adds nothing.
+      if (e.type === 'pointercancel') return;
       const weekIds = visibleWeeks.slice(fromIdx + 1, toIdx + 1).map(w => w.id);
       if (weekIds.length > 0) props.addAssignments(personId, weekIds, projectId, milestoneId);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   // The week header row sticks just below the iteration row, whose height depends on its content.
@@ -3063,7 +3069,7 @@ function Chart(props: {
                       onMove={aid => props.moveAssignment(aid, person.id, w.id)}
                       onRemove={props.removeAssignment}
                       onPick={rect => setPicker({ personId: person.id, weekId: w.id, rect })}
-                      onStartExtend={(projectId, milestoneId) => startExtend(person.id, projectId, milestoneId, w.id)}
+                      onStartExtend={(projectId, milestoneId, pointerId) => startExtend(person.id, projectId, milestoneId, w.id, pointerId)}
                       onSetMilestone={props.setAssignmentMilestone}
                       lanes={runLayout.lanesByPerson[person.id]}
                       slots={runLayout.slots}
@@ -3829,12 +3835,13 @@ function ChartTransposed(props: {
     toIdx: number;
   }>(null);
 
-  const startExtend = (personId: ID, projectId: ID, milestoneId: ID | undefined, weekId: string) => {
+  const startExtend = (personId: ID, projectId: ID, milestoneId: ID | undefined, weekId: string, pointerId: number) => {
     const fromIdx = visibleWeeks.findIndex(w => w.id === weekId);
     if (fromIdx === -1) return;
     setExtending({ personId, projectId, milestoneId, fromIdx, toIdx: fromIdx });
     let toIdx = fromIdx;
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
       const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest(
         '[data-cell="1"]',
       ) as HTMLElement | null;
@@ -3845,15 +3852,20 @@ function ChartTransposed(props: {
       toIdx = idx;
       setExtending(prev => (prev && prev.toIdx !== idx ? { ...prev, toIdx: idx } : prev));
     };
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       setExtending(null);
+      // A cancelled pointer (e.g. the browser took over the touch) adds nothing.
+      if (e.type === 'pointercancel') return;
       const weekIds = visibleWeeks.slice(fromIdx + 1, toIdx + 1).map(w => w.id);
       if (weekIds.length > 0) props.addAssignments(personId, weekIds, projectId, milestoneId);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   // Sticky column widths
@@ -4232,7 +4244,7 @@ function ChartTransposed(props: {
                         onMove={aid => props.moveAssignment(aid, person.id, w.id)}
                         onRemove={props.removeAssignment}
                         onPick={rect => setPicker({ personId: person.id, weekId: w.id, rect })}
-                        onStartExtend={(projectId, milestoneId) => startExtend(person.id, projectId, milestoneId, w.id)}
+                        onStartExtend={(projectId, milestoneId, pointerId) => startExtend(person.id, projectId, milestoneId, w.id, pointerId)}
                         onSetMilestone={props.setAssignmentMilestone}
                         lanes={runLayout.lanesByPerson[person.id]}
                         slots={runLayout.slots}
@@ -4322,7 +4334,7 @@ function Cell(props: {
   onMove: (assignmentId: ID) => void;
   onRemove: (assignmentId: ID) => void;
   onPick: (rect: DOMRect) => void;
-  onStartExtend: (projectId: ID, milestoneId?: ID) => void;
+  onStartExtend: (projectId: ID, milestoneId: ID | undefined, pointerId: number) => void;
   onSetMilestone: (assignmentId: ID, milestoneId: ID | undefined) => void;
   lanes?: PersonLanes;
   slots: Record<ID, RunSlot>;
@@ -4531,7 +4543,7 @@ function Cell(props: {
                   if (openUrl) window.open(openUrl, '_blank', 'noopener,noreferrer');
                 }}
                 onRemove={button => removeAssignment(a.id, button)}
-                onStartExtend={() => props.onStartExtend(a.projectId, milestone?.id)}
+                onStartExtend={pointerId => props.onStartExtend(a.projectId, milestone?.id, pointerId)}
               />
             );
           };
@@ -4615,7 +4627,7 @@ function AssignChip(props: {
   onDragStart: (e: React.DragEvent) => void;
   onClick: (e: React.MouseEvent) => void;
   onRemove: (button: HTMLElement) => void;
-  onStartExtend: () => void;
+  onStartExtend: (pointerId: number) => void;
 }) {
   const { project, isPto: pto, isFR: fr, isUnavailable: unavail, joinPrev, joinNext, vertical } = props;
   const isSentinelChip = pto || fr || unavail;
@@ -4762,18 +4774,27 @@ function AssignChip(props: {
       </button>
       {/* Run end handle: drag to extend this assignment across consecutive weeks */}
       {!joinNext && <span
+        onPointerDown={e => {
+          if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+          e.stopPropagation();
+          // Touch and pen: no compatibility mouse events, so no native drag or click.
+          if (e.pointerType !== 'mouse') e.preventDefault();
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {}
+          props.onStartExtend(e.pointerId);
+        }}
         onMouseDown={e => {
           // Suppress native HTML5 drag (the chip itself is draggable for moves)
-          // and the cell-click that would open the picker, then start extend.
+          // and the cell-click that would open the picker.
           e.preventDefault();
           e.stopPropagation();
-          props.onStartExtend();
         }}
         onClick={e => e.stopPropagation()}
         onDragStart={e => e.preventDefault()}
         title={vertical ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks'}
         className={
-          'absolute right-0 top-0 z-10 flex h-full w-2 items-center justify-center opacity-0 transition group-hover/chip:opacity-100 ' +
+          'absolute right-0 top-0 z-10 flex h-full w-2 touch-none items-center justify-center opacity-0 transition group-hover/chip:opacity-100 [@media(hover:none)]:opacity-100 ' +
           (vertical ? 'cursor-row-resize' : 'cursor-col-resize')
         }
       >
