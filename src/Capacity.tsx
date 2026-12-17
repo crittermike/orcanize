@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -278,9 +278,9 @@ function BarRow({
               'inline-flex items-baseline gap-1 rounded-md px-2 py-1 text-[12px] font-semibold tabular-nums ' +
               (over ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700')
             }
-            title={over ? `Over capacity by ${fmtNum(deltaAbs, 1)} EM` : `${fmtNum(deltaAbs, 1)} EM of capacity unplanned`}
+            title={over ? `Over capacity by ${fmtGap(deltaAbs)} EM` : `${fmtGap(deltaAbs)} EM of capacity unplanned`}
           >
-            <span>{fmtNum(deltaAbs, 1)}</span>
+            <span>{fmtGap(deltaAbs)}</span>
             <span className="text-[10px] font-normal">EM {over ? 'over' : 'unplanned'}</span>
           </div>
         )}

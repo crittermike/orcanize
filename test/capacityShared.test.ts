@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, segmentLabelParts, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtGap, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, segmentLabelParts, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -456,4 +456,22 @@ test('segment labels show only the parts that fit the segment in pixels', () => 
   assert.deepEqual(segmentLabelParts(15, 200, '2.5', 8), { number: false, name: false });
   // Nothing is drawn before the bar is measured.
   assert.deepEqual(segmentLabelParts(50, null, '1'), { number: false, name: false });
+});
+
+test('fmtGap never shows a non-zero gap as 0', () => {
+  assert.equal(fmtGap(-0.0499), '<0.1');
+  assert.equal(fmtGap(0.0499), '<0.1');
+  const cap = deriveCapacity({
+    title: '', people: [], iterations: [], assignments: [],
+    projects: [
+      { id: 'a', name: 'A', color: '#000', estimateEM: 3 },
+      { id: 'b', name: 'B', color: '#000', estimateEM: 2 },
+    ],
+    quarter: { engineers: 2, weeksInQuarter: 12, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [{ id: 'x', label: 'x', pct: 10 }] },
+  } as PlanState);
+  assert.ok(cap.gap < 0 && cap.gap > -0.05);
+  assert.equal(fmtGap(cap.gap), '<0.1');
+  assert.equal(fmtGap(-0.05), '0.1');
+  assert.equal(fmtGap(1.24), '1.2');
+  assert.equal(fmtGap(0), '0');
 });
