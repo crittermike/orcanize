@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
 import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
@@ -1207,6 +1207,8 @@ export function DescopedDrawer({
 /**
  * Props for a number input that keeps its own text, so it can sit empty mid-edit
  * without saving a value; blurring an empty or invalid field saves the clamped 0.
+ * Malformed text the input reports as `badInput` (e.g. `6e`) puts the saved value
+ * back instead, saving nothing.
  */
 function useNumberText({
   value,
@@ -1238,7 +1240,12 @@ function useNumberText({
       setText(n != null && n !== Number(e.target.value) ? String(n) : e.target.value);
       if (n != null) onChange(n);
     },
-    onBlur: () => {
+    onBlur: (e: FocusEvent<HTMLInputElement>) => {
+      if (e.currentTarget.validity.badInput) {
+        setText(String(shown));
+        onBlur?.();
+        return;
+      }
       const n = numberInputValue(text, min, max) ?? clampToRange(0, min, max);
       setText(String(n));
       if (n !== shown) onChange(n);
