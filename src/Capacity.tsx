@@ -344,7 +344,7 @@ export function CapacityBars({
         capacityEM={capacityEM}
         capacityPct={capacityPct}
         hasConfiguredQuarter={hasConfiguredQuarter}
-        emptyMessage="Nothing planned yet. Drag projects onto the chart above."
+        emptyMessage="Nothing planned yet. Click a chart cell above to add a project, or drag one in."
         total={totalPlanned}
         capacity={capacityEM}
         highlightedProjectId={highlightedProjectId}
