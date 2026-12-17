@@ -736,6 +736,11 @@ test('iteration header controls are separate 24 × 24 px tap targets on a phone 
       expect(styles['flex-shrink']).toBe('0');
     }
   };
+  // Controls that appear on hover are always visible to a coarse pointer, so
+  // a tap never lands on an invisible Remove or Duplicate.
+  const expectCoarseVisible = async (targets: ReturnType<typeof page.locator>[]) => {
+    for (const control of targets) expect((await control.evaluate(coarsePointerStyles)).opacity).toBe('1');
+  };
 
   await page.goto(`/${slug}`);
   for (const orientation of ['people', 'weeks']) {
@@ -746,9 +751,11 @@ test('iteration header controls are separate 24 × 24 px tap targets on a phone 
       expect(box.height).toBe(16);
     }
     await expectCoarseTargets(controls(page));
+    await expectCoarseVisible(controls(page).slice(1));
     await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
     const expand = page.getByRole('button', { name: 'Expand iteration 1', exact: true });
     await expectCoarseTargets([expand, ...controls(page).slice(1)]);
+    await expectCoarseVisible(controls(page).slice(1));
     if (orientation === 'weeks') expect((await expand.locator('xpath=..').evaluate(coarsePointerStyles))['flex-wrap']).toBe('wrap');
     await expand.click();
   }

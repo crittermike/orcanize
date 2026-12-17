@@ -2533,8 +2533,9 @@ function useRunLayout(
   );
 }
 
+// Always shown on touch screens, including touch laptops that report `hover: hover`.
 const ITER_REVEAL =
-  'opacity-0 group-hover/iter:opacity-100 group-focus-within/iter:opacity-100 [@media(hover:none)]:opacity-100';
+  'opacity-0 group-hover/iter:opacity-100 group-focus-within/iter:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100';
 
 /** Iteration header controls: compact for a mouse, a 24 × 24 px tap target
  *  that never shrinks to fit a narrow header on any touch screen, including
