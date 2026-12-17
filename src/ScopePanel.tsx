@@ -38,6 +38,7 @@ import { useNow } from './useNow';
 import { lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
 import { DEMO_ISSUE_NOTE, issueLinkTitle } from './issueLinkTitle';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
+import { projectLabel } from './milestones';
 import type { Milestone, Project } from './types';
 
 const DAY = 86_400_000;
@@ -493,7 +494,7 @@ function ScopeDetails({
     const out = new Map<string, { date: string; source: string }>();
     for (const p of projects) {
       const ref = parseGitHubIssueUrl(p.url);
-      if (ref && p.releaseDate) out.set(issueKey(ref), { date: p.releaseDate, source: `release date of ${p.name.trim() || 'a linked project'}` });
+      if (ref && p.releaseDate) out.set(issueKey(ref), { date: p.releaseDate, source: `release date of ${projectLabel(p)}` });
     }
     for (const m of milestones ?? []) {
       const ref = parseGitHubIssueUrl(m.url);
