@@ -1,4 +1,4 @@
-import { UNAVAILABLE_ID } from './capacityShared.ts';
+import { UNAVAILABLE_ID, isSentinel } from './capacityShared.ts';
 import type { ReleaseForecast } from './scope';
 import type { Assignment, ID, Milestone, PlanState, Project } from './types';
 
@@ -252,17 +252,19 @@ export function isChartCell(s: PlanState, personId: ID, weekId: string): boolean
 }
 
 /** The plan with a new assignment, or the same plan when that slot is already
- * taken, its person or week is no longer in the plan, or that person-week is marked
- * N/A (only N/A itself may still be added there). A milestone that isn't one of the project's is dropped. */
+ * taken, its person, week or project is no longer in the plan (sentinels are always
+ * allowed), or that person-week is marked N/A (only N/A itself may still be added there). A milestone that isn't one of the project's is dropped. */
 export function withAssignmentAdded(
   s: PlanState,
   a: Pick<Assignment, 'personId' | 'weekId' | 'projectId' | 'milestoneId'>,
   newId: ID,
 ): PlanState {
   if (!isChartCell(s, a.personId, a.weekId)) return s;
+  const project = s.projects.find(p => p.id === a.projectId);
+  if (!project && !isSentinel(a.projectId)) return s;
   if (a.projectId !== UNAVAILABLE_ID && s.assignments.some(x =>
     x.projectId === UNAVAILABLE_ID && x.personId === a.personId && x.weekId === a.weekId)) return s;
-  const valid = milestoneOf(s.projects.find(p => p.id === a.projectId), a.milestoneId) ? a.milestoneId : undefined;
+  const valid = milestoneOf(project, a.milestoneId) ? a.milestoneId : undefined;
   const next: Assignment = valid
     ? { id: newId, personId: a.personId, weekId: a.weekId, projectId: a.projectId, milestoneId: valid }
     : { id: newId, personId: a.personId, weekId: a.weekId, projectId: a.projectId };
