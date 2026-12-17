@@ -693,9 +693,9 @@ test('iteration header controls are separate 24 × 24 px tap targets on a phone 
   const state = {
     title: 'Iteration targets',
     people: [{ id: 'p1', name: 'Ada' }],
-    projects: [],
+    projects: [{ id: 'pr1', name: 'Alpha', color: '#bfdbfe' }],
     iterations: [{ id: 'i1', startDate: '2099-01-05' }, { id: 'i2', startDate: '2099-01-19' }],
-    assignments: [],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i2:1', projectId: 'pr1' }],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration targets', state } })).json();
   const controls = (p: typeof page) => [
@@ -752,6 +752,10 @@ test('iteration header controls are separate 24 × 24 px tap targets on a phone 
     }
     await expectCoarseTargets(controls(page));
     await expectCoarseVisible(controls(page).slice(1));
+    // The chart's other hover-revealed controls show for a coarse pointer too.
+    await expectCoarseVisible([page.getByRole('button', { name: 'Remove Ada', exact: true })]);
+    const chipRemove = page.locator('[data-remove-assignment="a1"]');
+    expect((await chipRemove.evaluate(coarsePointerStyles)).opacity).toBe('0.6');
     await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
     const expand = page.getByRole('button', { name: 'Expand iteration 1', exact: true });
     await expectCoarseTargets([expand, ...controls(page).slice(1)]);
