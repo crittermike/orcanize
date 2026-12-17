@@ -1441,22 +1441,32 @@ function PlanView({
   const panelHeight = clampPanelHeight(panel.height, viewportHeight);
   const panelMax = panelMaxHeight(viewportHeight);
 
-  const onResizeStart = (e: React.MouseEvent) => {
-    if (panel.collapsed) return;
+  // Pointer events cover mouse, touch and pen; capture keeps the drag on the grabber.
+  const onResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (panel.collapsed || !e.isPrimary) return;
     e.preventDefault();
+    const grabber = e.currentTarget;
+    const pointerId = e.pointerId;
     const startY = e.clientY;
     const startH = panelHeight;
-    const onMove = (ev: MouseEvent) => {
+    try {
+      grabber.setPointerCapture(pointerId);
+    } catch {}
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
       const dy = startY - ev.clientY;
       const next = clampPanelHeight(startH + dy, window.innerHeight);
       setPanel(p => ({ ...p, height: next }));
     };
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const onResizeKey = (e: React.KeyboardEvent) => {
@@ -1654,8 +1664,8 @@ function PlanView({
         {/* Resize grabber (only when expanded) */}
         {!panel.collapsed && (
           <div
-            className="group relative h-2 cursor-row-resize border-y border-ink-200 bg-ink-50/60"
-            onMouseDown={onResizeStart}
+            className="group relative z-10 h-2 cursor-row-resize touch-none border-y border-ink-200 bg-ink-50/60"
+            onPointerDown={onResizeStart}
             onKeyDown={onResizeKey}
             title="Drag to resize"
             role="separator"
@@ -1666,6 +1676,8 @@ function PlanView({
             aria-valuemin={PANEL_MIN_HEIGHT}
             aria-valuemax={Math.round(panelMax)}
           >
+            {/* Invisible 24px hit area around the 8px bar, so a finger can grab it. */}
+            <div aria-hidden="true" className="absolute inset-x-0 -top-2 -bottom-2" />
             <div className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-300 opacity-60 transition group-hover:bg-ink-400 group-hover:opacity-100 group-focus-visible:bg-ink-400 group-focus-visible:opacity-100" />
           </div>
         )}
