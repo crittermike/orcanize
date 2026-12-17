@@ -5173,7 +5173,8 @@ test('a successful scope Try again leaves focus where the user moved it meanwhil
 });
 
 test('a plan whose current iteration id contains a quote still renders', async ({ page, request }) => {
-  const startDate = new Date().toISOString().slice(0, 10);
+  const today = new Date();
+  const startDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const state = {
     title: 'Quoted iteration',
     people: [{ id: 'p1', name: 'Ada' }],
