@@ -2752,6 +2752,27 @@ for (const dark of [false, true]) {
   });
 }
 
+test("the Projects panel's estimate badge stays on one line on a phone", async ({ page, request }) => {
+  const state = {
+    title: 'EM badge phone',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', priority: 1, estimateEM: 3 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'x' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'EM badge phone', state } })).json();
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto(`/${slug}`);
+  const badge = page.getByRole('button', { name: /^0\.5 \/ 3 EM: estimate for Exports/ });
+  await expect(badge).toBeVisible();
+  const box = await badge.evaluate(n => ({ offset: n.offsetHeight, scroll: n.scrollHeight }));
+  expect(box.scroll).toBeLessThanOrEqual(box.offset);
+});
+
 test("the Projects panel's estimate badge's accessible name starts with its visible text", async ({ page, request }) => {
   const state = {
     title: 'EM badge names',
