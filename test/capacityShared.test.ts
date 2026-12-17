@@ -17,6 +17,7 @@ test('unconfigured quarter has no capacity but uses default quarter inputs', () 
 
   assert.equal(capacity.hasConfiguredQuarter, false);
   assert.equal(capacity.capacityEM, 0);
+  assert.equal(capacity.quarterEM, 65 / WEEKS_PER_EM);
   assert.equal(capacity.quarter.engineers, 5);
   assert.equal(capacity.quarter.weeksInQuarter, 13);
   assert.equal(capacity.quarter.weeksPerEM, WEEKS_PER_EM);

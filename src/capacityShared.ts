@@ -35,6 +35,9 @@ export type CapacityInfo = {
   remainingPct: number;
   /** Engineering-months of capacity after FR + buffers. 0 if not configured. */
   capacityEM: number;
+  /** What `quarter` works out to (Quarter setup's formula), even while it is
+   *  still the unsaved defaults; equals `capacityEM` once configured. */
+  quarterEM: number;
   /** Sum of estimateEM across non-descoped projects. */
   demandEM: number;
   /** Sum of estimateEM across descoped projects (the Descoped drawer's
@@ -109,9 +112,8 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   const minusFR = Math.max(0, teamWeeks - clampToRange(quarter.firstResponderWeeks || 0, 0));
   const bufferPctSum = (quarter.buffers || []).reduce((s, b) => s + clampToRange(b.pct || 0, 0, 100), 0);
   const remainingPct = Math.max(0, 100 - bufferPctSum);
-  const capacityEM = hasConfiguredQuarter
-    ? (minusFR * (remainingPct / 100)) / WEEKS_PER_EM
-    : 0;
+  const quarterEM = (minusFR * (remainingPct / 100)) / WEEKS_PER_EM;
+  const capacityEM = hasConfiguredQuarter ? quarterEM : 0;
 
   const demandEM = state.projects
     .filter(p => !p.descoped)
@@ -160,6 +162,7 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     bufferPctSum,
     remainingPct,
     capacityEM,
+    quarterEM,
     demandEM,
     descopedEM,
     gap: capacityEM - demandEM,

@@ -14,7 +14,7 @@ import {
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
-import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, DEFAULT_QUARTER, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
 import { presenceLabel } from './offline';
@@ -970,6 +970,11 @@ function PlanView({
       };
     });
   };
+  const saveDefaultQuarter = () => {
+    if (stateRef.current.quarter) return;
+    pushUndo();
+    setState(s => (s.quarter ? s : { ...s, quarter: { ...DEFAULT_QUARTER, buffers: [] } }));
+  };
   // The start of an iteration added after the last one, or null when it would
   // fall after 9999-12-31 (such an iteration would be dropped on save).
   const nextIterationStart = (iterations: readonly { startDate: string }[]) =>
@@ -1872,6 +1877,7 @@ function PlanView({
         onNumberBlur={onNumberBlur}
         removeBuffer={removeBuffer}
         installDefaultBuffers={installDefaultBuffers}
+        saveDefaultQuarter={saveDefaultQuarter}
       />
     )}
     {editingProject && (
