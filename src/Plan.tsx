@@ -3215,18 +3215,25 @@ function CollapsedIterationCell(props: {
                   ? 'border border-amber-400/70'
                   : unavail
                   ? 'border border-ink-400/70'
-                  : 'border border-black/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]')
+                  : 'collapsed-pill border border-black/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]')
               }
-              style={{
-                width: `${widthPx}px`,
-                background: pto
-                  ? 'repeating-linear-gradient(135deg,var(--pattern-fill-1) 0 4px,var(--color-ink-300) 4px 8px)'
-                  : fr
-                  ? 'var(--color-amber-100)'
-                  : unavail
-                  ? 'var(--color-ink-400)'
-                  : project.color,
-              }}
+              data-collapsed-pill={s.projectId}
+              style={
+                pto || fr || unavail
+                  ? {
+                      width: `${widthPx}px`,
+                      background: pto
+                        ? 'repeating-linear-gradient(135deg,var(--pattern-fill-1) 0 4px,var(--color-ink-300) 4px 8px)'
+                        : fr
+                        ? 'var(--color-amber-100)'
+                        : 'var(--color-ink-400)',
+                    }
+                  : ({
+                      width: `${widthPx}px`,
+                      ['--cc' as string]: project.color,
+                      ['--cc-dark' as string]: darkBgFor(project.color),
+                    } as React.CSSProperties)
+              }
               aria-hidden
             />
           );
