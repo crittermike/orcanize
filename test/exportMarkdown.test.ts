@@ -66,6 +66,23 @@ test('configured quarter keeps the capacity and gap line', () => {
   assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 3 EM  ·  **Committed:** 6 EM  ·  **Gap:** -3 EM');
 });
 
+test('a tiny non-zero gap exports as <0.1 with its sign, never 0 or +0', () => {
+  const quarter = {
+    engineers: 2,
+    weeksInQuarter: 12,
+    firstResponderWeeks: 2,
+    weeksPerEM: WEEKS_PER_EM,
+    buffers: [{ id: 'b1', label: 'Meetings', pct: 10 }],
+  };
+  const gapLine = (estimates: number[]) => {
+    const ps = estimates.map((e, i) => project(`p${i}`, { estimateEM: e }));
+    return exportOf(state({ projects: ps, quarter }), ps).split('\n')[2];
+  };
+  assert.equal(gapLine([3, 2]), '**Capacity:** 5 EM  ·  **Committed:** 5 EM  ·  **Gap:** -<0.1 EM');
+  assert.equal(gapLine([3, 1.9]), '**Capacity:** 5 EM  ·  **Committed:** 4.9 EM  ·  **Gap:** +<0.1 EM');
+  assert.equal(gapLine([3, 1]), '**Capacity:** 5 EM  ·  **Committed:** 4 EM  ·  **Gap:** +1 EM');
+});
+
 test('configured quarter lists setup, first-responder weeks only when > 0, and buffers', () => {
   const base = {
     engineers: 4,
