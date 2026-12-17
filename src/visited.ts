@@ -7,19 +7,24 @@ export type VisitedRecord = {
 
 type Stored = Record<string, number>;
 
+// Without a prototype, a slug like `constructor` never reads an inherited value.
+function emptyStored(): Stored {
+  return Object.create(null) as Stored;
+}
+
 function read(): Stored {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw) return emptyStored();
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const out: Stored = {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return emptyStored();
+    const out = emptyStored();
     for (const [slug, visitedAt] of Object.entries(parsed)) {
       if (typeof visitedAt === 'number' && Number.isFinite(visitedAt)) out[slug] = visitedAt;
     }
     return out;
   } catch {
-    return {};
+    return emptyStored();
   }
 }
 
