@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { msUntilNextDay } from './weeks';
 
-const localISODate = (d: Date) =>
+export const localISODate = (d: Date) =>
   `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Today's local date (`YYYY-MM-DD`), updated at local midnight and whenever
