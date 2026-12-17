@@ -637,10 +637,27 @@ function PlanView({
     setNoticeStatus(prev => offline ? repeatSafeStatus(prev, OFFLINE_MESSAGE) : clearedStatus(prev, OFFLINE_MESSAGE));
   }, [offline]);
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
-  const undoFromToast = () => {
+  const toolbarUndoRef = useRef<HTMLButtonElement>(null);
+  const toolbarRedoRef = useRef<HTMLButtonElement>(null);
+  // Where focus goes once the toast, and its focused Undo button, unmount.
+  const toastFocusReturnRef = useRef<{ from: HTMLElement | null } | null>(null);
+  const undoFromToast = (focusReturn?: { from: HTMLElement | null }) => {
+    toastFocusReturnRef.current = focusReturn ?? null;
     if (canUndoToast(undoStackRef.current, undoToast)) undo();
     setUndoToast(null);
   };
+  useEffect(() => {
+    const focusReturn = toastFocusReturnRef.current;
+    if (!focusReturn || undoToast) return;
+    toastFocusReturnRef.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    for (const el of [focusReturn.from, toolbarUndoRef.current, toolbarRedoRef.current]) {
+      if (!el?.isConnected) continue;
+      el.focus();
+      if (document.activeElement === el) return;
+    }
+  }, [undoToast]);
 
   // For text fields: one undo step per focused edit, recorded on blur if it changed the plan
   const onTextFocus = useCallback(() => {
@@ -1565,8 +1582,8 @@ function PlanView({
         )}
         <Presence conn={conn} peers={peers} />
         <div className="mx-1 h-5 w-px bg-ink-200" aria-hidden />
-        <IconToolbarButton disabled={undoLen === 0} onClick={undo} title={UNDO_SHORTCUTS.undoTitle} keyShortcuts={UNDO_SHORTCUTS.undoKeys} label="Undo"><IconUndo /></IconToolbarButton>
-        <IconToolbarButton disabled={redoLen === 0} onClick={redo} title={UNDO_SHORTCUTS.redoTitle} keyShortcuts={UNDO_SHORTCUTS.redoKeys} label="Redo"><IconRedo /></IconToolbarButton>
+        <IconToolbarButton buttonRef={toolbarUndoRef} disabled={undoLen === 0} onClick={undo} title={UNDO_SHORTCUTS.undoTitle} keyShortcuts={UNDO_SHORTCUTS.undoKeys} label="Undo"><IconUndo /></IconToolbarButton>
+        <IconToolbarButton buttonRef={toolbarRedoRef} disabled={redoLen === 0} onClick={redo} title={UNDO_SHORTCUTS.redoTitle} keyShortcuts={UNDO_SHORTCUTS.redoKeys} label="Redo"><IconRedo /></IconToolbarButton>
         <OverflowMenu
           items={[
             { sectionLabel: 'Add' },
@@ -1942,9 +1959,11 @@ function IconToolbarButton(props: {
   disabled?: boolean;
   label?: string;
   keyShortcuts?: string;
+  buttonRef?: React.Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={props.buttonRef}
       type="button"
       onClick={props.disabled ? undefined : props.onClick}
       title={props.title}
