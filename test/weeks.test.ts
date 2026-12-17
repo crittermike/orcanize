@@ -20,6 +20,13 @@ test('currentWeekId is null outside the plan and across a month or DST change', 
   assert.equal(currentWeekId([{ id: 'w', startDate: '2026-10-30' }], '2026-11-05'), 'w');
 });
 
+test('currentWeekId handles years 0001–0099 and the last week of 9999', () => {
+  assert.equal(currentWeekId([{ id: 'w', startDate: '9999-12-27' }], '9999-12-29'), 'w');
+  assert.equal(currentWeekId([{ id: 'w', startDate: '9999-12-27' }], '9999-12-26'), null);
+  assert.equal(currentWeekId([{ id: 'w', startDate: '0050-01-04' }], '0050-03-01'), null);
+  assert.equal(currentWeekId([{ id: 'w', startDate: '0050-01-04' }], '0050-01-10'), 'w');
+});
+
 test('completeDateInput accepts whole dates and rejects ones still being typed', () => {
   assert.equal(completeDateInput('2027-03-02'), '2027-03-02');
   assert.equal(completeDateInput('1999-12-31'), '1999-12-31');
@@ -62,6 +69,18 @@ test('withIterationStart leaves iterations alone when one would start after 9999
     { id: 'b', startDate: '9999-12-06' },
     { id: 'c', startDate: '9999-12-20' },
   ]);
+});
+
+test('withIterationStart keeps years 0001–0099', () => {
+  const early = [
+    { id: 'i', startDate: '0001-01-01' },
+    { id: 'j', startDate: '0001-01-15' },
+  ];
+  assert.deepEqual(withIterationStart(early, 'i', '0001-01-08'), [
+    { id: 'i', startDate: '0001-01-08' },
+    { id: 'j', startDate: '0001-01-22' },
+  ]);
+  assert.equal(withIterationStart(early, 'j', '0001-01-08'), early);
 });
 
 test('withIterationStart moves every iteration when the week changes', () => {
