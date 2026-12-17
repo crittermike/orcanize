@@ -4518,6 +4518,41 @@ test('week header releases name their kind and ship date in both orientations', 
   await expect(releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true })).toBeVisible();
 });
 
+test('a long release name truncates instead of widening its week cell', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Long release',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Invoice exports with a very long name that goes on', color: 'blue', releaseDate: friday }],
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Long release', state } })).json();
+  const list = page.getByRole('list', { name: `Releases, ${weekOf(monday)}`, exact: true });
+  const cell = list.locator('xpath=ancestor::*[self::th or self::td][1]');
+  const name = list.getByRole('button').locator('span.truncate');
+  const truncated = () => name.evaluate(el => el.scrollWidth > el.clientWidth);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/${slug}`);
+  await expect(list.getByRole('button')).toHaveAttribute('title', /Invoice exports with a very long name that goes on/);
+  expect((await cell.boundingBox())!.width).toBeLessThanOrEqual(161);
+  expect(await truncated()).toBe(true);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(list).toBeVisible();
+  expect((await cell.boundingBox())!.width).toBeLessThanOrEqual(151);
+  expect(await truncated()).toBe(true);
+
+  await page.setViewportSize({ width: 375, height: 740 });
+  await expect.poll(async () => (await cell.boundingBox())!.width).toBeLessThanOrEqual(81);
+  await expect(page.getByRole('textbox', { name: 'Person name' })).toBeInViewport();
+});
+
 /** A week's header label, like "Jan 5–9". */
 const weekOf = (monday: Date) => {
   const fri = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4);
@@ -5462,7 +5497,11 @@ test('a whitespace-only person name reads "Unnamed person" in both orientations'
     await expect(page.getByRole('textbox', { name: 'Person name' })).toHaveCount(2);
     for (const input of await page.getByRole('textbox', { name: 'Person name' }).all()) {
       await expect(input).toHaveAttribute('placeholder', 'Unnamed person');
+      // A name or placeholder too long for the cell ends in "…", not a cut letter.
+      expect(await input.evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
     }
+    await expect(page.getByRole('textbox', { name: 'Person name' }).nth(0)).toHaveAttribute('title', 'Ada');
+    await expect(page.getByRole('textbox', { name: 'Person name' }).nth(1)).toHaveAttribute('title', 'Unnamed person');
     await expect(page.getByRole('button', { name: 'Remove Unnamed person', exact: true })).toBeAttached();
     await expect(page.locator(`button[aria-label="Move Unnamed person ${back}"]`)).toHaveCount(1);
     await expect(page.locator(`button[aria-label="Move Unnamed person ${forward}"]`)).toHaveCount(1);
