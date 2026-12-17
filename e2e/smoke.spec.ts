@@ -709,6 +709,34 @@ test('iteration header controls are separate 24 × 24 px tap targets on a phone 
     await p.getByRole('button', { name: 'Weeks as rows' }).click();
   };
 
+  // A touch laptop with a mouse reports `hover: hover`, which Chromium can't
+  // emulate together with a coarse pointer, so check the CSS a coarse pointer
+  // gets: 24 px controls that don't shrink.
+  const coarsePointerStyles = (el: Element) => {
+    const styles: Record<string, string> = {};
+    const visit = (rules: CSSRuleList, coarse: boolean) => {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSMediaRule) visit(rule.cssRules, coarse || /any-pointer:\s*coarse/.test(rule.conditionText));
+        else if (rule instanceof CSSGroupingRule) visit(rule.cssRules, coarse);
+        else if (coarse && rule instanceof CSSStyleRule && el.matches(rule.selectorText)) {
+          for (const name of Array.from(rule.style)) styles[name] = rule.style.getPropertyValue(name);
+        }
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets)) {
+      if (!sheet.href || new URL(sheet.href).origin === location.origin) visit(sheet.cssRules, false);
+    }
+    return styles;
+  };
+  const expectCoarseTargets = async (targets: ReturnType<typeof page.locator>[]) => {
+    for (const control of targets) {
+      const styles = await control.evaluate(coarsePointerStyles);
+      expect(styles.width).toContain('* 6');
+      expect(styles.height).toContain('* 6');
+      expect(styles['flex-shrink']).toBe('0');
+    }
+  };
+
   await page.goto(`/${slug}`);
   for (const orientation of ['people', 'weeks']) {
     if (orientation === 'weeks') await toWeeks(page);
@@ -717,6 +745,12 @@ test('iteration header controls are separate 24 × 24 px tap targets on a phone 
       expect(box.width).toBe(16);
       expect(box.height).toBe(16);
     }
+    await expectCoarseTargets(controls(page));
+    await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
+    const expand = page.getByRole('button', { name: 'Expand iteration 1', exact: true });
+    await expectCoarseTargets([expand, ...controls(page).slice(1)]);
+    if (orientation === 'weeks') expect((await expand.locator('xpath=..').evaluate(coarsePointerStyles))['flex-wrap']).toBe('wrap');
+    await expand.click();
   }
 
   const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } });
