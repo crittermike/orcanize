@@ -1,5 +1,6 @@
 import { bufferRowNames, fmtGap, fmtNum, type CapacityInfo } from './capacityShared.ts';
 import { milestoneLabel } from './milestones.ts';
+import { personLabel } from './personLabel.ts';
 import { planLabel } from './planName.ts';
 import type { PlanState, Project } from './types.ts';
 
@@ -16,6 +17,12 @@ export function escapeMdText(s: string): string {
 
 function projectName(p: Project): string {
   return escapeMdText(p.name.trim() ? p.name : 'Untitled project');
+}
+
+/** The project's DRI cell: the person's name, or — without a DRI (or one no longer in the plan). */
+function driName(state: PlanState, p: Project): string {
+  const dri = p.driId ? state.people.find((person) => person.id === p.driId) : undefined;
+  return dri ? escapeMdText(personLabel(dri)) : '—';
 }
 
 /** Render the plan as Markdown: capacity line, quarter setup, and the
@@ -67,15 +74,15 @@ export function exportPlanMarkdown(
   if (activeInitiatives.length === 0) {
     lines.push('_None yet._');
   } else {
-    lines.push('| # | Project | EM est | EM planned | Release date | Notes |');
-    lines.push('|---|---------|-------:|-----------:|--------------|-------|');
+    lines.push('| # | Project | DRI | EM est | EM planned | Release date | Notes |');
+    lines.push('|---|---------|-----|-------:|-----------:|--------------|-------|');
     activeInitiatives.forEach((p, i) => {
       const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
       const plannedEMVal = plannedEMByProject[p.id] ?? 0;
       const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal) : '0';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
-      lines.push(`| ${i + 1} | ${projectName(p)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
+      lines.push(`| ${i + 1} | ${projectName(p)} | ${driName(state, p)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
     });
   }
   lines.push('');
@@ -96,13 +103,13 @@ export function exportPlanMarkdown(
 
   if (descopedInitiatives.length > 0) {
     lines.push('## Descoped');
-    lines.push('| # | Project | EM est | Release date | Notes |');
-    lines.push('|---|---------|-------:|--------------|-------|');
+    lines.push('| # | Project | DRI | EM est | Release date | Notes |');
+    lines.push('|---|---------|-----|-------:|--------------|-------|');
     descopedInitiatives.forEach((p, i) => {
       const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
-      lines.push(`| ${i + 1} | ${projectName(p)} | ${est} | ${releaseDate} | ${notes} |`);
+      lines.push(`| ${i + 1} | ${projectName(p)} | ${driName(state, p)} | ${est} | ${releaseDate} | ${notes} |`);
     });
     lines.push('');
   }

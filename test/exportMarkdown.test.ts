@@ -146,8 +146,8 @@ test('committed rows use planned weeks / WEEKS_PER_EM, dash for missing estimate
 
   const planned = deriveCapacity(s).plannedByProject.a / WEEKS_PER_EM;
   assert.equal(planned, 0.5);
-  assert.ok(md.includes('| 1 | Pipe \\| name | 2 | 0.5 | 2026-09-01 | line1 line2 |'));
-  assert.ok(md.includes('| 2 | Project b | — | 0 | — |  |'));
+  assert.ok(md.includes('| 1 | Pipe \\| name | — | 2 | 0.5 | 2026-09-01 | line1 line2 |'));
+  assert.ok(md.includes('| 2 | Project b | — | — | 0 | — |  |'));
   assert.ok(!md.includes('_None yet._'));
 });
 
@@ -165,7 +165,7 @@ test('milestones and descoped sections appear only when they have rows', () => {
   assert.ok(md.includes('| Project a | Beta \\| 1 | 2026-08-01 |'));
   assert.ok(md.includes('| Project a | GA | — |'));
   assert.match(md, /## Descoped\n/);
-  assert.ok(md.includes('| 1 | Dropped | 1.5 | — | n\\|o |'));
+  assert.ok(md.includes('| 1 | Dropped | — | 1.5 | — | n\\|o |'));
 
   const none = exportOf(state({ projects: [project('a')] }), [project('a')]);
   assert.ok(!none.includes('## Milestones'));
@@ -177,16 +177,16 @@ test('blank project names are written as "Untitled project" in every table', () 
   const d = project('d', { name: '', descoped: true });
   const md = exportOf(state({ projects: [a, d] }), [a], [d]);
 
-  assert.ok(md.includes('| 1 | Untitled project | — | 0 | — |  |'));
+  assert.ok(md.includes('| 1 | Untitled project | — | — | 0 | — |  |'));
   assert.ok(md.includes('| Untitled project | M1 | 2026-12-18 |'));
-  assert.ok(md.includes('| 1 | Untitled project | — | — |  |'));
+  assert.ok(md.includes('| 1 | Untitled project | — | — | — |  |'));
 });
 
 test('nonblank project names are exported unchanged', () => {
   const a = project('a', { name: ' Project A ' });
   const md = exportOf(state({ projects: [a] }), [a], []);
 
-  assert.ok(md.includes('| 1 |  Project A  | — | 0 | — |  |'));
+  assert.ok(md.includes('| 1 |  Project A  | — | — | 0 | — |  |'));
 });
 
 test('escapeMdText escapes Markdown punctuation and HTML brackets in names, and flattens newlines', () => {
@@ -211,7 +211,28 @@ test('names are escaped in every table, the title and buffers, while notes keep 
 
   assert.equal(md.split('\n')[0], '# Q3 \\*plan\\*');
   assert.ok(md.includes('  - \\<On-call\\>: 10%'));
-  assert.ok(md.includes('| 1 | Migrate \\<Widget\\> API | — | 0 | — | see **this** |'));
+  assert.ok(md.includes('| 1 | Migrate \\<Widget\\> API | — | — | 0 | — | see **this** |'));
   assert.ok(md.includes('| Migrate \\<Widget\\> API | Ship \\*v2\\* | 2026-12-18 |'));
-  assert.ok(md.includes('| 1 | Drop \\_\\_init\\_\\_ | — | — |  |'));
+  assert.ok(md.includes('| 1 | Drop \\_\\_init\\_\\_ | — | — | — |  |'));
+});
+
+test('committed and descoped rows name the project DRI, or — without one', () => {
+  const people = [
+    { id: 'u1', name: 'Ada *Lovelace*' },
+    { id: 'u2', name: '  ' },
+  ];
+  const withDri = project('a', { driId: 'u1' });
+  const blankDri = project('b', { driId: 'u2' });
+  const none = project('c');
+  const gone = project('d', { driId: 'removed' });
+  const dropped = project('e', { driId: 'u1', descoped: true });
+  const s = state({ people, projects: [withDri, blankDri, none, gone, dropped] });
+  const md = exportOf(s, [withDri, blankDri, none, gone], [dropped]);
+  assert.ok(md.includes('| # | Project | DRI | EM est | EM planned | Release date | Notes |'));
+  assert.ok(md.includes('| 1 | Project a | Ada \\*Lovelace\\* | — | 0 | — |  |'));
+  assert.ok(md.includes('| 2 | Project b | Unnamed person | — | 0 | — |  |'));
+  assert.ok(md.includes('| 3 | Project c | — | — | 0 | — |  |'));
+  assert.ok(md.includes('| 4 | Project d | — | — | 0 | — |  |'));
+  assert.ok(md.includes('| # | Project | DRI | EM est | Release date | Notes |'));
+  assert.ok(md.includes('| 1 | Project e | Ada \\*Lovelace\\* | — | — |  |'));
 });
