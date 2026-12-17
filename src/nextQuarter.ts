@@ -4,9 +4,13 @@ import { shiftedDay, weekdayOf } from './weeks.ts';
 
 const NEXT_SUFFIX = ' (next)';
 
-/** The next quarter plan's name: `title` (or "Plan") plus " (next)", shortening the title so the suffix always fits. */
+/**
+ * The next quarter plan's name: `title` (or "Plan") plus " (next)", shortening the title so the
+ * suffix always fits. A title already ending in " (next)" gets just one, not a stacked suffix.
+ */
 export function nextQuarterName(title: string): string {
-  const base = cutName(title.trim() || 'Plan', MAX_PLAN_NAME_LENGTH - NEXT_SUFFIX.length).trimEnd();
+  const trimmed = title.trim().replace(/(?:\s+\(next\))+$/, '');
+  const base = cutName(trimmed || 'Plan', MAX_PLAN_NAME_LENGTH - NEXT_SUFFIX.length).trimEnd();
   return `${base}${NEXT_SUFFIX}`;
 }
 
