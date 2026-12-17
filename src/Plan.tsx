@@ -795,7 +795,7 @@ function PlanView({
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Removed ${toastName(person?.name, 'person')}`);
+    showUndoToast(`Removed ${person ? personLabel(person) : 'person'}`);
     setState(s => ({
       ...s,
       people: s.people.filter(p => p.id !== id),
