@@ -5382,7 +5382,11 @@ test('a whitespace-only person name reads "Unnamed person" in both orientations'
     await expect(page.getByRole('textbox', { name: 'Person name' })).toHaveCount(2);
     for (const input of await page.getByRole('textbox', { name: 'Person name' }).all()) {
       await expect(input).toHaveAttribute('placeholder', 'Unnamed person');
+      // A name or placeholder too long for the cell ends in "…", not a cut letter.
+      expect(await input.evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
     }
+    await expect(page.getByRole('textbox', { name: 'Person name' }).nth(0)).toHaveAttribute('title', 'Ada');
+    await expect(page.getByRole('textbox', { name: 'Person name' }).nth(1)).toHaveAttribute('title', 'Unnamed person');
     await expect(page.getByRole('button', { name: 'Remove Unnamed person', exact: true })).toBeAttached();
     await expect(page.locator(`button[aria-label="Move Unnamed person ${back}"]`)).toHaveCount(1);
     await expect(page.locator(`button[aria-label="Move Unnamed person ${forward}"]`)).toHaveCount(1);
