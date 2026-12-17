@@ -5418,3 +5418,41 @@ test('quarter setup warns when buffers top 100% or first-responder weeks exceed 
   await frWeeks.fill('5');
   await expect(frWeeks).toHaveAccessibleDescription('Total person-weeks reserved for on-call rotation');
 });
+
+test('the More options menu draws above the chart on a phone-width screen, in both orientations', async ({ page, request }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone menu' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toBeVisible();
+
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.getByRole('button', { name: 'More options' }).click();
+    const first = page.getByRole('button', { name: 'Past iteration' });
+    await expect(first).toBeVisible();
+    const covered = await first.evaluate((item) => {
+      const menu = item.parentElement!;
+      const misses: string[] = [];
+      for (const el of [menu, ...Array.from(menu.children)]) {
+        const r = el.getBoundingClientRect();
+        if (r.height === 0 || r.bottom > window.innerHeight) continue;
+        for (const x of [r.left + 4, r.right - 4]) {
+          const hit = document.elementFromPoint(x, r.top + r.height / 2);
+          if (!hit || !menu.contains(hit)) misses.push(`${(el.textContent ?? '').trim() || 'menu'} @${Math.round(x)}`);
+        }
+      }
+      return misses;
+    });
+    expect(covered).toEqual([]);
+
+    const people = page.getByRole('textbox', { name: 'Person name' });
+    const count = await people.count();
+    const box = (await first.boundingBox())!;
+    await page.mouse.click(box.x + 12, box.y + box.height / 2);
+    await expect(page.getByRole('button', { name: 'Past iteration' })).toBeHidden();
+    await expect(people).toHaveCount(count);
+  }
+});
