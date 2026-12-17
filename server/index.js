@@ -643,23 +643,31 @@ server.on('upgrade', (req, socket, head) => {
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (!isRecord(msg) || msg.type !== 'update') return;
       const state = withoutMalformedIterations(msg.state);
-      if (isPlanState(state)) {
-        const title = state.title;
-        const name = typeof title === 'string' ? cutName(title) : null;
-        const target = ws._slug;
-        const { changes } = target
-          ? updatePlan.run(JSON.stringify(state), name, Date.now(), target)
-          : { changes: 0 };
-        if (changes === 0) {
+      const target = ws._slug;
+      // Every update gets one ack, in order with the broadcasts: a `state` the sender receives
+      // before the ack was saved before its update, which replaced it, so the sender ignores
+      // it (see unackedRef in src/usePlan.ts). The ack carries the saved state when it differs
+      // from what the sender sent.
+      if (!isPlanState(state)) {
+        const row = target ? getPlan(target) : null;
+        if (!row) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
           return;
         }
-        broadcast(target, ws, { type: 'state', state });
-        // The sender still holds what it sent, so show it what was saved.
-        if (state !== msg.state) ws.send(JSON.stringify({ type: 'state', state }));
-        // Tells the sender this update was saved (see unackedRef in src/usePlan.ts).
-        ws.send(JSON.stringify({ type: 'ack' }));
+        ws.send(JSON.stringify({ type: 'ack', state: JSON.parse(row.state) }));
+        return;
       }
+      const title = state.title;
+      const name = typeof title === 'string' ? cutName(title) : null;
+      const { changes } = target
+        ? updatePlan.run(JSON.stringify(state), name, Date.now(), target)
+        : { changes: 0 };
+      if (changes === 0) {
+        ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
+        return;
+      }
+      broadcast(target, ws, { type: 'state', state });
+      ws.send(JSON.stringify(state === msg.state ? { type: 'ack' } : { type: 'ack', state }));
     });
 
     // ws closes the socket itself (e.g. 1009 for a message over maxPayload);
