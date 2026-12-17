@@ -2540,6 +2540,48 @@ for (const dark of [false, true]) {
   });
 }
 
+for (const transposed of [false, true]) {
+  test(`empty chart cells show their dividers in dark mode${transposed ? ' (weeks as rows)' : ''}`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark grid lines' } })).json();
+    await page.addInitScript((t) => {
+      localStorage.setItem('gantt-maker-dark-v1', '1');
+      if (t) localStorage.setItem('gantt-maker-transposed-v1', '1');
+    }, transposed);
+    await page.goto(`/${slug}`);
+    await expect(page.locator('td[data-cell].bg-white').first()).toBeVisible();
+    const styles = await page.evaluate(() => {
+      const css = (el: Element) => getComputedStyle(el);
+      const cells = [...document.querySelectorAll('td[data-cell].bg-white')].filter(td => !td.querySelector('[draggable="true"]'));
+      const plain = cells.find(td => !td.classList.contains('border-r-ink-300'))!;
+      const iterEnd = document.querySelector('td[data-cell].border-r-ink-300');
+      const note = [...document.querySelectorAll('td.bg-white')].find(td => td.querySelector('textarea, [data-note], button') && !td.hasAttribute('data-cell'));
+      return {
+        bg: css(plain).backgroundColor,
+        right: css(plain).borderRightColor,
+        bottom: css(plain).borderBottomColor,
+        iterEnd: iterEnd ? css(iterEnd).borderRightColor : null,
+        noteBg: note ? css(note).backgroundColor : null,
+        noteBorder: note ? css(note).borderBottomColor : null,
+      };
+    });
+    expect(styles.right).not.toBe(styles.bg);
+    expect(styles.bottom).not.toBe(styles.bg);
+    expect(styles.right).toBe('rgb(51, 65, 85)');
+    if (!transposed) expect(styles.iterEnd).not.toBe(styles.right);
+    expect(styles.noteBg).toBe(styles.bg);
+    expect(styles.noteBorder).not.toBe(styles.bg);
+  });
+}
+
+test('empty chart cell dividers are unchanged in light mode', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Light grid lines' } })).json();
+  await page.goto(`/${slug}`);
+  const cell = page.locator('td[data-cell].bg-white:not(.border-r-ink-300)').first();
+  await expect(cell).toBeVisible();
+  expect(await cell.evaluate(td => getComputedStyle(td).borderRightColor)).toBe('rgb(226, 232, 240)');
+  expect(await page.locator('td[data-cell].border-r-ink-300').first().evaluate(td => getComputedStyle(td).borderRightColor)).toBe('rgb(203, 213, 225)');
+});
+
 for (const dark of [false, true]) {
   test(`the offline banner text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const { slug } = await (await request.post('/api/plans', { data: { name: 'Offline contrast' } })).json();

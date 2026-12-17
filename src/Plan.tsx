@@ -3150,11 +3150,11 @@ function Chart(props: {
                   <td
                     key={w.id}
                     className={
-                      'min-w-[160px] border-t-2 border-b border-r border-ink-200 p-1 align-top ' +
+                      'min-w-[160px] border-t-2 border-b border-r border-ink-200 dark:border-ink-300 p-1 align-top ' +
                       (tone === 'current'
                         ? 'bg-amber-50/40'
                         : tone === 'past' ? 'bg-ink-50/70' : 'bg-white') +
-                      (weekIdx === weeks.length - 1 ? ' border-r-2 border-r-ink-300' : '')
+                      (weekIdx === weeks.length - 1 ? ' border-r-2 border-r-ink-300 dark:border-r-ink-400' : '')
                     }
                   >
                     <WeekNoteTextarea
@@ -4336,7 +4336,7 @@ function ChartTransposed(props: {
                   {/* Notes col */}
                   <td
                     className={
-                      'border-b border-l border-ink-200 p-1 align-top ' +
+                      'border-b border-l border-ink-200 dark:border-ink-300 p-1 align-top ' +
                       (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : 'bg-white')
                     }
                   >
@@ -4496,10 +4496,10 @@ function Cell(props: {
       data-pid={props.personId}
       data-wid={props.weekId}
       className={
-        'group/cell relative min-h-[64px] min-w-[160px] ' + (hasUnavailable ? 'cursor-default' : 'cursor-pointer') + ' border-b-2 border-r border-ink-200 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
+        'group/cell relative min-h-[64px] min-w-[160px] ' + (hasUnavailable ? 'cursor-default' : 'cursor-pointer') + ' border-b-2 border-r border-ink-200 dark:border-ink-300 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
         (props.vertical ? 'h-px ' : '') +
         baseBg +
-        (props.isIterEnd ? ' border-r-2 border-r-ink-300' : '') +
+        (props.isIterEnd ? ' border-r-2 border-r-ink-300 dark:border-r-ink-400' : '') +
         (hover ? ' !bg-brand-50 ring-2 ring-inset ring-brand-400' : '') +
         (props.extendPreviewProject ? ' ring-2 ring-inset ring-brand-400/70' : '') +
         (hasHighlightedProject && !hover ? ' ring-2 ring-inset ring-brand-500 bg-brand-50/30' : '')
