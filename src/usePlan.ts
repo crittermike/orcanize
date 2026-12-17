@@ -222,12 +222,20 @@ export function usePlan(slug: string | null): UsePlan {
           helloRef.current = true;
           flush();
         } else if (msg.type === 'state') {
+          // The server sends broadcasts and acks in the order it saves updates, so this state
+          // was saved before this tab's unacknowledged update, which replaced it there.
+          if (unackedRef.current) return;
           setLocalState(withPending(msg.state));
         } else if (msg.type === 'peers') {
           setPeers(msg.peers ?? 1);
         } else if (msg.type === 'ack') {
           const unacked = unackedRef.current;
-          if (unacked && --unacked.count <= 0) unackedRef.current = null;
+          if (unacked && --unacked.count <= 0) {
+            unackedRef.current = null;
+            // What the server saved (or kept, for a rejected update) when it differs from what
+            // this tab sent. A later update's ack supersedes an earlier one's.
+            if (msg.state !== undefined) setLocalState(withPending(msg.state));
+          }
         }
       };
 

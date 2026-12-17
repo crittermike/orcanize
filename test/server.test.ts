@@ -461,6 +461,53 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.close();
 });
 
+test('acks a malformed WebSocket update with the saved state', async () => {
+  const slug = await createPlan('Rejected');
+  const b = await connect(slug);
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...b.hello.state, people: {} } }));
+  assert.deepEqual(await b.next(), { type: 'ack', state: b.hello.state });
+  b.ws.close();
+});
+
+test('two tabs editing at once both end up showing the saved state', async () => {
+  // Like usePlan: a `state` received while an update is unacknowledged was saved before it,
+  // so it's ignored; an ack's state replaces what the tab sent.
+  const tab = async (slug: string) => {
+    const c = await connect(slug);
+    let shown = c.hello.state;
+    let unacked = 0;
+    return {
+      c,
+      get shown() { return shown; },
+      send(state: any) { c.ws.send(JSON.stringify({ type: 'update', state })); shown = state; unacked++; },
+      async take() {
+        const msg = await c.next();
+        if (msg.type === 'state' && unacked === 0) shown = msg.state;
+        if (msg.type === 'ack' && --unacked === 0 && msg.state) shown = msg.state;
+        return msg;
+      },
+    };
+  };
+  for (let round = 0; round < 10; round++) {
+    const slug = await createPlan(`Race ${round}`);
+    const a = await tab(slug);
+    const b = await tab(slug);
+    assert.equal((await a.take()).peers, 2);
+    a.send({ ...a.shown, title: 'From A' });
+    b.send({ ...b.shown, title: 'From B' });
+    // Each tab gets its own ack and the other tab's broadcast, in the order the server saved them.
+    for (const t of [a, b]) {
+      const types = [(await t.take()).type, (await t.take()).type].sort();
+      assert.deepEqual(types, ['ack', 'state']);
+    }
+    const saved = (await api('GET', `/api/plans/${slug}`)).body.state;
+    assert.deepEqual(a.shown, saved);
+    assert.deepEqual(b.shown, saved);
+    a.c.ws.close();
+    b.c.ws.close();
+  }
+});
+
 test('ignores WebSocket messages that are not JSON objects without stopping the server', async () => {
   const slug = await createPlan('Non-object');
   const a = await connect(slug);
@@ -505,7 +552,7 @@ test('saves WebSocket updates without iterations whose start date is malformed',
     weekNotes: { 'ok:0': 'Keep', 'dup:1': 'Keep too' },
   };
   assert.deepEqual((await a.next()).state, saved);
-  assert.deepEqual((await b.next()).state, saved);
+  assert.deepEqual(await b.next(), { type: 'ack', state: saved });
   assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, saved);
   a.ws.close();
   b.ws.close();

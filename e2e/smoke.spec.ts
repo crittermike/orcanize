@@ -2188,6 +2188,54 @@ test('a tab reconnects when the post-close probe hits a transient server error',
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
 });
 
+test('a broadcast saved before this tab’s own update doesn’t replace it on screen', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Converge' } })).json();
+
+  // Hold the other tab's broadcast until this tab has sent its own edit, then deliver it just
+  // before that edit reaches the server, so the server saves the other edit first.
+  let held: string | null = null;
+  let acks = 0;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    const server = ws.connectToServer();
+    server.onMessage(raw => {
+      const msg = JSON.parse(String(raw));
+      if (msg.type === 'state') held = String(raw);
+      else {
+        if (msg.type === 'ack') acks++;
+        ws.send(raw);
+      }
+    });
+    ws.onMessage(raw => {
+      if (JSON.parse(String(raw)).type === 'update' && held) {
+        ws.send(held);
+        held = null;
+      }
+      server.send(raw);
+    });
+  });
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const person = page.locator('input[value="Person 1"]').first();
+  const handle = await person.elementHandle();
+
+  const other = new WebSocket(`${new URL(page.url()).origin.replace(/^http/, 'ws')}/ws/${slug}`);
+  const hello = await new Promise<any>(resolve => other.addEventListener('message', e => resolve(JSON.parse(String(e.data))), { once: true }));
+  const fromOther = { ...hello.state, people: hello.state.people.map((p: any, i: number) => i === 0 ? { ...p, name: 'From other tab' } : p) };
+  other.send(JSON.stringify({ type: 'update', state: fromOther }));
+  await expect.poll(() => held !== null).toBe(true);
+
+  await handle!.fill('From this tab');
+  await handle!.evaluate(el => (el as HTMLInputElement).blur());
+  await expect.poll(() => acks).toBe(1);
+
+  const saved = (await (await request.get(`/api/plans/${slug}`)).json()).state;
+  expect(saved.people[0].name).toBe('From this tab');
+  await expect(page.locator('input[value="From this tab"]')).toBeVisible();
+  await expect(page.locator('input[value="From other tab"]')).toHaveCount(0);
+  other.close();
+});
+
 for (const dark of [false, true]) {
   test(`the current week header's amber lines are ${dark ? 'muted in dark' : 'unchanged in light'} mode`, async ({ page, request }) => {
     const { slug } = await (await request.post('/api/plans', { data: { name: 'Current week lines' } })).json();
