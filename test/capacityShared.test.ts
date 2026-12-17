@@ -244,6 +244,12 @@ test('fitCutoffIndex fits estimates that add up exactly to capacity', () => {
   assert.deepEqual(computeSegments(projects, estimate, 1, 1, true).map(s => s.overCapacity), [false, false, false]);
 });
 
+test('fitCutoffIndex allows floating-point slack up to its tolerance', () => {
+  assert.equal(fitCutoffIndex([segProj('a', 0.1), segProj('b', 0.2)], estimate, 0.3, true), -1);
+  assert.equal(fitCutoffIndex([segProj('a', 1.00005)], estimate, 1, true), -1);
+  assert.equal(fitCutoffIndex([segProj('a', 1.0002)], estimate, 1, true), 0);
+});
+
 test('fitCutoffIndex counts zero-estimate projects in priority order', () => {
   const projects = [segProj('a', 4), segProj('b', 0), segProj('c', 2), segProj('d', 0)];
 
