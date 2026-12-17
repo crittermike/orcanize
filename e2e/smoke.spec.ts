@@ -1582,6 +1582,47 @@ test('assignment chips can be removed from the keyboard in both orientations', a
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeVisible();
 });
 
+test('a run of chips covers the week border inside an iteration and keeps the iteration divider, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const next = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14);
+  const state = {
+    title: 'Runs',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: day(monday) }, { id: 'i2', startDate: day(next) }],
+    assignments: ['i1:0', 'i1:1', 'i2:0'].map((weekId, i) => ({ id: `a${i}`, personId: 'p1', weekId, projectId: 'x' })),
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Runs', state } })).json();
+  await page.goto(`/${slug}`);
+  const chip = (weekId: string) => page.locator(`[data-cell][data-pid="p1"][data-wid="${weekId}"] span[draggable]`);
+  const boxes = async () => Promise.all(['i1:0', 'i1:1', 'i2:0'].map(async w => (await chip(w).boundingBox())!));
+  // What draws at a point: the continuing chip that should cover the border there, not the cell's border.
+  const chipAt = (x: number, y: number) =>
+    page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-run-cont]')?.closest('[data-cell]')?.getAttribute('data-wid') ?? null,
+      [x, y],
+    );
+
+  await expect(chip('i2:0')).toHaveAttribute('data-run-cont', 'true');
+  let [w1, w2, w3] = await boxes();
+  // The second week's chip reaches over the 1 px cell border, so the bar has no seam.
+  expect(w2.x).toBeLessThanOrEqual(w1.x + w1.width + 0.01);
+  expect(await chipAt(w1.x + w1.width + 0.5, w1.y + w1.height / 2)).toBe('i1:1');
+  // The 2 px iteration divider still shows between iterations.
+  expect(w3.x - (w2.x + w2.width)).toBeGreaterThanOrEqual(1.5);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(chip('i2:0')).toHaveAttribute('data-run-cont', 'true');
+  [w1, w2, w3] = await boxes();
+  // Same with the 2 px row border between weeks.
+  expect(w2.y).toBeLessThanOrEqual(w1.y + w1.height + 0.01);
+  expect(await chipAt(w1.x + w1.width / 2, w1.y + w1.height + 1)).toBe('i1:1');
+  expect(w3.y - (w2.y + w2.height)).toBeGreaterThanOrEqual(1.5);
+});
+
 test('removing a chip that reorders the cell keeps focus on its neighbor', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));

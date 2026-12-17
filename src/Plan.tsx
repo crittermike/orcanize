@@ -4627,6 +4627,7 @@ function Cell(props: {
                 muted={props.isPastWeek || (props.highlightedProjectId != null && props.highlightedProjectId !== a.projectId)}
                 joinPrev={slot?.joinPrev}
                 joinNext={slot?.joinNext}
+                coverPrevBorder={slot?.joinPrev && !props.weekId.endsWith(':0')}
                 vertical={props.vertical}
                 onDragStart={e => {
                   e.dataTransfer.setData('application/x-assignment', a.id);
@@ -4717,6 +4718,8 @@ function AssignChip(props: {
   /** Continues the same work from the previous / into the next visible week. */
   joinPrev?: boolean;
   joinNext?: boolean;
+  /** Reach over the previous cell's border too, so it doesn't split the bar (not at an iteration start). */
+  coverPrevBorder?: boolean;
   vertical?: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onClick: (e: React.MouseEvent) => void;
@@ -4736,7 +4739,9 @@ function AssignChip(props: {
     : unavail
     ? 'Not available'
     : projectLabel(project) + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
-  // Joined segments reach past the cell padding so a run reads as one bar.
+  // Joined segments reach past the cell padding so a run reads as one bar; within an
+  // iteration they also cover the previous cell's border (1 px right, or 2 px bottom when vertical).
+  const prevReach = props.coverPrevBorder ? (vertical ? 2 : 1) : 0;
   const runClass = vertical
     ? (joined ? ' flex-1 self-stretch !items-start' : ' self-start') +
       (joinPrev ? ' rounded-t-none border-t-0' : '') +
@@ -4745,12 +4750,12 @@ function AssignChip(props: {
       (joinPrev ? ' rounded-l-none border-l-0' : '') +
       (joinNext ? ' rounded-r-none border-r-0' : '');
   const runStyle: React.CSSProperties = vertical
-    ? { marginTop: joinPrev ? -6 : undefined, marginBottom: joinNext ? -6 : undefined }
+    ? { marginTop: joinPrev ? -6 - prevReach : undefined, marginBottom: joinNext ? -6 : undefined }
     : joined
     ? {
-        marginLeft: joinPrev ? -8 : undefined,
+        marginLeft: joinPrev ? -8 - prevReach : undefined,
         marginRight: joinNext ? -8 : undefined,
-        width: `calc(100% + ${(joinPrev ? 8 : 0) + (joinNext ? 8 : 0)}px)`,
+        width: `calc(100% + ${(joinPrev ? 8 + prevReach : 0) + (joinNext ? 8 : 0)}px)`,
         maxWidth: 'none',
       }
     : {};
