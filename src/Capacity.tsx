@@ -371,6 +371,7 @@ export function QuarterModal({
   editBufferText,
   removeBuffer,
   installDefaultBuffers,
+  saveDefaultQuarter,
   onTextFocus,
   onTextBlur,
   onNumberFocus,
@@ -387,6 +388,8 @@ export function QuarterModal({
   editBufferText: (id: ID, patch: Partial<Pick<Buffer, 'label' | 'note'>>) => void;
   removeBuffer: (id: ID) => void;
   installDefaultBuffers: () => void;
+  /** Saves the shown defaults as the plan's quarter (Done while it is unset). */
+  saveDefaultQuarter: () => void;
   onTextFocus: () => void;
   onTextBlur: () => void;
   /** Number fields: updateQuarter / updateBuffer record one undo step per focused edit. */
@@ -451,7 +454,7 @@ export function QuarterModal({
 
   if (!open) return null;
 
-  const { quarter, minusFR, bufferPctSum, remainingPct, capacityEM, hasConfiguredQuarter } = info;
+  const { quarter, minusFR, bufferPctSum, remainingPct, quarterEM, hasConfiguredQuarter } = info;
   const bufferNames = bufferRowNames(quarter.buffers);
   const warnings = quarterInputWarnings(info);
   const frMismatch = info.frWeeksInPlan > 0 && info.frWeeksInPlan !== quarter.firstResponderWeeks;
@@ -687,9 +690,12 @@ export function QuarterModal({
               </div>
               <div className="text-right">
                 <div className="text-[32px] font-bold leading-none tabular-nums text-ink-900">
-                  {fmtNum(capacityEM, 1)}
+                  {fmtNum(quarterEM, 1)}
                 </div>
                 <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-ink-500">EM</div>
+                {!hasConfiguredQuarter && (
+                  <div className="mt-1 text-[11px] text-amber-700">Not saved yet — Done saves it</div>
+                )}
               </div>
             </div>
           </div>
@@ -697,7 +703,10 @@ export function QuarterModal({
           <div className="mt-5 flex justify-end">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                if (!hasConfiguredQuarter) saveDefaultQuarter();
+                onClose();
+              }}
               className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98]"
             >
               Done

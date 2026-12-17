@@ -3602,6 +3602,70 @@ test('clear chart removes every assignment and offers undo', async ({ page, requ
   await expect(clear).toHaveAttribute('aria-disabled', 'true');
 });
 
+test('Done in quarter setup saves the shown defaults as one undo step', async ({ page, request }) => {
+  const state = {
+    title: 'Accept defaults',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: 'blue', priority: 1 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Accept defaults', state } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await expect(page.getByText('Set up the quarter to see capacity, then estimate projects.').first()).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+  await expect(dialog.getByText('Defaults', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('16.3', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Not saved yet — Done saves it')).toBeVisible();
+
+  // Closing with × keeps the defaults unsaved.
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await quarterOf())?.engineers).toBe(5);
+  expect(await quarterOf()).toMatchObject({ weeksInQuarter: 13, firstResponderWeeks: 0, buffers: [] });
+
+  await page.reload();
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await expect(page.getByText('Set up the quarter to see capacity, then estimate projects.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  await expect(dialog.getByText('Defaults', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText('Not saved yet — Done saves it')).toHaveCount(0);
+  await expect(dialog.getByText('16.3', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+});
+
+test('Done in quarter setup can be undone', async ({ page, request }) => {
+  const state = {
+    title: 'Undo defaults',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: 'blue', priority: 1 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo defaults', state } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  await page.getByRole('dialog', { name: 'Quarter setup' }).getByRole('button', { name: 'Done', exact: true }).click();
+  await expect.poll(async () => (await quarterOf())?.engineers).toBe(5);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(quarterOf).toBeUndefined();
+  await expect(page.getByText('Set up the quarter to see capacity, then estimate projects.').first()).toBeVisible();
+});
+
 test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo notes' } })).json();
   const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
