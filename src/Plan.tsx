@@ -2943,6 +2943,7 @@ function Chart(props: {
                       releases={weeks.flatMap(w => props.releasesByWeek[w.id] ?? [])}
                       when={iterationDateRange(iter)}
                       center
+                      maxWidth="104px"
                       onEdit={props.onEditProject}
                     />
                   </th>
@@ -2967,7 +2968,7 @@ function Chart(props: {
                   >
                     {isToday && <TodayDot />}
                     {w.label}
-                    <WeekReleases releases={releases} when={w.label} center onEdit={props.onEditProject} />
+                    <WeekReleases releases={releases} when={w.label} center maxWidth="144px" onEdit={props.onEditProject} />
                   </th>
                 );
               });
@@ -3291,11 +3292,13 @@ function RocketIcon() {
 // Stacked release rows are 16 px tall; on touch screens each gets a 24 px tap target (WCAG 2.5.8).
 const RELEASE_TOUCH_HEIGHT = ' [@media(hover:none)]:min-h-6';
 
-function WeekReleases({ releases, when, center, onEdit }: {
+function WeekReleases({ releases, when, center, maxWidth, onEdit }: {
   releases: ScheduledRelease[] | undefined;
   /** The dates shown in the header above, so each week's list, button and popover can be told apart. */
   when: string;
   center?: boolean;
+  /** The cell's designed content width. Without it, auto table layout widens the cell to a long name instead of truncating it. */
+  maxWidth: string;
   onEdit: (id: ID) => void;
 }) {
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -3305,7 +3308,7 @@ function WeekReleases({ releases, when, center, onEdit }: {
   const hidden = releases.length - shown.length;
   const name = `Releases, ${when}`;
   return (
-    <ul aria-label={name} className={'mt-0.5 flex min-w-0 flex-col pb-1 ' + (center ? 'items-center' : 'items-start')}>
+    <ul aria-label={name} style={{ maxWidth }} className={'mt-0.5 flex min-w-0 flex-col pb-1 ' + (center ? 'mx-auto items-center' : 'items-start')}>
       {shown.map(r => {
         const d = describeRelease(r);
         const status = r.forecast?.status;
@@ -3879,6 +3882,8 @@ function ChartTransposed(props: {
   // Sticky column widths
   const ITER_W = 'var(--iteration-column-width)';
   const WEEK_W = 'var(--week-column-width)';
+  // The week cell's width minus its px-2 padding.
+  const WEEK_RELEASES_W = 'calc(var(--week-column-width) - 1rem)';
 
   return (
     <div
@@ -4169,6 +4174,7 @@ function ChartTransposed(props: {
                     <WeekReleases
                       releases={weeks.flatMap(w => props.releasesByWeek[w.id] ?? [])}
                       when={iterationDateRange(iter)}
+                      maxWidth={WEEK_RELEASES_W}
                       onEdit={props.onEditProject}
                     />
                   </td>
@@ -4220,7 +4226,7 @@ function ChartTransposed(props: {
                   >
                     {w.id === props.currentWeekId && <TodayDot />}
                     {w.label}
-                    <WeekReleases releases={props.releasesByWeek[w.id]} when={w.label} onEdit={props.onEditProject} />
+                    <WeekReleases releases={props.releasesByWeek[w.id]} when={w.label} maxWidth={WEEK_RELEASES_W} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {
                     const cellAssigns = cellAssignments(assignmentIndex, person.id, w.id);
