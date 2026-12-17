@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, segmentLabelParts, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -439,4 +439,21 @@ test('quarterInputWarnings flags buffers over 100% and first-responder weeks ove
   });
 
   assert.equal(quarterInputWarnings(deriveCapacity(state({ quarter: { ...quarter, firstResponderWeeks: 39 } }))).firstResponder, null);
+});
+
+test('segment labels show only the parts that fit the segment in pixels', () => {
+  // Issue #851's phone case: a 120 px bar, so 12.5% is 15 px and 10% is 12 px.
+  assert.deepEqual(segmentLabelParts(12.5, 120, '1'), { number: false, name: false });
+  assert.deepEqual(segmentLabelParts(10, 120, '0.5'), { number: false, name: false });
+  // Room for the number but not for a readable name.
+  assert.deepEqual(segmentLabelParts(25, 120, '2'), { number: true, name: false });
+  // A wide desktop bar keeps the percentage limits it always had.
+  assert.deepEqual(segmentLabelParts(5, 1000, '1'), { number: false, name: false });
+  assert.deepEqual(segmentLabelParts(8, 1000, '1'), { number: true, name: false });
+  assert.deepEqual(segmentLabelParts(12, 1000, '12.5'), { number: true, name: true });
+  // Room the label gives up beside the capacity marker counts against it.
+  assert.deepEqual(segmentLabelParts(15, 200, '2.5'), { number: true, name: false });
+  assert.deepEqual(segmentLabelParts(15, 200, '2.5', 8), { number: false, name: false });
+  // Nothing is drawn before the bar is measured.
+  assert.deepEqual(segmentLabelParts(50, null, '1'), { number: false, name: false });
 });
