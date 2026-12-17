@@ -675,6 +675,28 @@ test('person Move and Remove buttons stay hidden for a mouse until hovered but s
   await touch.close();
 });
 
+test('default person names fit on a 375 px wide screen, for a mouse and on touch, and names show as tooltips in both orientations', async ({ request, browser, baseURL }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone names' } })).json();
+  for (const options of [{}, { hasTouch: true, isMobile: true }]) {
+    const context = await browser.newContext({ ...options, viewport: { width: 375, height: 740 } });
+    const phone = await context.newPage();
+    await phone.goto(`${baseURL}/${slug}`);
+    const names = phone.getByRole('textbox', { name: 'Person name' });
+    await expect(names).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      await expect(names.nth(i)).toHaveValue(`Person ${i + 1}`);
+      await expect(names.nth(i)).toHaveAttribute('title', `Person ${i + 1}`);
+      const fits = await names.nth(i).evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth);
+      expect(fits).toBe(true);
+    }
+    await phone.getByRole('button', { name: 'More options' }).click();
+    await phone.getByRole('button', { name: 'Weeks as rows' }).click();
+    await expect(phone.getByRole('button', { name: 'Move Person 1 right', exact: true })).toHaveCount(1);
+    await expect(names.first()).toHaveAttribute('title', 'Person 1');
+    await context.close();
+  }
+});
+
 test('assignment chip Remove and milestone buttons stay hidden for a mouse until hovered but show on touch screens, in both orientations', async ({ page, request, browser }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));

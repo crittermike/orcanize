@@ -2956,7 +2956,7 @@ function Chart(props: {
             <tr key={person.id} className="group/row">
               <td
                 className={
-                  'sticky left-0 z-10 w-[128px] min-w-[128px] border-b-2 border-r-2 border-ink-200 border-r-ink-300 px-3 py-3 align-middle sm:w-[200px] sm:min-w-[200px] ' +
+                  'sticky left-0 z-10 w-[128px] min-w-[128px] border-b-2 border-r-2 border-ink-200 border-r-ink-300 px-1 py-3 sm:px-3 align-middle sm:w-[200px] sm:min-w-[200px] ' +
                   (rowIdx % 2 === 0 ? 'bg-white' : 'bg-ink-50')
                 }
               >
@@ -2965,11 +2965,12 @@ function Chart(props: {
                     aria-label="Person name"
                     data-person-id={person.id}
                     value={person.name}
+                    title={person.name || undefined}
                     placeholder="Unnamed person"
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onFocus={props.onTextFocus}
                     onBlur={props.onTextBlur}
-                    className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] font-medium text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                    className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-1 text-[13px] sm:px-2 font-medium text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
                   <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                     <button
@@ -3863,6 +3864,7 @@ function ChartTransposed(props: {
                     aria-label="Person name"
                     data-person-id={person.id}
                     value={person.name}
+                    title={person.name || undefined}
                     placeholder="Unnamed person"
                     onChange={e => props.renamePerson(person.id, e.target.value)}
                     onFocus={props.onTextFocus}
