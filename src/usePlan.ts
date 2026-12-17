@@ -94,10 +94,10 @@ export function usePlan(slug: string | null): UsePlan {
   // Slug this tab is renaming the plan to; its own socket close is then expected.
   const renamingToRef = useRef<string | null>(null);
   // Updates sent over the open socket that the server hasn't acknowledged yet, from the state
-  // before the oldest of them. A password change makes the server drop later updates.
+  // before the oldest of them. A dropped connection or a password change can lose them.
   const unackedRef = useRef<{ base: PlanState; next: PlanState; count: number } | null>(null);
-  // Unacknowledged updates from a socket closed by a password change, merged into the next
-  // state loaded once this tab is authorized again.
+  // Unacknowledged updates from a closed socket, merged into the next state loaded (after
+  // reconnecting, or once this tab is authorized again after a password change).
   const replayRef = useRef<{ base: PlanState; next: PlanState } | null>(null);
   const changingPasswordRef = useRef(false);
   const passwordCloseSkippedRef = useRef(false);
@@ -252,14 +252,16 @@ export function usePlan(slug: string | null): UsePlan {
           return;
         }
         setConn('closed');
+        // The server may never have saved updates it didn't acknowledge (a dropped connection, a
+        // restart, a password change); merge them into the state the next hello or load brings.
+        const unacked = unackedRef.current;
+        unackedRef.current = null;
+        if (unacked) {
+          replayRef.current = replayRef.current
+            ? { base: replayRef.current.base, next: unacked.next }
+            : { base: unacked.base, next: unacked.next };
+        }
         if (ev.code === PASSWORD_CHANGED_CLOSE) {
-          const unacked = unackedRef.current;
-          unackedRef.current = null;
-          if (unacked) {
-            replayRef.current = replayRef.current
-              ? { base: replayRef.current.base, next: unacked.next }
-              : { base: unacked.base, next: unacked.next };
-          }
           // Edits made from here on are rebased onto the state loaded after re-authorizing.
           rebaseRef.current = true;
         }

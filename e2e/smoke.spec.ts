@@ -3843,6 +3843,36 @@ test('an edit sent just after the password changed is kept once the tab unlocks,
   await otherContext.close();
 });
 
+test('an edit the server never saved before the connection dropped is sent again after reconnecting', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dropped edit' } })).json();
+  let first: import('@playwright/test').WebSocketRoute | null = null;
+  let dropped = false;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    const server = ws.connectToServer();
+    if (first) return;
+    first = ws;
+    ws.onMessage(message => {
+      // Lose the first update in transit, then the connection.
+      if (!dropped && typeof message === 'string' && JSON.parse(message).type === 'update') {
+        dropped = true;
+        ws.close({ code: 1001, reason: 'going away' });
+        return;
+      }
+      server.send(message);
+    });
+  });
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.locator('input[value="Person 1"]').fill('Alice');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => dropped).toBe(true);
+
+  const saved = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people.map((p: { name: string }) => p.name);
+  await expect.poll(saved).toEqual(['Alice', 'Person 2', 'Person 3']);
+  await expect(page.locator('input[value="Alice"]')).toBeVisible();
+});
+
 test('the password dialog closes on an unreadable success reply and shows Plan not found on a 404', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Odd replies' } })).json();
   const errors: string[] = [];
