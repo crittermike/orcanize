@@ -4523,7 +4523,7 @@ function Cell(props: {
               }}
             >
               N/A
-              <span className="text-[9px] opacity-0 group-hover/na:opacity-100 group-focus-visible/na:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100" aria-hidden>×</span>
+              <span className="text-[9px] opacity-0 print:hidden group-hover/na:opacity-100 group-focus-visible/na:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100" aria-hidden>×</span>
             </button>
           </div>
         ) : (
@@ -4531,7 +4531,7 @@ function Cell(props: {
         {props.assignments.length === 0 && !props.extendPreviewProject && (
           <span
             className={
-              'pointer-events-none w-full select-none text-center transition ' +
+              'pointer-events-none w-full select-none text-center transition print:hidden ' +
               (hover
                 ? 'text-[11px] italic font-medium text-brand-600 dark:text-brand-300 opacity-100'
                 : 'text-[18px] font-light text-ink-500 opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100')
@@ -4871,7 +4871,7 @@ function AssignChip(props: {
         onDragStart={e => e.preventDefault()}
         title={vertical ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks'}
         className={
-          'absolute right-0 top-0 z-10 flex h-full w-2 touch-none items-center justify-center opacity-0 transition group-hover/chip:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100 ' +
+          'absolute right-0 top-0 z-10 flex h-full w-2 touch-none items-center justify-center opacity-0 transition print:hidden group-hover/chip:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100 ' +
           (vertical ? 'cursor-row-resize' : 'cursor-col-resize')
         }
       >

@@ -1037,6 +1037,47 @@ test('the N/A cell remove × stays hidden for a mouse until hovered but shows on
   await touch.close();
 });
 
+test('printing from a touch screen hides the + hints, the N/A × and the extend handles, in both orientations', async ({ page, request, browser }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Touch print',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pj1', name: 'Alpha', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__unavailable__' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pj1' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Touch print', state } })).json();
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touchPage = await touch.newPage();
+  await page.goto(`/${slug}`);
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  for (const orientation of ['people', 'weeks']) {
+    await touchPage.emulateMedia({ media: 'screen' });
+    if (orientation === 'weeks') {
+      await touchPage.getByRole('button', { name: 'More options' }).click();
+      await touchPage.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const plusHints = () => touchPage.evaluate(() => [...document.querySelectorAll('span')]
+      .filter(el => el.textContent === '+' && el.getBoundingClientRect().width > 0).length);
+    const na = touchPage.getByRole('button', { name: /^Remove N\/A status for / }).first();
+    const handle = touchPage.getByTitle(/to extend across more weeks$/).first();
+    await expect(na.locator('span')).toBeVisible();
+    await expect(handle).toBeVisible();
+    expect(await plusHints()).toBeGreaterThan(0);
+    await touchPage.emulateMedia({ media: 'print' });
+    await expect(na).toContainText('N/A');
+    await expect(na.locator('span')).toBeHidden();
+    await expect(handle).toBeHidden();
+    await expect.poll(plusHints).toBe(0);
+  }
+  await touch.close();
+});
+
 test('the empty cell + hint stays hidden for a mouse until hovered but shows on touch screens, in both orientations', async ({ page, request, browser }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
