@@ -720,11 +720,12 @@ export function maxCreepForTarget(s: ScopeSummary, target: string): number | nul
 
 export type TargetStatus = 'on-track' | 'at-risk' | 'late';
 
-const mondayOf = (ms: number) => {
+/** Local midnight of the Monday of the week containing `ms`, built from calendar fields so a
+ *  midnight skipped by DST (Santiago, Cairo) can't give two days of one week different Mondays. */
+export const mondayOf = (ms: number) => {
   const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return d.getTime();
+  const day = d.getDay();
+  return localMidnight(d.getFullYear(), d.getMonth(), d.getDate() + (day === 0 ? -6 : 1 - day)).getTime();
 };
 
 /** How unfinished work compares with its target date (YYYY-MM-DD), at the current creep rate.
