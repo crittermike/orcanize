@@ -2338,6 +2338,10 @@ function PasswordDialog(props: {
   );
 }
 
+// 24 × 24 px so each Move button meets WCAG 2.5.8's minimum target size on touch screens; the glyph stays small.
+const MOVE_PERSON_BUTTON_CLASS =
+  'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[9px] leading-none text-ink-500 hover:bg-ink-100 hover:text-ink-700 disabled:invisible';
+
 function IconButton(props: {
   onClick?: (e: React.MouseEvent) => void;
   title?: string;
@@ -2990,12 +2994,12 @@ function Chart(props: {
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-1 text-[13px] sm:px-2 font-medium text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                  <div className="-mx-0.5 -my-3 flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                     <button
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, rowIdx === 1)}
                       disabled={rowIdx === 0}
-                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
+                      className={MOVE_PERSON_BUTTON_CLASS}
                       title="Move up"
                       aria-label={`Move ${personLabel(person)} up`}
                     >▲</button>
@@ -3003,7 +3007,7 @@ function Chart(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, rowIdx === state.people.length - 2)}
                       disabled={rowIdx === state.people.length - 1}
-                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
+                      className={MOVE_PERSON_BUTTON_CLASS}
                       title="Move down"
                       aria-label={`Move ${personLabel(person)} down`}
                     >▼</button>
@@ -3901,7 +3905,7 @@ function ChartTransposed(props: {
             {state.people.map((person, colIdx) => (
               <th
                 key={person.id}
-                className="group/col sticky top-0 z-20 h-9 min-w-[140px] border-b border-r border-ink-200 bg-ink-50 px-2 py-1 text-left align-middle"
+                className="group/col sticky top-0 z-20 h-9 min-w-[164px] border-b border-r border-ink-200 bg-ink-50 px-2 py-1 text-left align-middle"
               >
                 <div className="flex items-center gap-1">
                   <input
@@ -3920,7 +3924,7 @@ function ChartTransposed(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, colIdx === 1)}
                       disabled={colIdx === 0}
-                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
+                      className={MOVE_PERSON_BUTTON_CLASS}
                       title="Move left"
                       aria-label={`Move ${personLabel(person)} left`}
                     >◀</button>
@@ -3928,7 +3932,7 @@ function ChartTransposed(props: {
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, 1, colIdx === state.people.length - 2)}
                       disabled={colIdx === state.people.length - 1}
-                      className="px-0.5 text-[9px] leading-none text-ink-500 hover:text-ink-700 disabled:invisible"
+                      className={MOVE_PERSON_BUTTON_CLASS}
                       title="Move right"
                       aria-label={`Move ${personLabel(person)} right`}
                     >▶</button>
