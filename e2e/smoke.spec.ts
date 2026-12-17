@@ -4658,6 +4658,34 @@ test('undo toast stays while hovered or focused', async ({ page, request }) => {
   await expect(toastFor('Person 3')).toHaveCount(0);
 });
 
+test("the undo toast's Undo keeps keyboard focus on the page", async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Toast focus' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toHaveValue('Person 1');
+  const toastUndo = page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' });
+  const toolbarUndo = page.getByRole('banner').getByRole('button', { name: 'Undo', exact: true });
+
+  // Focus returns to where it was before it entered the toast.
+  await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  const addPerson = page.getByRole('button', { name: 'Add person' }).first();
+  await addPerson.focus();
+  await toastUndo.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toHaveValue('Person 1');
+  await expect(addPerson).toBeFocused();
+
+  // With no element to go back to, the toolbar's Undo takes focus.
+  await addPerson.click();
+  await page.getByRole('button', { name: 'Remove Person 1' }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await toastUndo.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+  await expect(toolbarUndo).toBeEnabled();
+  await expect(toolbarUndo).toBeFocused();
+});
+
 test('first responder work in a collapsed iteration uses the dark mode amber', async ({ page, request }) => {
   // A past iteration renders collapsed.
   const state = {
