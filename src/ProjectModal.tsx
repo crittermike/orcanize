@@ -13,20 +13,12 @@ import { commitCustomEm, customEmText } from './emCustom';
 import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { isImeEnter } from './ime';
-import { localMidnight } from './scope';
+import { fmtReleaseDate } from './releaseDate';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 
 const fmtWk = (n: number): string => `${Math.round(n * 10) / 10}`;
-
-const fmtReleaseDate = (iso: string): string => {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = localMidnight(y, m - 1, d);
-  if (Number.isNaN(date.getTime())) return iso;
-  const sameYear = y === new Date().getFullYear();
-  return date.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
-};
 
 export function ReleaseDatePicker({ value, name, onChange, title = "The date you've communicated this project will ship", compact }: {
   value: string | undefined;
