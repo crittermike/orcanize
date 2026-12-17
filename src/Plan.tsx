@@ -1510,7 +1510,7 @@ function PlanView({
     <>
     <div className="flex h-screen w-screen flex-col">
       {/* Toolbar */}
-      <header className="relative z-30 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
+      <header className="relative z-40 flex items-center gap-2 border-b border-ink-200/80 bg-white/70 px-4 py-2.5 backdrop-blur-md">
         <h1 className="sr-only">{planLabel(state.title)}</h1>
         <a
           href="/"
