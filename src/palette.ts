@@ -35,6 +35,23 @@ export function darkBgFor(bg: string): string {
   return m ? m.darkBg : bg;
 }
 
+/** Light text for the palette's dark-mode backgrounds. */
+export const DARK_INK = '#f1f5f9';
+
+/** CSS variables for `.palette-fill`: a project color's background and ink in
+ *  light mode (`--cc`, `--cc-ink`) and dark mode (`--cc-dark`, `--cc-dark-ink`),
+ *  matching the chart chips' dark colors. A custom color keeps itself and its
+ *  ink in dark mode, since light text may not be readable on it. */
+export function fillVars(bg: string): Record<string, string> {
+  const known = PALETTE.some(p => p.bg.toLowerCase() === bg.toLowerCase());
+  return {
+    '--cc': bg,
+    '--cc-ink': inkFor(bg),
+    '--cc-dark': darkBgFor(bg),
+    '--cc-dark-ink': known ? DARK_INK : inkFor(bg),
+  };
+}
+
 /** The color for a new project: the first palette color no project uses,
  *  else the least-used one (ties go to palette order). Custom colors
  *  don't count toward any palette color. */

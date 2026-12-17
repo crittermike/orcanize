@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Chan
 import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
-import { inkFor } from './palette';
+import { fillVars } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
@@ -176,18 +176,14 @@ function BarRow({
               ref={el => { segRefs.current[seg.id] = el; }}
               onMouseEnter={() => handleSegmentEnter(seg.id)}
               className={
-                'absolute top-0 flex h-full items-center overflow-hidden px-1.5 text-[10px] font-semibold tabular-nums transition-[transform,box-shadow,opacity] duration-100 ' +
+                'palette-fill absolute top-0 flex h-full items-center overflow-hidden px-1.5 text-[10px] font-semibold tabular-nums transition-[transform,box-shadow,opacity] duration-100 ' +
+                (seg.overCapacity ? 'palette-fill-over ' : '') +
                 (isHovered ? 'z-10 -translate-y-px shadow-md ring-2 ring-ink-900 ring-offset-1 ring-offset-white' : '')
               }
               style={{
                 left: `${seg.startPct}%`,
                 width: `${seg.pct}%`,
-                backgroundColor: seg.color,
-                // Over capacity: lighter stripes on the background only, so the dark ink keeps its contrast.
-                backgroundImage: seg.overCapacity
-                  ? 'repeating-linear-gradient(135deg, rgb(255 255 255 / 0.6) 0 4px, transparent 4px 8px)'
-                  : undefined,
-                color: inkFor(seg.color),
+                ...fillVars(seg.color),
                 opacity: isDimmed ? 0.35 : 1,
                 justifyContent: show.name || split != null ? 'flex-start' : 'center',
               }}
@@ -1026,8 +1022,8 @@ function InitiativeRow({
             className="inline-flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left"
           >
             <span
-              className="inline-flex h-5 shrink-0 cursor-grab items-center rounded-full border border-black/5 px-2 text-[11px] font-semibold tracking-tight active:cursor-grabbing"
-              style={{ background: project.color, color: inkFor(project.color) }}
+              className="palette-fill inline-flex h-5 shrink-0 cursor-grab items-center rounded-full border border-black/5 px-2 text-[11px] font-semibold tracking-tight active:cursor-grabbing"
+              style={fillVars(project.color)}
               draggable
               onDragStart={e => {
                 e.stopPropagation();

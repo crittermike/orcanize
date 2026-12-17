@@ -181,6 +181,26 @@ body {
   background: var(--cc-dark, #334155);
 }
 
+/* Solid project color fills (capacity bar segments, Projects table chips):
+ * the plain project color in light mode, the chart chips' dark color in dark
+ * mode. Vars come from fillVars() in src/palette.ts. */
+.palette-fill {
+  background-color: var(--cc, #888);
+  color: var(--cc-ink, #1e293b);
+}
+.dark .palette-fill {
+  background-color: var(--cc-dark, #334155);
+  color: var(--cc-dark-ink, #f1f5f9);
+}
+/* Over capacity: stripes on the background only, lighter in light mode and
+ * darker in dark mode, so the ink keeps its contrast. */
+.palette-fill-over {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.6) 0 4px, transparent 4px 8px);
+}
+.dark .palette-fill-over {
+  background-image: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.3) 0 4px, transparent 4px 8px);
+}
+
 /* Diagonal-stripe patterns (PTO / unavailable / N/A) */
 .pattern-stripe-soft {
   background-image: repeating-linear-gradient(

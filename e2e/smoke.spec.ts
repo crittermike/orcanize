@@ -3022,6 +3022,51 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`capacity bar segments and Projects table chips match the chart chips in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    // A current iteration, so the chart doesn't collapse it as past.
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Bar colors',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'pr', name: 'Rose', color: '#fecaca', estimateEM: 0.5, priority: 0 },
+        { id: 'pb', name: 'Search', color: '#bfdbfe', estimateEM: 0.5, priority: 1 },
+      ],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [
+        { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr' },
+        { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pb' },
+      ],
+      // Capacity of 1 EM, so each week of work is a quarter of the Actual bar and draws its name.
+      quarter: { engineers: 2, weeksInQuarter: 2, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Bar colors', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    const bg = (el: Element) => getComputedStyle(el).backgroundColor;
+    const expected = dark
+      ? { Rose: 'rgb(127, 29, 29)', Search: 'rgb(30, 64, 175)' }
+      : { Rose: 'rgb(254, 202, 202)', Search: 'rgb(191, 219, 254)' };
+    for (const [name, color] of Object.entries(expected)) {
+      if (dark) await expect(page.locator('.chip-tint', { hasText: name }).first()).toHaveCSS('background-color', color);
+      for (const label of ['Estimate', 'Actual']) {
+        const segment = page.getByRole('button', { name: new RegExp(`^${label}:`) }).locator('> div', { hasText: name });
+        expect(await segment.evaluate(bg), `${label} ${name}`).toBe(color);
+        const text = segment.getByText(name, { exact: true });
+        await expect(text).toBeVisible();
+        await expect.poll(async () => (await text.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+      }
+      const chip = page.locator('button[data-edit-project]', { hasText: name }).locator('span[draggable]');
+      expect(await chip.evaluate(bg), `table chip ${name}`).toBe(color);
+      expect((await chip.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+  });
+}
+
+for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Link hover contrast',
