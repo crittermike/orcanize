@@ -193,6 +193,16 @@ export function fmtNum(n: number, maxDecimals = 1): string {
   return rounded.toString();
 }
 
+/**
+ * The capacity pill's gap size: like `fmtNum(n, 1)`, but a non-zero gap that
+ * would round to 0 reads "<0.1", so the pill never says "0 EM over".
+ */
+export function fmtGap(n: number): string {
+  const abs = Math.abs(n);
+  const text = fmtNum(abs, 1);
+  return text === '0' && abs > 0 ? '<0.1' : text;
+}
+
 /** Hover text for a descoped project's row: its full name, plus its estimate when set. */
 export function descopedTitle(p: Pick<Project, 'name' | 'estimateEM'>): string {
   const name = projectLabel(p);
