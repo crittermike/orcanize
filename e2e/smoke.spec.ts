@@ -5191,3 +5191,39 @@ test('a plan whose current iteration id contains a quote still renders', async (
   await expect(page.locator('[data-iter-id="it\\"1\\\\"]').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('quarter setup warns when buffers top 100% or first-responder weeks exceed team weeks', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Quarter overflow' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+
+  await dialog.getByRole('spinbutton', { name: 'Engineers', exact: true }).fill('3');
+  await dialog.getByRole('spinbutton', { name: 'Weeks in quarter', exact: true }).fill('13');
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  const pcts = dialog.getByRole('spinbutton', { name: /^Percent for/ });
+  await expect(pcts).toHaveCount(2);
+  const bufferWarning = dialog.getByText('Buffers add up to more than 100%, so capacity is 0');
+
+  await pcts.nth(0).fill('60');
+  await pcts.nth(1).fill('40');
+  await expect(dialog.getByText('100% subtracted')).toBeVisible();
+  await expect(bufferWarning).toHaveCount(0);
+  await pcts.nth(1).fill('90');
+  await expect(bufferWarning).toBeVisible();
+  await pcts.nth(1).fill('10');
+  await expect(bufferWarning).toHaveCount(0);
+
+  const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
+  const frWarning = "More than the team's 39 person-weeks, so capacity is 0";
+  await frWeeks.fill('39');
+  await expect(frWeeks).not.toHaveAccessibleDescription(new RegExp(frWarning));
+  await frWeeks.fill('50');
+  await expect(frWeeks).toHaveAccessibleDescription(frWarning);
+  await frWeeks.fill('5');
+  await expect(frWeeks).toHaveAccessibleDescription('Total person-weeks reserved for on-call rotation');
+});

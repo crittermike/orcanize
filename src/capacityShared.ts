@@ -170,6 +170,19 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   };
 }
 
+/** Quarter setup warnings for inputs past what's possible, which `deriveCapacity`
+ *  clamps to 0 capacity: buffers over 100% and first-responder weeks over the
+ *  team's person-weeks. Exactly 100% (or all weeks on duty) is allowed. */
+export function quarterInputWarnings(info: CapacityInfo): { buffers: string | null; firstResponder: string | null } {
+  const fr = clampToRange(info.quarter.firstResponderWeeks || 0, 0);
+  return {
+    buffers: info.bufferPctSum > 100 ? 'Buffers add up to more than 100%, so capacity is 0' : null,
+    firstResponder: fr > info.teamWeeks
+      ? `More than the team's ${fmtNum(info.teamWeeks)} person-weeks, so capacity is 0`
+      : null,
+  };
+}
+
 /** Format an EM/week number for compact display. */
 export function fmtNum(n: number, maxDecimals = 1): string {
   if (!Number.isFinite(n)) return '—';
