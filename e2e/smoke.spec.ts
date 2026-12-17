@@ -52,6 +52,8 @@ test('the toolbar plan name shows the full name as a tooltip when a narrow scree
   const input = page.getByRole('textbox', { name: 'Plan name' });
   await expect(input).toHaveValue(name);
   expect(await input.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  // The clipped name ends in "…", not a cut letter.
+  expect(await input.evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
   await expect(input).toHaveAttribute('title', name);
   await expect(input).toHaveAttribute('maxlength', '200');
 
