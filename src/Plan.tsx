@@ -50,6 +50,7 @@ import { useToday } from './useToday';
 import { darkBgFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
+import { fmtReleaseDate } from './releaseDate';
 import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
 import { useDocumentTitle } from './useDocumentTitle';
 import { useModalFocus } from './useModalFocus';
@@ -5025,7 +5026,7 @@ function MilestoneMenu(props: {
           milestoneLabel(m),
           m.releaseDate ? (
             <span className="ml-auto shrink-0 pl-2 text-[10.5px] font-normal tabular-nums text-ink-500">
-              {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+              {fmtReleaseDate(m.releaseDate)}
             </span>
           ) : null,
         ))}
@@ -5172,7 +5173,7 @@ function ProjectPicker(props: {
                 <span className="truncate">{milestoneLabel(m)}</span>
                 {m.releaseDate && (
                   <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-ink-500">
-                    {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    {fmtReleaseDate(m.releaseDate)}
                   </span>
                 )}
               </button>
