@@ -35,7 +35,7 @@ import {
 import { timeAgo } from './editedTime';
 import { finishCellText, fmtDay, mondayOf, parseDay, weekOf } from './finishLabel';
 import { useNow } from './useNow';
-import { lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
+import { URL_SETTLE_MS, lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
 import { DEMO_ISSUE_NOTE, issueLinkTitle } from './issueLinkTitle';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
 import { projectLabel } from './milestones';
@@ -305,8 +305,6 @@ function DemoScope({ issue, releaseDate, projects, onStatusChange, milestone, on
   );
 }
 
-/** Default wait before loading after an issue URL changes. */
-const URL_SETTLE_MS = 700;
 const POLL_MS = 4000;
 const MAX_POLLS = 15;
 

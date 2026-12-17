@@ -14,7 +14,7 @@ registerHooks({
 
 // scopeApi fetches /api/config when it loads.
 globalThis.fetch = (async () => new Response('{}', { status: 404 })) as typeof fetch;
-const { analysisOfResponse } = await import('../src/releaseForecasts.ts');
+const { analysisOfResponse, settledLoader } = await import('../src/releaseForecasts.ts');
 type ScopeResponse = NonNullable<Parameters<typeof analysisOfResponse>[0]>;
 
 const ready = (): ScopeResponse => ({
@@ -48,4 +48,32 @@ test('analysisOfResponse is null without ready scope', () => {
   assert.equal(analysisOfResponse(undefined), null);
   assert.equal(analysisOfResponse({ status: 'unreadable', at: '2026-01-01T00:00:00Z' }), null);
   assert.equal(analysisOfResponse({ status: 'error', message: 'x' }), null);
+});
+
+test('settledLoader loads only the key still wanted once typing settles', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const loaded: string[] = [];
+  const loader = settledLoader(key => loaded.push(key), 700);
+  for (const n of ['1', '12', '123', '1234']) {
+    loader.want([`issues/${n}`]);
+    t.mock.timers.tick(300);
+  }
+  assert.deepEqual(loaded, []);
+  t.mock.timers.tick(400);
+  assert.deepEqual(loaded, ['issues/1234']);
+});
+
+test('settledLoader keeps a key\'s wait when other keys change, and cancel stops pending loads', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const loaded: string[] = [];
+  const loader = settledLoader(key => loaded.push(key), 700);
+  loader.want(['a']);
+  t.mock.timers.tick(500);
+  loader.want(['a', 'b']);
+  t.mock.timers.tick(200);
+  assert.deepEqual(loaded, ['a']);
+  loader.want(['b']);
+  loader.cancel();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(loaded, ['a']);
 });
