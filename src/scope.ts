@@ -254,8 +254,10 @@ const isoDay = (ms: number) => {
 /** Local midnight on a calendar day. Unlike `new Date(y, m, d)`, years 0–99 stay years 0–99 rather than 1900–1999. */
 export const localMidnight = (year: number, monthIndex: number, day: number) => {
   const date = new Date(0);
-  date.setFullYear(year, monthIndex, day);
+  // Reset the time first: in zones like Atlantic/Azores, new Date(0) is 23:00 local, and setting
+  // the day at that hour can land in an end-of-day DST gap and roll over to the next day.
   date.setHours(0, 0, 0, 0);
+  date.setFullYear(year, monthIndex, day);
   return date;
 };
 
