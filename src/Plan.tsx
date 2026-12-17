@@ -35,7 +35,7 @@ import {
   withAssignmentMoved,
   type ScheduledRelease,
 } from './milestones';
-import type { Assignment, Milestone, Project } from './types';
+import type { Assignment, Milestone, PlanState, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { CopyMarkdownDialog } from './CopyMarkdownDialog';
@@ -1065,6 +1065,14 @@ function PlanView({
     pushUndo();
     setState(s => withAssignmentAdded(s, slot, id));
   };
+  /** Adds one project (and milestone) to several weeks as a single undo step. */
+  const addAssignments = (personId: ID, weekIds: string[], projectId: ID, milestoneId?: ID) => {
+    const slots = weekIds.map(weekId => ({ slot: { personId, weekId, projectId, milestoneId }, id: uid() }));
+    const addAll = (s: PlanState) => slots.reduce((acc, { slot, id }) => withAssignmentAdded(acc, slot, id), s);
+    if (addAll(stateRef.current) === stateRef.current) return;
+    pushUndo();
+    setState(addAll);
+  };
   const moveAssignment = (assignmentId: ID, personId: ID, weekId: string) => {
     if (withAssignmentMoved(stateRef.current, assignmentId, personId, weekId) === stateRef.current) return;
     pushUndo();
@@ -1611,6 +1619,7 @@ function PlanView({
               setIterationGoal={setIterationGoal}
               duplicateIteration={duplicateIteration}
               addAssignment={addAssignment}
+              addAssignments={addAssignments}
               moveAssignment={moveAssignment}
               setAssignmentMilestone={setAssignmentMilestone}
               removeAssignment={removeAssignment}
@@ -1641,6 +1650,7 @@ function PlanView({
               setIterationGoal={setIterationGoal}
               duplicateIteration={duplicateIteration}
               addAssignment={addAssignment}
+              addAssignments={addAssignments}
               moveAssignment={moveAssignment}
               setAssignmentMilestone={setAssignmentMilestone}
               removeAssignment={removeAssignment}
@@ -2625,6 +2635,7 @@ function Chart(props: {
   setIterationGoal: (id: ID, goal: string) => void;
   duplicateIteration: (id: ID) => void;
   addAssignment: (personId: ID, weekId: string, projectId: ID, milestoneId?: ID) => void;
+  addAssignments: (personId: ID, weekIds: string[], projectId: ID, milestoneId?: ID) => void;
   moveAssignment: (assignmentId: ID, personId: ID, weekId: string) => void;
   setAssignmentMilestone: (assignmentId: ID, milestoneId: ID | undefined) => void;
   removeAssignment: (id: ID) => void;
@@ -2685,6 +2696,7 @@ function Chart(props: {
     const fromIdx = visibleWeeks.findIndex(w => w.id === weekId);
     if (fromIdx === -1) return;
     setExtending({ personId, projectId, milestoneId, fromIdx, toIdx: fromIdx });
+    let toIdx = fromIdx;
 
     const onMove = (e: MouseEvent) => {
       const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest(
@@ -2694,20 +2706,15 @@ function Chart(props: {
       if (el.dataset.pid !== personId) return;
       const idx = visibleWeeks.findIndex(w => w.id === el.dataset.wid);
       if (idx < fromIdx) return; // only extend forward
+      toIdx = idx;
       setExtending(prev => (prev && prev.toIdx !== idx ? { ...prev, toIdx: idx } : prev));
     };
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
-      setExtending(curr => {
-        if (curr) {
-          for (let i = curr.fromIdx + 1; i <= curr.toIdx; i++) {
-            const w = visibleWeeks[i];
-            if (w) props.addAssignment(curr.personId, w.id, curr.projectId, curr.milestoneId);
-          }
-        }
-        return null;
-      });
+      setExtending(null);
+      const weekIds = visibleWeeks.slice(fromIdx + 1, toIdx + 1).map(w => w.id);
+      if (weekIds.length > 0) props.addAssignments(personId, weekIds, projectId, milestoneId);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -3730,6 +3737,7 @@ function ChartTransposed(props: {
   setIterationGoal: (id: ID, goal: string) => void;
   duplicateIteration: (id: ID) => void;
   addAssignment: (personId: ID, weekId: string, projectId: ID, milestoneId?: ID) => void;
+  addAssignments: (personId: ID, weekIds: string[], projectId: ID, milestoneId?: ID) => void;
   moveAssignment: (assignmentId: ID, personId: ID, weekId: string) => void;
   setAssignmentMilestone: (assignmentId: ID, milestoneId: ID | undefined) => void;
   removeAssignment: (id: ID) => void;
@@ -3780,6 +3788,7 @@ function ChartTransposed(props: {
     const fromIdx = visibleWeeks.findIndex(w => w.id === weekId);
     if (fromIdx === -1) return;
     setExtending({ personId, projectId, milestoneId, fromIdx, toIdx: fromIdx });
+    let toIdx = fromIdx;
     const onMove = (e: MouseEvent) => {
       const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest(
         '[data-cell="1"]',
@@ -3788,20 +3797,15 @@ function ChartTransposed(props: {
       if (el.dataset.pid !== personId) return;
       const idx = visibleWeeks.findIndex(w => w.id === el.dataset.wid);
       if (idx < fromIdx) return;
+      toIdx = idx;
       setExtending(prev => (prev && prev.toIdx !== idx ? { ...prev, toIdx: idx } : prev));
     };
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
-      setExtending(curr => {
-        if (curr) {
-          for (let i = curr.fromIdx + 1; i <= curr.toIdx; i++) {
-            const w = visibleWeeks[i];
-            if (w) props.addAssignment(curr.personId, w.id, curr.projectId, curr.milestoneId);
-          }
-        }
-        return null;
-      });
+      setExtending(null);
+      const weekIds = visibleWeeks.slice(fromIdx + 1, toIdx + 1).map(w => w.id);
+      if (weekIds.length > 0) props.addAssignments(personId, weekIds, projectId, milestoneId);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);

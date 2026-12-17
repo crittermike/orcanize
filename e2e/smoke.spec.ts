@@ -4576,6 +4576,46 @@ test('in the weeks-as-rows chart the extend handle says drag down and extends do
   await expect(single.getByText('Atlas')).toHaveCount(0);
 });
 
+for (const transposed of [false, true]) {
+  test(`extending a chip across several weeks is one undo step${transposed ? ' in the weeks-as-rows chart' : ''}`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const later = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14);
+    const state = {
+      title: 'Extend undo',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Atlas', color: '#3b82f6' }],
+      iterations: [{ id: 'i1', startDate: day(monday) }, { id: 'i2', startDate: day(later) }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Extend undo', state } })).json();
+    if (transposed) await page.addInitScript(() => localStorage.setItem('gantt-maker-transposed-v1', '1'));
+
+    await page.goto(`/${slug}`);
+    const cell = (wid: string) => page.locator(`td[data-cell][data-pid="p1"][data-wid="${wid}"]`);
+    const first = cell('i1:0');
+    const handle = first.getByTitle(transposed ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks');
+    await first.hover();
+    const from = await handle.boundingBox();
+    const to = await cell('i2:1').boundingBox();
+    if (!from || !to) throw new Error('missing cell geometry');
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+    await page.mouse.up();
+    const weeks = ['i1:0', 'i1:1', 'i2:0', 'i2:1'];
+    for (const wid of weeks) await expect(cell(wid).getByText('Atlas')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(first.getByText('Atlas')).toHaveCount(1);
+    for (const wid of weeks.slice(1)) await expect(cell(wid).getByText('Atlas')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Redo' }).click();
+    for (const wid of weeks) await expect(cell(wid).getByText('Atlas')).toHaveCount(1);
+  });
+}
+
 test('the projects panel resizes from the keyboard and its toggle reports whether it is open', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Panel' } })).json();
 
