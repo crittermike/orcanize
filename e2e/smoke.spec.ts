@@ -4590,6 +4590,60 @@ test('the +N more releases popover fits a window narrower than itself', async ({
   expect(box.y + box.height).toBeLessThanOrEqual(600 - 8);
 });
 
+test('week header releases and +N more are 24 px tap targets on touch screens in both orientations', async ({ browser, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const day = (n: number) => iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + n));
+  // Three releases in the first week, four (so "+2 more") in the next one.
+  const state = {
+    title: 'Touch releases',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((n, i) => ({ id: `x${i}`, name: `Project ${n}`, color: 'blue', releaseDate: day(i < 3 ? 4 : 11) })),
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Touch releases', state } })).json();
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } });
+  const page = await touch.newPage();
+  await page.goto(new URL(`/${slug}`, test.info().project.use.baseURL).toString());
+  const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const list = page.getByRole('list', { name: `Releases, ${weekOf(monday)}`, exact: true });
+    const buttons = list.getByRole('button');
+    await expect(buttons).toHaveCount(3);
+    const boxes = [];
+    for (const b of await buttons.all()) boxes.push((await b.boundingBox())!);
+    for (const [i, box] of boxes.entries()) {
+      expect(box.height).toBeGreaterThanOrEqual(24);
+      if (i) expect(box.y).toBeGreaterThanOrEqual(boxes[i - 1].y + boxes[i - 1].height - 0.5);
+    }
+
+    const more = page.getByRole('button', { name: `2 more releases, ${weekOf(nextMonday)}`, exact: true });
+    await more.scrollIntoViewIfNeeded();
+    const moreBox = (await more.boundingBox())!;
+    expect(moreBox.height).toBeGreaterThanOrEqual(24);
+    const above = (await page.getByRole('list', { name: `Releases, ${weekOf(nextMonday)}`, exact: true }).getByRole('button').nth(1).boundingBox())!;
+    expect(moreBox.y).toBeGreaterThanOrEqual(above.y + above.height - 0.5);
+    await more.tap();
+    await expect(page.getByRole('dialog', { name: `Releases, ${weekOf(nextMonday)}`, exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await buttons.nth(1).scrollIntoViewIfNeeded();
+    await buttons.nth(1).tap();
+    const editor = page.getByRole('dialog', { name: 'Project B', exact: true });
+    await expect(editor).toBeVisible();
+    await editor.getByRole('button', { name: 'Close' }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await touch.close();
+});
+
 test('the project color picker names its swatches and works from the keyboard', async ({ page, request }) => {
   const state = {
     title: 'Colors',
