@@ -1323,6 +1323,7 @@ function PlanView({
       slug,
       planUrl: `${window.location.origin}/${slug}`,
       projects: state.projects,
+      people: state.people,
     });
     if (ics === null) {
       window.alert(noReleasesMessage(state.projects));
@@ -1336,7 +1337,7 @@ function PlanView({
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
-  }, [state.title, state.projects, slug]);
+  }, [state.title, state.projects, state.people, slug]);
   const downloadAllocationCsv = useCallback(() => {
     const csv = exportAllocationCsv(state);
     if (csv === null) {
