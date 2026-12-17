@@ -263,6 +263,20 @@ test('adding or moving an assignment to a person or week no longer in the plan r
   assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p' }, 'n').assignments.length, 2);
 });
 
+test('adding an assignment for a project no longer in the plan returns the same plan', () => {
+  const s = {
+    title: 'T', people: [{ id: 'u1', name: 'A' }], iterations: [{ id: 'w', startDate: '2026-01-05' }],
+    projects: [{ id: 'p', name: 'P', color: 'blue' }],
+    assignments: [{ id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' }],
+  } as unknown as PlanState;
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:0', projectId: 'deleted' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'deleted', milestoneId: 'm' }, 'n'), s);
+  for (const projectId of ['__pto__', '__fr__', '__unavailable__']) {
+    assert.deepEqual(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId }, 'n').assignments[1],
+      { id: 'n', personId: 'u1', weekId: 'w:1', projectId });
+  }
+});
+
 test('picker filter matches the "Untitled …" labels of blank names', () => {
   const blank: Project = { id: 'p1', name: '  ', color: 'c' };
   const named: Project = {
