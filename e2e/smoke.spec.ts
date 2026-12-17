@@ -5628,6 +5628,9 @@ test('a whitespace-only person name reads "Unnamed person" in both orientations'
     await expect(page.locator('[aria-label^="Add a project for  "]')).toHaveCount(0);
     await expect(page.locator('td[title^="Unnamed person: Exports · 1 wk"]')).toHaveCount(1);
   }
+  await page.getByRole('button', { name: 'Remove Unnamed person', exact: true }).click();
+  await expect(page.getByTestId('undo-toast')).toContainText('Removed Unnamed person');
+  await expect(page.getByTestId('notice-status')).toHaveText('Removed Unnamed person. Undo available.');
 });
 
 test('a collapsed iteration tooltip names a blank project "Untitled project" in both orientations', async ({ page, request }) => {
