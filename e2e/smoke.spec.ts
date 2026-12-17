@@ -4941,6 +4941,63 @@ for (const transposed of [false, true]) {
   });
 }
 
+for (const transposed of [false, true]) {
+  test(`a chip's extend handle is visible on touch screens and extends by touch and pen${transposed ? ' in the weeks-as-rows chart' : ''}`, async ({ request, browser, baseURL }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Touch extend',
+      people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Grace' }],
+      projects: [{ id: 'x', name: 'Atlas', color: '#3b82f6' }],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [
+        { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+        { id: 'a2', personId: 'p2', weekId: 'i1:0', projectId: 'x' },
+      ],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Touch extend', state } })).json();
+    const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+    const page = await touch.newPage();
+    if (transposed) await page.addInitScript(() => localStorage.setItem('gantt-maker-transposed-v1', '1'));
+    await page.goto(new URL(`/${slug}`, baseURL).toString());
+
+    const cell = (pid: string, wid: string) => page.locator(`td[data-cell][data-pid="${pid}"][data-wid="${wid}"]`);
+    const title = transposed ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks';
+    const handle = cell('p1', 'i1:0').getByTitle(title);
+    await expect(handle).toHaveCSS('opacity', '1');
+
+    const from = (await handle.boundingBox())!;
+    const to = (await cell('p1', 'i1:1').boundingBox())!;
+    const x = Math.round(from.x + from.width / 2);
+    const y = Math.round(from.y + from.height / 2);
+    const tx = Math.round(to.x + to.width / 2);
+    const ty = Math.round(to.y + to.height / 2);
+    const cdp = await touch.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const t of [0.25, 0.5, 0.75, 1]) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round(x + (tx - x) * t), y: Math.round(y + (ty - y) * t) }] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(cell('p1', 'i1:1').getByText('Atlas')).toHaveCount(1);
+    await expect(page.locator('td[data-cell] [data-remove-assignment]')).toHaveCount(3);
+
+    // A pen extends too.
+    const penHandle = cell('p2', 'i1:0').getByTitle(title);
+    const pen = (await penHandle.boundingBox())!;
+    const penTo = (await cell('p2', 'i1:1').boundingBox())!;
+    const px = pen.x + pen.width / 2;
+    const py = pen.y + pen.height / 2;
+    await penHandle.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'pen', isPrimary: true, button: 0, clientX: px, clientY: py, bubbles: true });
+    await page.evaluate(({ x, y }) => {
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, pointerType: 'pen', clientX: x, clientY: y }));
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7, pointerType: 'pen', clientX: x, clientY: y }));
+    }, { x: penTo.x + penTo.width / 2, y: penTo.y + penTo.height / 2 });
+    await expect(cell('p2', 'i1:1').getByText('Atlas')).toHaveCount(1);
+    await touch.close();
+  });
+}
+
 test('the projects panel resizes from the keyboard and its toggle reports whether it is open', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Panel' } })).json();
 
