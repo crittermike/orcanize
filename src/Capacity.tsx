@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -100,6 +100,23 @@ function BarRow({
     };
   }, [hovered]);
 
+  // The bar's width, so segment labels are drawn only when they fit (see segmentLabelParts).
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [barWidth, setBarWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const measure = () => setBarWidth(el.getBoundingClientRect().width);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const breakdownId = useId();
   const barLabel =
     `${label}: ${fmtNum(total, 1)} EM` +
@@ -121,6 +138,7 @@ function BarRow({
         {label}
       </div>
       <div
+        ref={barRef}
         role={onClick ? 'button' : 'img'}
         tabIndex={onClick ? 0 : undefined}
         aria-label={barLabel}
@@ -150,6 +168,8 @@ function BarRow({
             : labelOnRight
               ? { marginLeft: `calc(${split * 100}% + 2px)`, width: `calc(${(1 - split) * 100}% - 2px)` }
               : { maxWidth: `calc(${split * 100}% - 8px)` };
+          const numberText = fmtNum(seg.em, 1);
+          const show = segmentLabelParts(roomPct, barWidth, numberText, split == null ? 0 : 8);
           return (
             <div
               key={seg.id}
@@ -169,15 +189,15 @@ function BarRow({
                   : undefined,
                 color: inkFor(seg.color),
                 opacity: isDimmed ? 0.35 : 1,
-                justifyContent: roomPct > 10 || split != null ? 'flex-start' : 'center',
+                justifyContent: show.name || split != null ? 'flex-start' : 'center',
               }}
             >
-              {roomPct > 6 && (
+              {show.number && (
                 <span className="flex w-full min-w-0 items-baseline gap-1.5" style={labelStyle}>
-                  {roomPct > 10 && (
+                  {show.name && (
                     <span className="min-w-0 flex-1 truncate font-medium opacity-90">{seg.name}</span>
                   )}
-                  <span className="shrink-0">{fmtNum(seg.em, 1)}</span>
+                  <span className="shrink-0">{numberText}</span>
                 </span>
               )}
             </div>

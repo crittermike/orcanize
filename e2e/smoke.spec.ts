@@ -6255,3 +6255,46 @@ test('the Projects panel header keeps Show what fits on one line and Add project
   await phone.screenshot({ path: test.info().outputPath('projects-panel-390.png') });
   await context.close();
 });
+
+test('capacity bar segments on a phone draw whole labels or none, and keep them on a wide screen', async ({ page, request }) => {
+  const state = {
+    title: 'Narrow bars',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pr1', name: 'Invoices', color: '#fde68a', estimateEM: 2, priority: 1 },
+      { id: 'pr2', name: 'Search', color: '#bfdbfe', estimateEM: 1, priority: 2 },
+      { id: 'pr3', name: 'Exports', color: '#bbf7d0', estimateEM: 0.5, priority: 3 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr3' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pr3' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow bars', state } })).json();
+  const bars = page.locator('[aria-label^="Estimate:"], [aria-label^="Actual:"]');
+  const labels = () => bars.evaluateAll(els => els.flatMap(bar =>
+    Array.from(bar.children).filter(seg => seg.textContent).map(seg => {
+      const s = seg.getBoundingClientRect();
+      const spans = Array.from(seg.querySelectorAll('span span')) as HTMLElement[];
+      return {
+        text: seg.textContent,
+        // Every number is whole and inside its segment; a name shows a few characters at least.
+        whole: spans.every(span => {
+          const r = span.getBoundingClientRect();
+          const inside = r.left >= s.left - 0.5 && r.right <= s.right + 0.5;
+          return span.classList.contains('truncate') ? inside && span.clientWidth >= 12 : inside && span.scrollWidth <= span.clientWidth;
+        }),
+      };
+    })));
+
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(`/${slug}`);
+  await expect(bars).toHaveCount(2);
+  const phone = await labels();
+  expect(phone.filter(l => !l.whole)).toEqual([]);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await labels()).map(l => l.text)).toEqual(['Invoices2', 'Search1', 'Exports0.5', 'Exports0.5']);
+  expect((await labels()).every(l => l.whole)).toBe(true);
+});
