@@ -1224,6 +1224,7 @@ test('assignment chips can be removed from the keyboard in both orientations', a
       { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
       { id: 'a3', personId: 'p2', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' },
       { id: 'a4', personId: 'p2', weekId: 'i1:1', projectId: '__unavailable__' },
+      { id: 'a5', personId: 'p1', weekId: 'i1:0', projectId: '__fr__' },
     ],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Remove', state } })).json();
@@ -1241,17 +1242,63 @@ test('assignment chips can be removed from the keyboard in both orientations', a
   await page.keyboard.press('Enter');
   await expect(removeChip).toBeHidden();
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeHidden();
+  await expect.poll(assignmentCount).toBe(4);
+  // Focus moves to the next chip's Remove button in the same cell.
+  const removeFr = page.getByRole('button', { name: /^Remove First responder duty for Ada, week of \w+ \d+–/ });
+  await expect(removeFr).toBeFocused();
+  // In an emptied cell it goes to the cell, where Enter opens the picker.
+  await page.keyboard.press('Enter');
   await expect.poll(assignmentCount).toBe(3);
+  await expect(page.locator(':focus')).toHaveAttribute('aria-label', /^Add a project for Ada, week of /);
+  await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeHidden();
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
-  await expect(page.getByRole('button', { name: /^Remove N\/A status for Bo, week of \w+ \d+–/ })).toHaveCount(1);
+  const removeNa = page.getByRole('button', { name: /^Remove N\/A status for Bo, week of \w+ \d+–/ });
+  await expect(removeNa).toHaveCount(1);
   const removePto = page.getByRole('button', { name: /^Remove PTO for Ada, week of \w+ \d+–/ });
   await removePto.focus();
   await page.keyboard.press('Enter');
   await expect(removePto).toBeHidden();
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeHidden();
   await expect.poll(assignmentCount).toBe(2);
+  await expect(page.locator(':focus')).toHaveAttribute('aria-label', /^Add a project for Ada, week of /);
+  await removeNa.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(assignmentCount).toBe(1);
+  await expect(page.locator(':focus')).toHaveAttribute('aria-label', /^Add a project for Bo, week of /);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeVisible();
+});
+
+test('removing a chip that reorders the cell keeps focus on its neighbor', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const project = (id: string, name: string) => ({ id, name, color: 'blue' });
+  // Week 1 has A, B; week 2 has B, C, D. B keeps its lane, so week 2 draws C, B, D;
+  // removing C redraws it as D, B, and focus should go to B (C's next neighbor), not D.
+  const state = {
+    title: 'Reorder',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [project('a', 'Alpha'), project('b', 'Bravo'), project('c', 'Charlie'), project('d', 'Delta')],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'w1a', personId: 'p1', weekId: 'i1:0', projectId: 'a' },
+      { id: 'w1b', personId: 'p1', weekId: 'i1:0', projectId: 'b' },
+      { id: 'w2b', personId: 'p1', weekId: 'i1:1', projectId: 'b' },
+      { id: 'w2c', personId: 'p1', weekId: 'i1:1', projectId: 'c' },
+      { id: 'w2d', personId: 'p1', weekId: 'i1:1', projectId: 'd' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Reorder', state } })).json();
+  await page.goto(`/${slug}`);
+  const removeIn = (name: string) => page.getByRole('button', { name: new RegExp(`^Remove ${name} for Ada, week of `) });
+  const removeCharlie = removeIn('Charlie');
+  await removeCharlie.focus();
+  await page.keyboard.press('Enter');
+  await expect(removeCharlie).toBeHidden();
+  await expect(removeIn('Bravo').nth(1)).toBeFocused();
 });
 
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
