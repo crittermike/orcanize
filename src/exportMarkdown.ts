@@ -1,4 +1,4 @@
-import { bufferRowNames, fmtNum, type CapacityInfo } from './capacityShared.ts';
+import { bufferRowNames, fmtGap, fmtNum, type CapacityInfo } from './capacityShared.ts';
 import { milestoneLabel } from './milestones.ts';
 import { planLabel } from './planName.ts';
 import type { PlanState, Project } from './types.ts';
@@ -35,7 +35,7 @@ export function exportPlanMarkdown(
   lines.push(
     hasConfiguredQuarter
       ? `**Capacity:** ${fmtNum(capacityEM, 1)} EM  ·  **Committed:** ${fmtNum(demandEM, 1)} EM  ·  ` +
-          `**Gap:** ${gap >= 0 ? '+' : ''}${fmtNum(gap, 1)} EM`
+          `**Gap:** ${gap < 0 ? '-' : '+'}${fmtGap(gap)} EM`
       : `**Capacity:** not set up  ·  **Committed:** ${fmtNum(demandEM, 1)} EM`,
   );
   lines.push('');
