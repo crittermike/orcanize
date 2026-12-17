@@ -4268,6 +4268,8 @@ function ChartTransposed(props: {
   );
 }
 
+const REMOVE_ASSIGNMENT_SELECTOR = 'button[data-remove-assignment]';
+
 function Cell(props: {
   personId: ID;
   personName: string;
@@ -4297,6 +4299,26 @@ function Cell(props: {
   const [milestoneMenu, setMilestoneMenu] = useState<{ assignmentId: ID; rect: DOMRect } | null>(null);
   const cellRef = useRef<HTMLTableCellElement>(null);
   const cellWhere = `${props.personName}, week of ${props.weekLabel}`;
+  // Index of the focused Remove button just used, so focus can move to its neighbor once it's gone.
+  const removedFocusIndex = useRef<number | null>(null);
+  const removeAssignment = (assignmentId: ID, button: HTMLElement) => {
+    const cell = cellRef.current;
+    if (cell && document.activeElement === button) {
+      const buttons = Array.from(cell.querySelectorAll<HTMLElement>(REMOVE_ASSIGNMENT_SELECTOR));
+      removedFocusIndex.current = buttons.indexOf(button);
+    }
+    props.onRemove(assignmentId);
+  };
+  useLayoutEffect(() => {
+    const index = removedFocusIndex.current;
+    if (index == null) return;
+    removedFocusIndex.current = null;
+    const cell = cellRef.current;
+    const active = document.activeElement;
+    // Only when the removal dropped focus to the page (or it's still in this cell).
+    if (!cell || (active && active !== document.body && !cell.contains(active))) return;
+    focusAfterRemoval(cell, REMOVE_ASSIGNMENT_SELECTOR, index, cell);
+  }, [props.assignments]);
 
   const hasUnavailable = props.assignments.some(a => isUnavailable(a.projectId));
 
@@ -4377,10 +4399,11 @@ function Cell(props: {
               className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-600 transition hover:bg-white/60 hover:text-ink-800"
               title="Click to remove N/A status"
               aria-label={`Remove N/A status for ${cellWhere}`}
+              data-remove-assignment="1"
               onClick={e => {
                 e.stopPropagation();
                 const ua = props.assignments.find(a => isUnavailable(a.projectId));
-                if (ua) props.onRemove(ua.id);
+                if (ua) removeAssignment(ua.id, e.currentTarget);
               }}
             >
               N/A
@@ -4466,7 +4489,7 @@ function Cell(props: {
                   e.stopPropagation();
                   if (openUrl) window.open(openUrl, '_blank', 'noopener,noreferrer');
                 }}
-                onRemove={() => props.onRemove(a.id)}
+                onRemove={button => removeAssignment(a.id, button)}
                 onStartExtend={() => props.onStartExtend(a.projectId, milestone?.id)}
               />
             );
@@ -4550,7 +4573,7 @@ function AssignChip(props: {
   vertical?: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onClick: (e: React.MouseEvent) => void;
-  onRemove: () => void;
+  onRemove: (button: HTMLElement) => void;
   onStartExtend: () => void;
 }) {
   const { project, isPto: pto, isFR: fr, isUnavailable: unavail, joinPrev, joinNext, vertical } = props;
@@ -4686,10 +4709,11 @@ function AssignChip(props: {
         type="button"
         aria-label={`Remove ${chipLabel} for ${props.where}`}
         title={`Remove ${chipLabel}`}
+        data-remove-assignment="1"
         onMouseDown={e => e.stopPropagation()}
         onClick={e => {
           e.stopPropagation();
-          props.onRemove();
+          props.onRemove(e.currentTarget);
         }}
         className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
       >
