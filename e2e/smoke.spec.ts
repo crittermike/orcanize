@@ -3625,6 +3625,29 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
 });
 
+test('quarter setup keeps each buffer\'s "%" on the same line as its input', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Buffer percent' } })).json();
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+    const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+    if (width === 1280) await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
+
+    const input = dialog.getByRole('spinbutton', { name: /^Percent for / });
+    const sign = input.locator('xpath=following-sibling::span[1]');
+    const box = (await input.boundingBox())!;
+    const signBox = (await sign.boundingBox())!;
+    expect(signBox.y, `at ${width}px`).toBeLessThan(box.y + box.height);
+    expect(signBox.x, `at ${width}px`).toBeGreaterThanOrEqual(box.x + box.width);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect.poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0).toBe(1);
+  }
+});
+
 test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Redo shortcut' } })).json();
   const buffersOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0;
