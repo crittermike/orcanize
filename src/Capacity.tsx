@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -432,6 +432,8 @@ export function QuarterModal({
 
   const { quarter, minusFR, bufferPctSum, remainingPct, capacityEM, hasConfiguredQuarter } = info;
   const bufferNames = bufferRowNames(quarter.buffers);
+  const warnings = quarterInputWarnings(info);
+  const frMismatch = info.frWeeksInPlan > 0 && info.frWeeksInPlan !== quarter.firstResponderWeeks;
 
   return (
     <div
@@ -493,19 +495,18 @@ export function QuarterModal({
               step={1}
               min={0}
               hint={
-                info.frWeeksInPlan > 0
-                  ? `${info.frWeeksInPlan} marked in plan${
-                      info.frWeeksInPlan !== quarter.firstResponderWeeks ? ' — click to sync' : ''
-                    }`
-                  : 'Total person-weeks reserved for on-call rotation'
+                [
+                  warnings.firstResponder,
+                  info.frWeeksInPlan > 0
+                    ? `${info.frWeeksInPlan} marked in plan${frMismatch ? ' — click to sync' : ''}`
+                    : warnings.firstResponder
+                      ? null
+                      : 'Total person-weeks reserved for on-call rotation',
+                ].filter(Boolean).join(' · ')
               }
-              hintTone={
-                info.frWeeksInPlan > 0 && info.frWeeksInPlan !== quarter.firstResponderWeeks
-                  ? 'warn'
-                  : undefined
-              }
+              hintTone={frMismatch || warnings.firstResponder ? 'warn' : undefined}
               onHintClick={
-                info.frWeeksInPlan > 0 && info.frWeeksInPlan !== quarter.firstResponderWeeks
+                frMismatch
                   ? () => updateQuarter({ firstResponderWeeks: info.frWeeksInPlan })
                   : undefined
               }
@@ -630,8 +631,11 @@ export function QuarterModal({
                     })}
                     <tr className="bg-ink-50/60 text-[12px]">
                       <td className="px-3 py-1.5 text-right font-semibold text-ink-600">Subtotal remaining</td>
-                      <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-ink-900">{fmtNum(remainingPct)}%</td>
-                      <td className="px-3 py-1.5 text-[11px] text-ink-500">{fmtNum(bufferPctSum)}% subtracted</td>
+                      <td className={`px-3 py-1.5 text-right font-semibold tabular-nums ${warnings.buffers ? 'text-amber-700' : 'text-ink-900'}`}>{fmtNum(remainingPct)}%</td>
+                      <td className={`px-3 py-1.5 text-[11px] ${warnings.buffers ? 'text-amber-700' : 'text-ink-500'}`}>
+                        {fmtNum(bufferPctSum)}% subtracted
+                        {warnings.buffers && <span className="block font-medium">{warnings.buffers}</span>}
+                      </td>
                       <td />
                     </tr>
                   </tbody>
@@ -652,9 +656,9 @@ export function QuarterModal({
                   {quarter.firstResponderWeeks > 0 && (
                     <> − <span className="tabular-nums">{quarter.firstResponderWeeks}</span> FR</>
                   )}{' '}
-                  = <span className="tabular-nums">{fmtNum(minusFR)}</span> person-wk
+                  = <span className={`tabular-nums${warnings.firstResponder ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(minusFR)}</span> person-wk
                   {bufferPctSum > 0 && (
-                    <> × <span className="tabular-nums">{fmtNum(remainingPct)}%</span></>
+                    <> × <span className={`tabular-nums${warnings.buffers ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(remainingPct)}%</span></>
                   )}{' '}
                   ÷ <span className="tabular-nums">{quarter.weeksPerEM}</span> wk/EM
                 </div>

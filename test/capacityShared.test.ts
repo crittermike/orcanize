@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, milestoneWeeks, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -416,4 +416,21 @@ test('milestoneWeeks skips milestone work in a person-week marked N/A', () => {
   ];
   assert.deepEqual(milestoneWeeks(assignments, 'x'), { m1: 1, m2: 1 });
   assert.deepEqual(milestoneWeeks(assignments, null), {});
+});
+
+test('quarterInputWarnings flags buffers over 100% and first-responder weeks over team weeks', () => {
+  const quarter = { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 5, weeksPerEM: 4, buffers: [
+    { id: 'b1', label: 'PTO', pct: 60 },
+    { id: 'b2', label: 'Unplanned', pct: 40 },
+  ] };
+  assert.deepEqual(quarterInputWarnings(deriveCapacity(state({ quarter }))), { buffers: null, firstResponder: null });
+
+  const over = deriveCapacity(state({ quarter: { ...quarter, firstResponderWeeks: 40, buffers: [...quarter.buffers, { id: 'b3', label: 'Typo', pct: 30 }] } }));
+  assert.equal(over.capacityEM, 0);
+  assert.deepEqual(quarterInputWarnings(over), {
+    buffers: 'Buffers add up to more than 100%, so capacity is 0',
+    firstResponder: "More than the team's 39 person-weeks, so capacity is 0",
+  });
+
+  assert.equal(quarterInputWarnings(deriveCapacity(state({ quarter: { ...quarter, firstResponderWeeks: 39 } }))).firstResponder, null);
 });
