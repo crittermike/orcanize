@@ -689,6 +689,44 @@ test('iteration header controls show at full opacity once the header is hovered,
   await touch.close();
 });
 
+test('person Move buttons are at least 24 × 24 px tap targets on a phone, in both orientations', async ({ request, browser }) => {
+  const state = {
+    title: 'Move targets',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Ben' }, { id: 'p3', name: 'Cy' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Move targets', state } })).json();
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } });
+  const page = await touch.newPage();
+  await page.goto(new URL(`/${slug}`, test.info().project.use.baseURL).toString());
+  const name = page.getByRole('textbox', { name: 'Person name' }).nth(1);
+  await expect(name).toHaveValue('Ben');
+  const rowHeight = await name.locator('xpath=ancestor::td[1]').evaluate(el => el.getBoundingClientRect().height);
+
+  for (const [before, after] of [['up', 'down'], ['left', 'right']]) {
+    if (before === 'left') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const a = (await page.getByRole('button', { name: `Move Ben ${before}` }).boundingBox())!;
+    const b = (await page.getByRole('button', { name: `Move Ben ${after}` }).boundingBox())!;
+    for (const box of [a, b]) {
+      expect(box.width).toBeGreaterThanOrEqual(24);
+      expect(box.height).toBeGreaterThanOrEqual(24);
+    }
+    const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+    const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    expect(overlapX <= 0.5 || overlapY <= 0.5).toBe(true);
+    await expect(name).toBeVisible();
+    expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(40);
+  }
+  // The stacked buttons sit in the row's padding, so rows don't grow.
+  expect(rowHeight).toBeLessThan(60);
+  await touch.close();
+});
+
 test('person Move and Remove buttons stay hidden for a mouse until hovered but show on touch screens, in both orientations', async ({ page, request, browser }) => {
   const state = {
     title: 'Person reveal',
