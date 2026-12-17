@@ -1715,7 +1715,7 @@ function PlanView({
           className="flex flex-col overflow-hidden border-t border-ink-200 bg-white shadow-[0_-2px_24px_rgba(15,23,42,0.04)] transition-[height] duration-200 ease-out"
           style={{ height: panel.collapsed ? 48 : panelHeight }}
         >
-          <div className="flex shrink-0 flex-nowrap items-center gap-3 overflow-hidden border-b border-ink-200 bg-gradient-to-b from-ink-50/60 to-white px-5 py-2.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden border-b border-ink-200 bg-gradient-to-b from-ink-50/60 to-white px-5 py-2.5">
             <button
               className="-ml-1 flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition hover:bg-ink-100 hover:text-ink-900"
               onClick={() => setPanel(p => ({ ...p, collapsed: !p.collapsed }))}
@@ -1749,8 +1749,8 @@ function PlanView({
             )}
             <span className="flex-1" />
             {!panel.collapsed && (
-              <>
-                <label className="inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-ink-600 hover:bg-ink-100">
+              <div className="ml-auto flex shrink-0 items-center gap-3">
+                <label className="inline-flex shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-ink-600 hover:bg-ink-100">
                   <input
                     type="checkbox"
                     checked={showWhatFits}
@@ -1771,7 +1771,7 @@ function PlanView({
                 >
                   <span aria-hidden="true" className="text-[14px] leading-none">+</span> Add project
                 </button>
-              </>
+              </div>
             )}
           </div>
           {!panel.collapsed && activeInitiatives.length > 0 && (

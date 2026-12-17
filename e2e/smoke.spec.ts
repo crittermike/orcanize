@@ -5814,3 +5814,38 @@ test('the More options menu draws above the chart on a phone-width screen, in bo
     await expect(people).toHaveCount(count);
   }
 });
+
+test('the Projects panel header keeps Show what fits on one line and Add project in view on a 390 px wide screen', async ({ request, browser, baseURL }) => {
+  const state = {
+    title: 'Phone panel',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pr1', name: 'Alpha', color: '#fde68a' },
+      { id: 'pr2', name: 'Beta', color: '#bfdbfe', descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone panel', state } })).json();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const phone = await context.newPage();
+  await phone.goto(`${baseURL}/${slug}`);
+  const fits = phone.getByRole('checkbox', { name: 'Show what fits' });
+  await expect(fits).toBeVisible();
+  const label = phone.locator('label', { has: fits });
+  const lineHeight = await label.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+  const textHeight = await label.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().height;
+  });
+  expect(textHeight).toBeLessThan(lineHeight * 1.5);
+  const add = phone.getByRole('button', { name: 'Add project' });
+  const box = await add.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  const header = add.locator('xpath=ancestor::div[contains(@class, "border-b")][1]');
+  expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await phone.screenshot({ path: test.info().outputPath('projects-panel-390.png') });
+  await context.close();
+});
