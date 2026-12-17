@@ -108,3 +108,26 @@ test('a blank plan title names the calendar "Untitled plan releases"', () => {
   });
   assert.match(out ?? '', /X-WR-CALNAME:Untitled plan releases\r\n/);
 });
+
+test('events name their project DRI while that person is still in the plan', () => {
+  const out = exportReleasesIcs({
+    title: 'Q3',
+    slug: 'q3',
+    planUrl: 'https://example.com/q3',
+    people: [{ id: 'p1', name: 'Ana, Lead' }, { id: 'p2', name: '  ' }],
+    projects: [
+      project('a', { releaseDate: '2026-12-31', driId: 'p1', milestones: [{ id: 'm1', name: 'M1', releaseDate: '2027-01-15' }] }),
+      project('b', { releaseDate: '2026-12-30', driId: 'p2' }),
+      project('c', { releaseDate: '2026-12-29' }),
+      project('d', { releaseDate: '2026-12-28', driId: 'gone' }),
+    ],
+    now: new Date('2026-12-07T19:00:00Z'),
+  })!;
+  const desc = (e: string) => e.match(/DESCRIPTION:(.*)\r\n/)![1];
+  const byUid = Object.fromEntries(events(out).map(e => [e.match(/UID:([^@]*)@/)![1], desc(e)]));
+  assert.equal(byUid.a, 'Plan: https://example.com/q3\\nDRI: Ana\\, Lead');
+  assert.equal(byUid['a-m1'], 'Plan: https://example.com/q3\\nDRI: Ana\\, Lead');
+  assert.equal(byUid.b, 'Plan: https://example.com/q3\\nDRI: Unnamed person');
+  assert.equal(byUid.c, 'Plan: https://example.com/q3');
+  assert.equal(byUid.d, 'Plan: https://example.com/q3');
+});
