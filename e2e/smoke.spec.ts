@@ -2614,6 +2614,32 @@ for (const transposed of [false, true]) {
   });
 }
 
+for (const transposed of [false, true]) {
+  test(`collapsed iteration cells show their dividers in dark mode${transposed ? ' (weeks as rows)' : ''}`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark collapsed lines' } })).json();
+    await page.addInitScript((t) => {
+      localStorage.setItem('gantt-maker-dark-v1', '1');
+      if (t) localStorage.setItem('gantt-maker-transposed-v1', '1');
+    }, transposed);
+    await page.goto(`/${slug}`);
+    await page.getByRole('button', { name: 'Collapse iteration 2', exact: true }).click();
+    const collapsed = page.locator('td.group\\/collapsed');
+    await expect(collapsed.first()).toBeVisible();
+    const styles = await collapsed.evaluateAll(tds => tds.map(td => ({
+      bottom: getComputedStyle(td).borderBottomColor,
+      right: getComputedStyle(td).borderRightColor,
+      iterEnd: td.classList.contains('border-r-ink-300'),
+    })));
+    // Collapsed person cells and the collapsed notes cell.
+    expect(styles.length).toBeGreaterThanOrEqual(2);
+    for (const s of styles) {
+      expect(s.bottom).toBe('rgb(51, 65, 85)');
+      expect(s.right).toBe(s.iterEnd ? 'rgb(100, 116, 139)' : 'rgb(51, 65, 85)');
+    }
+    expect(styles.some(s => s.iterEnd)).toBe(true);
+  });
+}
+
 test('empty chart cell dividers are unchanged in light mode', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Light grid lines' } })).json();
   await page.goto(`/${slug}`);

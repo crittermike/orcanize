@@ -3241,9 +3241,9 @@ function CollapsedIterationCell(props: {
   return (
     <td
       className={
-        'group/collapsed relative h-7 min-w-[28px] cursor-pointer border-b border-r border-ink-200 p-0 align-middle transition-colors ' +
+        'group/collapsed relative h-7 min-w-[28px] cursor-pointer border-b border-r border-ink-200 dark:border-ink-300 p-0 align-middle transition-colors ' +
         bg +
-        (props.isIterEnd ? ' border-r-2 border-r-ink-300' : '')
+        (props.isIterEnd ? ' border-r-2 border-r-ink-300 dark:border-r-ink-400' : '')
       }
       onClick={props.onExpand}
       title={tooltip}
@@ -3529,7 +3529,7 @@ function CollapsedNotesCell(props: {
   return (
     <td
       className={
-        'group/collapsed relative h-7 min-w-[28px] cursor-pointer border-b border-r-2 border-r-ink-300 border-ink-200 p-0 align-middle transition-colors ' +
+        'group/collapsed relative h-7 min-w-[28px] cursor-pointer border-b border-r-2 border-r-ink-300 dark:border-r-ink-400 border-ink-200 dark:border-ink-300 p-0 align-middle transition-colors ' +
         bg +
         (props.topBorder ? ' border-t-2' : '')
       }
