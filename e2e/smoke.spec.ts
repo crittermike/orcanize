@@ -190,10 +190,10 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   const dialog = page.getByRole('dialog', { name: 'Quarter setup', exact: true });
   const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
   await expect(frWeeks).toHaveAccessibleDescription('Total person-weeks reserved for on-call rotation');
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('Buffer');
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).fill('');
   await expect(dialog.getByRole('columnheader')).toHaveText(['Label', '%', 'Note', 'Remove']);
   for (const row of ['On-call', 'buffer 2']) {
@@ -316,7 +316,7 @@ test('removing a milestone or buffer by keyboard keeps focus in its list', async
   await page.keyboard.press('Enter');
   await focused('Remove milestone Alpha');
   await page.keyboard.press('Enter');
-  await focused('+ Add milestone');
+  await focused('Add milestone');
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'More options' }).click();
@@ -326,7 +326,7 @@ test('removing a milestone or buffer by keyboard keeps focus in its list', async
   await page.keyboard.press('Enter');
   await focused('Remove buffer Two');
   await page.keyboard.press('Enter');
-  await focused('+ Buffer');
+  await focused('Add buffer');
 });
 
 test('descoping or deleting a project by keyboard keeps focus in the projects list', async ({ page, request }) => {
@@ -360,7 +360,7 @@ test('descoping or deleting a project by keyboard keeps focus in the projects li
 
   await page.getByRole('button', { name: 'Delete Cherry', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await focused('+ Add project');
+  await focused('Add project');
 });
 
 test('deleting a project from its link with the Projects panel collapsed keeps focus in the list', async ({ page, request }) => {
@@ -426,7 +426,7 @@ test('deleting a descoped project from its link moves focus to Add project', asy
   await editor.getByRole('button', { name: 'Delete project', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(editor).toBeHidden();
-  await expect(page.getByRole('button', { name: '+ Add project', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Add project', exact: true })).toBeFocused();
 });
 
 test('removing an iteration by keyboard keeps focus on the iteration headers in both orientations', async ({ page, request }) => {
@@ -2270,7 +2270,7 @@ for (const dark of [false, true]) {
     await page.keyboard.press('Escape');
 
     await page.goto(`/${slug}/p/x`);
-    const add = await page.getByRole('button', { name: '+ Add milestone' }).evaluate(contrast);
+    const add = await page.getByRole('button', { name: 'Add milestone', exact: true }).evaluate(contrast);
     expect(add.ratio, add.label).toBeGreaterThan(4.5);
   });
 }
@@ -2659,7 +2659,7 @@ test('primary violet buttons keep white text in dark mode, also on hover', async
 
   await page.goto(`/${slug}`);
   await expect(page.locator('input[value="Ada"]')).toBeVisible();
-  await expectWhiteOnDark(page.getByRole('button', { name: '+ Add project' }).first());
+  await expectWhiteOnDark(page.getByRole('button', { name: 'Add project', exact: true }).first());
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
@@ -2890,7 +2890,7 @@ test('restoring or deleting a descoped project keeps keyboard focus', async ({ p
   await page.getByRole('button', { name: 'Delete Bravo', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^\+ Add project$/ })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Add project', exact: true })).toBeFocused();
 });
 
 test('restoring a descoped project shows an undo toast', async ({ page, request }) => {
@@ -3173,7 +3173,7 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
 
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
   await dialog.getByPlaceholder('e.g. SE1 backfill').pressSequentially('hello world');
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -3197,7 +3197,7 @@ test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect.poll(buffersOf).toBe(1);
 
@@ -3224,7 +3224,7 @@ test('undo and redo shortcuts work on a non-Latin keyboard layout', async ({ pag
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect.poll(buffersOf).toBe(1);
 
@@ -3247,7 +3247,7 @@ test('undo shortcut works while the Show what fits checkbox has focus', async ({
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect.poll(buffersOf).toBe(1);
 
@@ -3268,7 +3268,7 @@ test('quarter setup number fields add one undo step per edit, not per keystroke'
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
 
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
   const before = await quarterOf();
 
@@ -3303,7 +3303,7 @@ test('a quarter setup buffer percent can sit empty mid-edit without saving', asy
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
 
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
   const start = (await quarterOf()).buffers[0].pct;
   const pct = dialog.getByRole('spinbutton', { name: 'Percent for Buffer', exact: true });
@@ -3357,7 +3357,7 @@ test('quarter setup number fields left with malformed text put the saved value b
   await page.waitForTimeout(300);
   expect((await quarterOf()).engineers).toBe(6);
 
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
   const pct = dialog.getByRole('spinbutton', { name: 'Percent for Buffer', exact: true });
   await pct.selectText();
@@ -3600,7 +3600,7 @@ test('Install defaults moves focus to the first new buffer', async ({ page, requ
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1', exact: true })).toBeFocused();
 });
 
-test('+ Buffer moves focus to the new buffer label with its text selected', async ({ page, request }) => {
+test('Add buffer moves focus to the new buffer label with its text selected', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Add buffer' } })).json();
 
   await page.goto(`/${slug}`);
@@ -3611,7 +3611,7 @@ test('+ Buffer moves focus to the new buffer label with its text selected', asyn
   await dialog.getByRole('button', { name: 'Install defaults', exact: true }).click();
   const count = await dialog.getByRole('textbox', { name: /^Label for buffer \d+$/ }).count();
 
-  const add = dialog.getByRole('button', { name: '+ Buffer', exact: true });
+  const add = dialog.getByRole('button', { name: 'Add buffer', exact: true });
   await add.focus();
   await page.keyboard.press('Enter');
   const added = dialog.getByRole('textbox', { name: `Label for buffer ${count + 1}`, exact: true });
@@ -4343,7 +4343,7 @@ test('project modal milestone rows name their milestone', async ({ page, request
   await expect(dialog.getByText('1 assignment-week planned on Beta', { exact: true })).toHaveCount(1);
   await expect(dialog.getByText('0 assignment-weeks planned on GA', { exact: true })).toHaveCount(1);
 
-  await dialog.getByRole('button', { name: '+ Add milestone' }).click();
+  await dialog.getByRole('button', { name: 'Add milestone', exact: true }).click();
   const added = dialog.getByRole('textbox', { name: 'Name of milestone 3', exact: true });
   await expect(added).toBeFocused();
   await added.fill('Launch');
@@ -5415,8 +5415,8 @@ test('quarter setup warns when buffers top 100% or first-responder weeks exceed 
 
   await dialog.getByRole('spinbutton', { name: 'Engineers', exact: true }).fill('3');
   await dialog.getByRole('spinbutton', { name: 'Weeks in quarter', exact: true }).fill('13');
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
-  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   const pcts = dialog.getByRole('spinbutton', { name: /^Percent for/ });
   await expect(pcts).toHaveCount(2);
   const bufferWarning = dialog.getByText('Buffers add up to more than 100%, so capacity is 0');
