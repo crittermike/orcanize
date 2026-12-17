@@ -6344,7 +6344,7 @@ test('weeks-as-rows week labels on a 375 px screen keep each date whole and brea
     const cell = el.closest('td')!;
     const style = getComputedStyle(cell);
     const content = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const parts = el.children.length ? [...el.querySelectorAll(':scope > span')] : [el];
+    const parts = el.querySelector('wbr') ? [...el.querySelectorAll(':scope > span')] : [el];
     return {
       text: el.textContent,
       cellWidth: cell.getBoundingClientRect().width,
