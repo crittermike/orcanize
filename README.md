@@ -9,7 +9,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Multiple plans, each at its own slug-based URL (`/q4-big-orca-plan`)
 - Real-time sync across browsers via WebSockets (last-write-wins per update)
 - People, projects, and DRI (lead) marking
-- Project and milestone release dates, listed under each week's date like calendar events (a week with more than three shows the first two and folds the rest into "+N more"); a release turns amber when its scope forecast is at risk, or red with the forecast finish when it's late
+- Project and milestone release dates, listed under each week's date like calendar events (a rocket marks a project release and ◆ a milestone release, shown as "◆ Milestone · Project"; a week with more than three shows the first two and folds the rest into "+N more"); a release turns amber when its scope forecast is at risk, or red with the forecast finish when it's late
 - Two-week iterations with auto-computed working-week labels
 - Collapse an iteration to a narrow column that summarizes each person's projects for it
 - Duplicate an iteration: copies its goal, week notes and assignments to a new iteration at the end of the plan
@@ -172,7 +172,8 @@ project itself for work that isn't tied to one milestone. Typing in the picker's
 filter highlights the row Enter will pick. Hover an assignment and
 click ◆ to move it to a different milestone. Dragging, moving, and extending an
 assignment keep its milestone. A milestone's ship date is listed under its week's
-date in the week header as "Project · Milestone" and is the target for that milestone in the scope view.
+date in the week header as "◆ Milestone · Project" (its tooltip reads "Project · Milestone"),
+while a project's own ship date is marked with a rocket. It is the target for that milestone in the scope view.
 Capacity and planned EM still count milestone work toward its project, once.
 
 ## License
