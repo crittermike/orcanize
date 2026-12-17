@@ -1653,6 +1653,49 @@ test('removing a chip that reorders the cell keeps focus on its neighbor', async
   await expect(removeIn('Bravo').nth(1)).toBeFocused();
 });
 
+test('the project picker and chip milestone menu show a ship date in another year with its year, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const year = new Date().getFullYear();
+  const state = {
+    title: 'Ship years',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue',
+      milestones: [{ id: 'm1', name: 'Beta', releaseDate: `${year}-06-15` }, { id: 'm2', name: 'GA', releaseDate: `${year + 1}-01-12` }],
+    }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Ship years', state } })).json();
+  await page.goto(`/${slug}`);
+
+  const check = async () => {
+    await page.getByRole('cell', { name: /^Add a project for Ada, week of / }).first().focus();
+    await page.keyboard.press('Enter');
+    const filter = page.getByRole('textbox', { name: 'Filter projects' });
+    await expect(filter).toBeVisible();
+    await expect(page.getByTitle('Exports · GA')).toContainText(`Jan 12, ${year + 1}`);
+    await expect(page.getByTitle('Exports · Beta')).toContainText('Jun 15');
+    await expect(page.getByTitle('Exports · Beta')).not.toContainText(String(year));
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeHidden();
+
+    await page.getByRole('button', { name: /^Pick a milestone for Exports for Ada, week of / }).click();
+    await expect(page.getByRole('menuitemradio', { name: /^GA/ })).toContainText(`Jan 12, ${year + 1}`);
+    await expect(page.getByRole('menuitemradio', { name: /^Beta/ })).toContainText('Jun 15');
+    await expect(page.getByRole('menuitemradio', { name: /^Beta/ })).not.toContainText(String(year));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+  };
+
+  await check();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await check();
+});
+
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
