@@ -24,3 +24,20 @@ export function removedIterationMessage(iterations: readonly { id: string }[], i
   const idx = iterations.findIndex(it => it.id === iterationId);
   return idx < 0 ? 'Removed iteration' : `Removed iteration ${idx + 1}`;
 }
+
+// Toast for a duplicated iteration: the copy is appended last, so it says where it went.
+export function duplicatedIterationMessage(iterations: readonly { id: string }[], sourceId: string): string {
+  const idx = iterations.findIndex(it => it.id === sourceId);
+  const copy = iterations.length + 1;
+  return idx < 0 ? `Duplicated iteration as iteration ${copy}` : `Duplicated iteration ${idx + 1} as iteration ${copy}`;
+}
+
+// Toast for an iteration added before the first one: it takes number 1 and usually lands
+// out of view, so say when it starts. `startDate` is the new iteration's YYYY-MM-DD.
+export function addedPastIterationMessage(startDate: string): string {
+  const [y, m, d] = startDate.split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(day.getTime())) return 'Added iteration 1';
+  const label = day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return `Added iteration 1 (starts ${label})`;
+}

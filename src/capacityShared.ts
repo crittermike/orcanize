@@ -1,5 +1,5 @@
 import { projectLabel } from './milestones.ts';
-import type { PlanState, Project, Quarter } from './types';
+import type { Assignment, ID, PlanState, Project, Quarter } from './types';
 
 export const PTO_ID = '__pto__';
 export const FR_ID = '__fr__';
@@ -76,6 +76,28 @@ export function numberInputValue(raw: string, min?: number, max?: number): numbe
 /** One-stop derivation of all capacity-related numbers from a plan state.
  *  All consumers (capacity bar, projects table, markdown export) read from this
  *  to avoid drift between subtly different formulas. */
+/** Person-week keys (`personId\0weekId`) marked N/A; the chart hides their other work. */
+function unavailablePersonWeeks(assignments: Assignment[]): Set<string> {
+  const weeks = new Set<string>();
+  for (const a of assignments) {
+    if (a.projectId === UNAVAILABLE_ID) weeks.add(`${a.personId}\0${a.weekId}`);
+  }
+  return weeks;
+}
+
+/** Assignment-weeks per milestone of a project, skipping person-weeks marked N/A like `deriveCapacity`. */
+export function milestoneWeeks(assignments: Assignment[], projectId: ID | null): Record<ID, number> {
+  const counts: Record<ID, number> = {};
+  if (!projectId) return counts;
+  const unavailable = unavailablePersonWeeks(assignments);
+  for (const a of assignments) {
+    if (a.projectId !== projectId || !a.milestoneId) continue;
+    if (unavailable.has(`${a.personId}\0${a.weekId}`)) continue;
+    counts[a.milestoneId] = (counts[a.milestoneId] ?? 0) + 1;
+  }
+  return counts;
+}
+
 export function deriveCapacity(state: PlanState): CapacityInfo {
   const hasConfiguredQuarter = !!state.quarter;
   // Force weeksPerEM to the canonical value, ignoring any stale stored override.
@@ -103,10 +125,7 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   // that week. Milestone slots of one project don't add extra shares.
   // A person-week marked N/A counts nothing, first-responder duty included:
   // the chart hides its other work.
-  const unavailableWeeks = new Set<string>();
-  for (const a of state.assignments) {
-    if (a.projectId === UNAVAILABLE_ID) unavailableWeeks.add(`${a.personId}\0${a.weekId}`);
-  }
+  const unavailableWeeks = unavailablePersonWeeks(state.assignments);
   const projectsByPersonWeek = new Map<string, Set<string>>();
   let frWeeksInPlan = 0;
   for (const a of state.assignments) {
@@ -148,6 +167,19 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     plannedEMByProject,
     plannedEM,
     frWeeksInPlan,
+  };
+}
+
+/** Quarter setup warnings for inputs past what's possible, which `deriveCapacity`
+ *  clamps to 0 capacity: buffers over 100% and first-responder weeks over the
+ *  team's person-weeks. Exactly 100% (or all weeks on duty) is allowed. */
+export function quarterInputWarnings(info: CapacityInfo): { buffers: string | null; firstResponder: string | null } {
+  const fr = clampToRange(info.quarter.firstResponderWeeks || 0, 0);
+  return {
+    buffers: info.bufferPctSum > 100 ? 'Buffers add up to more than 100%, so capacity is 0' : null,
+    firstResponder: fr > info.teamWeeks
+      ? `More than the team's ${fmtNum(info.teamWeeks)} person-weeks, so capacity is 0`
+      : null,
   };
 }
 

@@ -63,6 +63,12 @@ export function sanitizeMilestones(raw: unknown): Milestone[] | undefined {
 
 /** Clear milestone references that no longer point at a milestone of the assignment's project. */
 export function pruneMilestoneRefs(assignments: Assignment[], projects: Project[]): Assignment[] {
+  const out = clearStaleMilestoneRefs(assignments, projects);
+  return out === assignments ? assignments : dedupeSlots(out);
+}
+
+/** `pruneMilestoneRefs` without the slot dedupe: the same array when every reference is valid. */
+export function clearStaleMilestoneRefs(assignments: Assignment[], projects: Project[]): Assignment[] {
   const valid = new Map(projects.map(p => [p.id, new Set((p.milestones ?? []).map(m => m.id))]));
   let changed = false;
   const out = assignments.map(a => {
@@ -72,14 +78,31 @@ export function pruneMilestoneRefs(assignments: Assignment[], projects: Project[
     const { milestoneId: _drop, ...rest } = a;
     return rest;
   });
-  return changed ? dedupeSlots(out) : assignments;
+  return changed ? out : assignments;
+}
+
+const slotKey = (a: Assignment): string => `${a.personId}\0${a.weekId}\0${a.projectId}\0${a.milestoneId ?? ''}`;
+
+/** Keep the first assignment with each `id` and in each slot, reserving an id and a slot only for an assignment
+ *  that is kept, so dropping a repeated id doesn't also drop a later chip in that chip's slot. */
+export function dedupeIdsAndSlots(assignments: Assignment[]): Assignment[] {
+  const ids = new Set<string>();
+  const slots = new Set<string>();
+  const out = assignments.filter(a => {
+    const key = slotKey(a);
+    if (ids.has(a.id) || slots.has(key)) return false;
+    ids.add(a.id);
+    slots.add(key);
+    return true;
+  });
+  return out.length === assignments.length ? assignments : out;
 }
 
 /** Keep the first assignment in each person/week/project/milestone slot; the same array when none repeat. */
 export function dedupeSlots(assignments: Assignment[]): Assignment[] {
   const seen = new Set<string>();
   const out = assignments.filter(a => {
-    const key = `${a.personId}\0${a.weekId}\0${a.projectId}\0${a.milestoneId ?? ''}`;
+    const key = slotKey(a);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -221,13 +244,20 @@ export function releasesByWeek(
   }));
 }
 
+/** Whether a person and chart week (`<iterationId>:0` or `:1`) are still in the plan, so an assignment there is drawn and counted. */
+export function isChartCell(s: PlanState, personId: ID, weekId: string): boolean {
+  const match = /^(.*):[01]$/s.exec(weekId);
+  return !!match && s.people.some(p => p.id === personId) && s.iterations.some(i => i.id === match[1]);
+}
+
 /** The plan with a new assignment, or the same plan when that slot is already
- * taken. A milestone that isn't one of the project's is dropped. */
+ * taken or its person or week is no longer in the plan. A milestone that isn't one of the project's is dropped. */
 export function withAssignmentAdded(
   s: PlanState,
   a: Pick<Assignment, 'personId' | 'weekId' | 'projectId' | 'milestoneId'>,
   newId: ID,
 ): PlanState {
+  if (!isChartCell(s, a.personId, a.weekId)) return s;
   const valid = milestoneOf(s.projects.find(p => p.id === a.projectId), a.milestoneId) ? a.milestoneId : undefined;
   const next: Assignment = valid
     ? { id: newId, personId: a.personId, weekId: a.weekId, projectId: a.projectId, milestoneId: valid }
@@ -237,10 +267,11 @@ export function withAssignmentAdded(
 }
 
 /** The plan with an assignment moved to another person and week (merged into an
- * existing same-slot assignment there), or the same plan when nothing moves. */
+ * existing same-slot assignment there), or the same plan when nothing moves or the
+ * target person or week is no longer in the plan. */
 export function withAssignmentMoved(s: PlanState, assignmentId: ID, personId: ID, weekId: string): PlanState {
   const a = s.assignments.find(x => x.id === assignmentId);
-  if (!a || (a.personId === personId && a.weekId === weekId)) return s;
+  if (!a || (a.personId === personId && a.weekId === weekId) || !isChartCell(s, personId, weekId)) return s;
   const dup = s.assignments.some(x => x.id !== assignmentId && sameSlot(x, { ...a, personId, weekId }));
   if (dup) return { ...s, assignments: s.assignments.filter(x => x.id !== assignmentId) };
   return {
@@ -260,4 +291,18 @@ export function filterPickerProjects(projects: Project[], query: string): Picker
     const matching = milestones.filter(m => milestoneLabel(m).toLowerCase().includes(needle));
     return matching.length ? [{ project, milestones: matching, projectMatched: false }] : [];
   });
+}
+
+export type PickerEnterChoice = { projectId: ID; milestoneId?: ID; label: string };
+
+/** What Enter in the project picker's filter picks from its matches: the first
+ * project, or that project's first matching milestone when only milestone names
+ * matched. Null when nothing matched. */
+export function pickerEnterChoice(matches: PickerMatch[]): PickerEnterChoice | null {
+  const first = matches[0];
+  if (!first) return null;
+  const { project, milestones, projectMatched } = first;
+  const milestone = projectMatched ? undefined : milestones[0];
+  if (!milestone) return { projectId: project.id, label: projectLabel(project) };
+  return { projectId: project.id, milestoneId: milestone.id, label: `${projectLabel(project)} · ${milestoneLabel(milestone)}` };
 }

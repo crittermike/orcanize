@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSlugInput } from '../src/slugInput.ts';
+import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage } from '../src/slugInput.ts';
 
 test('parseSlugInput trims surrounding whitespace and lowercases', () => {
   assert.equal(parseSlugInput(' New-Slug '), 'new-slug');
@@ -13,4 +13,17 @@ test('parseSlugInput still rejects other characters and overlong slugs', () => {
     assert.equal(parseSlugInput(bad), null, JSON.stringify(bad));
   }
   assert.equal(parseSlugInput('a'.repeat(80)), 'a'.repeat(80));
+});
+
+test('renamedUrlMessage names the new URL', () => {
+  assert.equal(renamedUrlMessage('q1-plan'), 'URL changed to /q1-plan');
+});
+
+test('a pending rename is confirmed only at its slug, shortly after it was made', () => {
+  notePendingRename('new-slug', 1000);
+  assert.equal(hasPendingRename('other', 1000), false);
+  assert.equal(hasPendingRename('new-slug', 1000 + 10_000), true);
+  assert.equal(hasPendingRename('new-slug', 1000 + 10_001), false);
+  clearPendingRename();
+  assert.equal(hasPendingRename('new-slug', 1000), false);
 });

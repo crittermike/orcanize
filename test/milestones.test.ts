@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addCalendarDays, filterPickerProjects, milestoneLabel, milestoneOf, noReleasesMessage, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
+  addCalendarDays, filterPickerProjects, isCalendarDay, milestoneLabel, pickerEnterChoice, milestoneOf, noReleasesMessage, pruneMilestoneRefs, releasesByWeek, removeMilestone, sameSlot, sanitizeMilestones, scheduledReleases,
   setAssignmentMilestone, syncGitHubMilestones, withAssignmentAdded, withAssignmentMoved,
 } from '../src/milestones.ts';
 import type { Assignment, PlanState, Project } from '../src/types.ts';
@@ -207,7 +207,7 @@ test('setAssignmentMilestone moves an assignment, or merges it into an identical
 
 test('adding or moving an assignment that changes nothing returns the same plan', () => {
   const s = {
-    title: 'T', people: [], iterations: [],
+    title: 'T', people: [{ id: 'u1', name: 'A' }, { id: 'u2', name: 'B' }], iterations: [{ id: 'w', startDate: '2026-01-05' }],
     projects: [{ id: 'p', name: 'P', color: 'blue' }],
     assignments: [{ id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' }],
   } as unknown as PlanState;
@@ -223,13 +223,27 @@ test('adding or moving an assignment that changes nothing returns the same plan'
 
 test('moving an assignment onto the same slot merges it', () => {
   const s = {
-    title: 'T', people: [], iterations: [], projects: [],
+    title: 'T', people: [{ id: 'u1', name: 'A' }, { id: 'u2', name: 'B' }], iterations: [{ id: 'w', startDate: '2026-01-05' }], projects: [],
     assignments: [
       { id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' },
       { id: 'a2', personId: 'u2', weekId: 'w:0', projectId: 'p' },
     ],
   } as unknown as PlanState;
   assert.deepEqual(withAssignmentMoved(s, 'a1', 'u2', 'w:0').assignments.map(a => a.id), ['a2']);
+});
+
+test('adding or moving an assignment to a person or week no longer in the plan returns the same plan', () => {
+  const s = {
+    title: 'T', people: [{ id: 'u1', name: 'A' }], iterations: [{ id: 'w', startDate: '2026-01-05' }],
+    projects: [{ id: 'p', name: 'P', color: 'blue' }],
+    assignments: [{ id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' }],
+  } as unknown as PlanState;
+  assert.equal(withAssignmentAdded(s, { personId: 'gone', weekId: 'w:1', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'removed:1', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:7', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentMoved(s, 'a1', 'gone', 'w:1'), s);
+  assert.equal(withAssignmentMoved(s, 'a1', 'u1', 'removed:0'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p' }, 'n').assignments.length, 2);
 });
 
 test('picker filter matches the "Untitled …" labels of blank names', () => {
@@ -247,6 +261,17 @@ test('picker filter matches the "Untitled …" labels of blank names', () => {
   assert.deepEqual(pick(''), [['p1', true, []], ['p2', true, ['m1', 'm2']]]);
 });
 
+test('picker Enter choice is the first matching project, or its first matching milestone', () => {
+  const api: Project = { id: 'a', name: 'API v2', color: 'c', milestones: [{ id: 'm0', name: 'Beta' }] };
+  const pub: Project = { id: 'b', name: 'Public API', color: 'c', milestones: [{ id: 'm1', name: 'Launch' }, { id: 'm2', name: 'Launch docs' }] };
+  const choice = (q: string) => pickerEnterChoice(filterPickerProjects([api, pub], q));
+  assert.deepEqual(choice('api'), { projectId: 'a', label: 'API v2' });
+  assert.deepEqual(choice('launch'), { projectId: 'b', milestoneId: 'm1', label: 'Public API · Launch' });
+  assert.equal(choice('pto'), null);
+  assert.deepEqual(pickerEnterChoice([{ project: { id: 'x', name: '', color: 'c' }, milestones: [{ id: 'm', name: '' }], projectMatched: false }]),
+    { projectId: 'x', milestoneId: 'm', label: 'Untitled project · Untitled milestone' });
+});
+
 test('noReleasesMessage explains when only descoped projects have ship dates', () => {
   const base = { color: '#000' };
   const none = noReleasesMessage([{ ...base, id: 'a', name: 'A' }]);
@@ -254,4 +279,16 @@ test('noReleasesMessage explains when only descoped projects have ship dates', (
   assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true }]), /has a ship date yet/);
   assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, releaseDate: '2026-12-01' }]), /Descoped projects aren't included/);
   assert.match(noReleasesMessage([{ ...base, id: 'a', name: 'A', descoped: true, milestones: [{ id: 'm', name: 'M', releaseDate: '2026-12-01' }] }]), /Descoped projects aren't included/);
+});
+
+test('isCalendarDay accepts real days, including leap days and years 0001 and 9999', () => {
+  for (const day of ['2024-02-29', '2000-02-29', '0001-01-01', '9999-12-31']) {
+    assert.equal(isCalendarDay(day), true, day);
+  }
+});
+
+test('isCalendarDay rejects impossible days, malformed strings and non-strings', () => {
+  for (const value of ['2026-02-29', '2100-02-29', '2026-04-31', '2026-13-01', '2026-00-10', '2026-1-01', ' 2026-01-01', 20260101, null]) {
+    assert.equal(isCalendarDay(value), false, String(value));
+  }
 });

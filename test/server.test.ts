@@ -291,6 +291,17 @@ test('folds accents in plan slugs', async () => {
   assert.match(body.slug, /^cafe-roadmap(?:-\d+)?$/);
 });
 
+test('keeps styled capital letters in plan slugs', async () => {
+  assert.match(await createPlan('𝐐𝟒 𝐑𝐨𝐚𝐝𝐦𝐚𝐩'), /^q4-roadmap(?:-\d+)?$/);
+  assert.match(await createPlan('ℌello team'), /^hello-team(?:-\d+)?$/);
+});
+
+test('spells out Turkish ı, Maltese ħ and Sámi ŧ in plan slugs', async () => {
+  assert.match(await createPlan('Kırmızı Takım'), /^kirmizi-takim(?:-\d+)?$/);
+  assert.match(await createPlan('Ħamrun'), /^hamrun(?:-\d+)?$/);
+  assert.match(await createPlan('Ŧest'), /^test(?:-\d+)?$/);
+});
+
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
   const { body } = await api('POST', '/api/plans', { name: 'a'.repeat(79) + ' b' });
   assert.equal(body.slug, 'a'.repeat(79));

@@ -70,13 +70,15 @@ export function exportReleasesIcs(opts: {
     const summary = r.milestone ? `${name} · ${milestoneLabel(r.milestone)} ships` : `${name} ships`;
     const link = safeHref(r.milestone?.url) ?? safeHref(r.project.url);
     const description = [`Plan: ${opts.planUrl}`, ...(link ? [`Link: ${link}`] : [])].join('\n');
+    const end = addCalendarDays(r.releaseDate, 1);
     const id = r.milestone ? `${uidPart(r.project.id)}-${uidPart(r.milestone.id)}` : uidPart(r.project.id);
     lines.push(
       'BEGIN:VEVENT',
       `UID:${id}@${uidPart(opts.slug)}.orcanize`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${icsDate(r.releaseDate)}`,
-      `DTEND;VALUE=DATE:${icsDate(addCalendarDays(r.releaseDate, 1))}`,
+      // Past year 9999 the next day isn't a valid DATE; a DATE DTSTART alone is a one-day event.
+      ...(/^\d{4}-/.test(end) ? [`DTEND;VALUE=DATE:${icsDate(end)}`] : []),
       `SUMMARY:${escapeIcsText(summary)}`,
       `DESCRIPTION:${escapeIcsText(description)}`,
       ...(link ? [`URL:${link.replace(/[\r\n]/g, '')}`] : []),

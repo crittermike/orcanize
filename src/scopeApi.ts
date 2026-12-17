@@ -65,6 +65,10 @@ export function storeScope(slug: string, url: string, res: ScopeResponse) {
   listeners.forEach(l => l());
 }
 
+/** Whether a polled response should replace the stored one: an error never replaces ready scope already stored. */
+export const replacesStoredScope = (stored: ScopeResponse | undefined, res: ScopeResponse) =>
+  !(res.status === 'error' && stored?.status === 'ready');
+
 export function onScopeStored(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

@@ -383,6 +383,31 @@ test('deleting a project from its link with the Projects panel collapsed keeps f
   await expect(page.getByRole('button', { name: 'Toggle projects panel' })).toHaveAttribute('aria-expanded', 'true');
 });
 
+test('a project deleted in another tab closes its open editor and link here, and restoring it keeps the editor closed', async ({ page, context, request }) => {
+  const state = {
+    title: 'Remote delete',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['Apple', 'Banana'].map((name, i) => ({ id: `pr${i}`, name, color: 'blue', driId: null, priority: i + 1 })),
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Remote delete', state } })).json();
+
+  await page.goto(`/${slug}/p/pr0`);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`/${slug}`);
+  await other.getByRole('button', { name: 'Delete Apple', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+
+  await other.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'Apple', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await other.close();
+});
+
 test('deleting a descoped project from its link moves focus to Add project', async ({ page, request }) => {
   const state = {
     title: 'Descoped removal',
@@ -650,6 +675,28 @@ test('person Move and Remove buttons stay hidden for a mouse until hovered but s
   await touch.close();
 });
 
+test('default person names fit on a 375 px wide screen, for a mouse and on touch, and names show as tooltips in both orientations', async ({ request, browser, baseURL }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone names' } })).json();
+  for (const options of [{}, { hasTouch: true, isMobile: true }]) {
+    const context = await browser.newContext({ ...options, viewport: { width: 375, height: 740 } });
+    const phone = await context.newPage();
+    await phone.goto(`${baseURL}/${slug}`);
+    const names = phone.getByRole('textbox', { name: 'Person name' });
+    await expect(names).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      await expect(names.nth(i)).toHaveValue(`Person ${i + 1}`);
+      await expect(names.nth(i)).toHaveAttribute('title', `Person ${i + 1}`);
+      const fits = await names.nth(i).evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth);
+      expect(fits).toBe(true);
+    }
+    await phone.getByRole('button', { name: 'More options' }).click();
+    await phone.getByRole('button', { name: 'Weeks as rows' }).click();
+    await expect(phone.getByRole('button', { name: 'Move Person 1 right', exact: true })).toHaveCount(1);
+    await expect(names.first()).toHaveAttribute('title', 'Person 1');
+    await context.close();
+  }
+});
+
 test('assignment chip Remove and milestone buttons stay hidden for a mouse until hovered but show on touch screens, in both orientations', async ({ page, request, browser }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -679,6 +726,39 @@ test('assignment chip Remove and milestone buttons stay hidden for a mouse until
       await touchPage.getByRole('button', { name: 'Weeks as rows' }).click();
     }
     for (const control of controls(touchPage)) await expect(control).toHaveCSS('opacity', '0.6');
+  }
+  await touch.close();
+});
+
+test('the N/A cell remove × stays hidden for a mouse until hovered but shows on touch screens, in both orientations', async ({ page, request, browser }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'N/A reveal',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: '__unavailable__' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'N/A reveal', state } })).json();
+  const cross = (p: typeof page) => p.getByRole('button', { name: /^Remove N\/A status for / }).first().locator('span');
+
+  await page.goto(`/${slug}`);
+  await page.mouse.move(0, 0);
+  await expect(cross(page)).toHaveCSS('opacity', '0');
+  await page.getByRole('button', { name: /^Remove N\/A status for / }).first().hover();
+  await expect(cross(page)).toHaveCSS('opacity', '1');
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await touchPage.getByRole('button', { name: 'More options' }).click();
+      await touchPage.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(cross(touchPage)).toHaveCSS('opacity', '1');
   }
   await touch.close();
 });
@@ -842,6 +922,107 @@ test('chart cells open the project picker from the keyboard in both orientations
   await expect(filter).toBeFocused();
 });
 
+test('typing PTO, FR or N/A into the project picker filter picks it with Enter, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const state = {
+    title: 'Sentinel filter',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
+    projects: [{ id: 'x', name: 'FR launch', color: 'blue', driId: null }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Sentinel filter', state } })).json();
+  const assignments = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments
+    .map((a: { personId: string; weekId: string; projectId: string }) => `${a.personId}/${a.weekId}=${a.projectId}`).sort();
+
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const wid = transposed ? 'i1:1' : 'i1:0';
+    const cell = page.locator(`td[data-cell][data-pid="p1"][data-wid="${wid}"]`);
+    await cell.focus();
+    await page.keyboard.press('Enter');
+    await filter.fill('pto');
+    await expect(picker).toContainText('Press Enter for PTO');
+    await expect(picker).not.toContainText('No projects match.');
+    // Confirming an IME conversion doesn't pick.
+    await filter.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
+    await expect(filter).toBeVisible();
+    await filter.press('Enter');
+    await expect(filter).toBeHidden();
+    await expect(cell).toContainText('PTO');
+  }
+  await expect.poll(assignments).toEqual(['p1/i1:0=__pto__', 'p1/i1:1=__pto__']);
+
+  // A project named "FR launch" wins over the FR footer option.
+  const freeCell = page.locator('td[data-cell][data-pid="p2"][data-wid="i1:0"]');
+  await freeCell.focus();
+  await page.keyboard.press('Enter');
+  await filter.fill('fr');
+  await expect(picker).not.toContainText('Press Enter for');
+  await filter.press('Enter');
+  await expect.poll(assignments).toEqual(['p1/i1:0=__pto__', 'p1/i1:1=__pto__', 'p2/i1:0=x']);
+});
+
+test('the project picker highlights and describes what Enter picks, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const state = {
+    title: 'Enter cue',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'a', name: 'API v2', color: 'blue', driId: null },
+      { id: 'b', name: 'Public API', color: 'green', driId: null, milestones: [{ id: 'm1', name: 'Launch' }] },
+    ],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Enter cue', state } })).json();
+  const assignments = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments
+    .map((a: { weekId: string; projectId: string; milestoneId?: string }) => `${a.weekId}=${a.projectId}/${a.milestoneId ?? '-'}`).sort();
+
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  const highlighted = picker.locator('button.ring-2');
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const cell = page.locator(`td[data-cell][data-pid="p1"][data-wid="${transposed ? 'i1:1' : 'i1:0'}"]`);
+    await cell.focus();
+    await page.keyboard.press('Enter');
+    await filter.fill('api');
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toHaveText('API v2');
+    await expect(filter).toHaveAccessibleDescription('Enter picks API v2');
+
+    await filter.fill('launch');
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toHaveText('Launch');
+    await expect(filter).toHaveAccessibleDescription('Enter picks Public API · Launch');
+
+    await filter.fill('pto');
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toHaveText('PTO');
+    await expect(filter).toHaveAccessibleDescription('Enter picks PTO');
+
+    await filter.fill('zzz');
+    await expect(highlighted).toHaveCount(0);
+    await expect(filter).toHaveAccessibleDescription('');
+
+    await filter.fill(transposed ? 'launch' : 'api');
+    await filter.press('Enter');
+    await expect(filter).toBeHidden();
+  }
+  await expect.poll(assignments).toEqual(['i1:0=a/-', 'i1:1=b/m1']);
+});
+
 test('an N/A cell takes no new work from clicks, keys or drops, in both orientations', async ({ page, request }) => {
   const startDate = new Date().toISOString().slice(0, 10);
   const state = {
@@ -887,6 +1068,45 @@ test('an N/A cell takes no new work from clicks, keys or drops, in both orientat
   await page.getByRole('button', { name: /^Remove N\/A status for Ada/ }).click();
   await expect(page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]')).toHaveAttribute('aria-label', /^Add a project for Ada/);
   await expect.poll(assignments).toHaveLength(0);
+});
+
+test('the project picker closes when a collaborator removes its person, in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Removed under picker' } })).json();
+  const sendState = (mutate: (state: any) => any) => request.get(`/api/plans/${slug}`)
+    .then(r => r.json())
+    .then(({ state }) => page.evaluate(
+      ({ slug, next }) =>
+        new Promise<void>((resolve, reject) => {
+          const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+          ws.onmessage = e => {
+            if (JSON.parse(e.data).type !== 'hello') return;
+            ws.send(JSON.stringify({ type: 'update', state: next }));
+            ws.close();
+            resolve();
+          };
+          ws.onerror = () => reject(new Error('ws error'));
+        }),
+      { slug, next: mutate(state) },
+    ));
+
+  await page.goto(`/${slug}`);
+  await sendState(state => ({ ...state, projects: [{ id: 'a', name: 'Alpha', color: 'blue', driId: null }] }));
+  await expect(page.getByRole('button', { name: 'Alpha' }).first()).toBeVisible();
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+
+  for (const [transposed, name] of [[false, 'Person 1'], [true, 'Person 2']] as const) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.getByRole('cell', { name: new RegExp(`^Add a project for ${name}, week of `) }).first().click();
+    await expect(filter).toBeFocused();
+    await sendState(state => ({ ...state, people: state.people.filter((p: any) => p.name !== name) }));
+    await expect(page.getByRole('button', { name: `Remove ${name}` })).toHaveCount(0);
+    await expect(filter).toBeHidden();
+  }
+  await page.waitForTimeout(300);
+  expect((await (await request.get(`/api/plans/${slug}`)).json()).state.assignments).toEqual([]);
 });
 
 test('the project picker and Projects panel point to the Descoped drawer when every project is descoped, in both orientations', async ({ page, request }) => {
@@ -1519,6 +1739,11 @@ test('Change URL trims and lowercases the typed slug', async ({ page, request })
   await expect(page).toHaveURL(/\/trimmed-plan$/);
   expect((await request.get('/api/plans/trimmed-plan')).status()).toBe(200);
   expect(alerts).toEqual([]);
+  // The rename is confirmed visibly and through a polite status region, which then empties.
+  await expect(page.getByTestId('renamed-url')).toHaveText('URL changed to /trimmed-plan');
+  await expect(page.getByTestId('renamed-status')).toHaveText('URL changed to /trimmed-plan');
+  await expect(page.getByTestId('renamed-url')).toBeHidden({ timeout: 6000 });
+  await expect(page.getByTestId('renamed-status')).toHaveText('');
 
   // The rejected slug reopens the prompt; dismissing it ends the flow.
   await page.getByRole('button', { name: 'More options' }).click();
@@ -1557,6 +1782,8 @@ test('Change URL reopens the prompt with a taken or reserved slug so it can be f
   await expect.poll(() => prompts).toEqual([slug, 'api']);
   expect(alerts).toHaveLength(1);
   await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(page.getByTestId('renamed-url')).toHaveCount(0);
+  await expect(page.getByTestId('renamed-status')).toHaveText('');
 
   prompts.length = 0;
   alerts.length = 0;
@@ -1776,6 +2003,7 @@ test('unlocking a plan deleted while its unlock screen was open shows Plan not f
 test('"Back to plans" on the Plan not found screen is a link that opens in a new tab', async ({ page }) => {
   await page.goto('/no-such-plan-xyz');
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Plan not found' })).toBeVisible();
   const back = page.getByRole('link', { name: '← Back to plans' });
   await expect(back).toHaveAttribute('href', '/');
 
@@ -1884,6 +2112,27 @@ test('a tab reconnects when the post-close probe hits a transient server error',
   await expect.poll(() => sockets, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
 });
+
+for (const dark of [false, true]) {
+  test(`the current week header's amber lines are ${dark ? 'muted in dark' : 'unchanged in light'} mode`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Current week lines' } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    await page.goto(`/${slug}`);
+    const firstWeek = page.locator('thead tr').nth(1).locator('th[aria-current="date"]').first();
+    await expect(firstWeek).toBeVisible();
+    const [bottom, right] = await page.locator('thead tr').nth(1).locator('th').evaluateAll(ths => {
+      const current = ths.filter(th => th.classList.contains('border-amber-300'));
+      return [getComputedStyle(current[0]).borderBottomColor, getComputedStyle(current[0]).borderRightColor];
+    });
+    if (dark) {
+      expect(bottom).toBe('rgb(124, 90, 26)');
+      expect(right).toBe('rgb(92, 69, 32)');
+    } else {
+      expect(bottom).toBe('oklch(0.879 0.169 91.605)');
+      expect(right).toBe('oklch(0.924 0.12 95.746)');
+    }
+  });
+}
 
 for (const dark of [false, true]) {
   test(`the offline banner text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
@@ -2090,7 +2339,7 @@ for (const dark of [false, true]) {
 
     await page.goto(`/${slug}`);
     // No estimate, planned over estimate, and a plain estimate.
-    for (const name of ['Estimate for Exports: none', /^Estimate for Imports: 0\.1 EM, /, 'Estimate for Search: 2 EM']) {
+    for (const name of ['— EM: no estimate for Exports', /^[\d.]+ \/ 0\.1 EM: estimate for Imports, 0\.1 EM, /, '2 EM: estimate for Search, 2 EM']) {
       const suffix = page.getByRole('button', { name, exact: true }).locator('span', { hasText: 'EM' });
       await expect(suffix).toBeVisible();
       expect(await suffix.evaluate(n => Number(getComputedStyle(n).opacity))).toBe(1);
@@ -2098,6 +2347,40 @@ for (const dark of [false, true]) {
     }
   });
 }
+
+test("the Projects panel's estimate badge's accessible name starts with its visible text", async ({ page, request }) => {
+  const state = {
+    title: 'EM badge names',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'w', name: 'Exports', color: 'blue', priority: 1 },
+      { id: 'x', name: 'Imports', color: 'green', priority: 2 },
+      { id: 'y', name: 'Search', color: 'red', priority: 3, estimateEM: 2 },
+      { id: 'z', name: 'Billing', color: 'amber', priority: 4, estimateEM: 2 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'z' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'EM badge names', state } })).json();
+  await page.goto(`/${slug}`);
+
+  // No estimate, planned with no estimate, estimate only, planned / estimate.
+  const expected: Array<[string, string]> = [
+    ['Exports', '— EM: no estimate for Exports'],
+    ['Imports', '0.3 / — EM: no estimate for Imports, 0.3 EM planned'],
+    ['Search', '2 EM: estimate for Search, 2 EM'],
+    ['Billing', '0.3 / 2 EM: estimate for Billing, 2 EM, 0.3 EM planned'],
+  ];
+  for (const [project, name] of expected) {
+    const badge = page.locator('tr', { hasText: project }).getByRole('button', { name, exact: true });
+    await expect(badge).toBeVisible();
+    const visible = (await badge.textContent())!.replace(/\s+/g, ' ').trim();
+    expect(name.startsWith(visible), `"${name}" starts with "${visible}"`).toBe(true);
+  }
+});
 
 for (const dark of [false, true]) {
   test(`descoped drawer rows are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
@@ -2178,6 +2461,46 @@ test('iteration collapse chevrons keep full opacity and 3:1 contrast on every he
 });
 
 for (const dark of [false, true]) {
+  test(`a past iteration's header label and the selected Whole project item are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setHours(12, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const day = (offset: number) => {
+      const d = new Date(monday);
+      d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const state = {
+      title: 'Past label contrast',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: 'blue', milestones: [{ id: 'm1', name: 'Beta' }] }],
+      iterations: [{ id: 'i1', startDate: day(-14) }, { id: 'i2', startDate: day(0) }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i2:0', projectId: 'x' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Past label contrast', state } })).json();
+    await page.addInitScript(d => localStorage.setItem('gantt-maker-dark-v1', d ? '1' : '0'), dark);
+    await page.goto(`/${slug}`);
+
+    const readable = async (el: import('@playwright/test').Locator) => {
+      await expect(el).toBeVisible();
+      await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    };
+    await readable(page.locator('th[data-iter-id="i1"]').getByText('Iteration', { exact: true }));
+
+    await page.getByRole('button', { name: /^Pick a milestone for Exports for Ada/ }).click();
+    const whole = page.getByRole('menuitemradio', { name: 'Whole project' });
+    await expect(whole).toHaveAttribute('aria-checked', 'true');
+    await page.mouse.move(0, 0);
+    await readable(whole.getByText('Whole project', { exact: true }));
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    await readable(page.getByText('Iter 1', { exact: true }));
+  });
+}
+
+for (const dark of [false, true]) {
   test(`the empty capacity bars message and "Untitled project" are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Empty bars contrast',
@@ -2199,6 +2522,45 @@ for (const dark of [false, true]) {
     await expect(page.getByRole('button', { name: /^Estimate:/ })).toHaveAccessibleDescription('Set up the quarter to see capacity, then estimate projects.');
   });
 }
+
+test('the empty capacity bars message stays inside its bar on a narrow screen', async ({ page, request }) => {
+  const state = {
+    title: 'Narrow empty bars',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', priority: 1 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow empty bars', state } })).json();
+  const messages = {
+    Estimate: 'Set up the quarter to see capacity, then estimate projects.',
+    Actual: 'Nothing planned yet. Drag projects onto the chart above.',
+  };
+  for (const dark of [false, true]) {
+    for (const width of [375, 768]) {
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto(`/${slug}`);
+      await page.evaluate((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+      await page.reload();
+      const boxes = [];
+      for (const [label, text] of Object.entries(messages)) {
+        const bar = page.locator(`[aria-label^="${label}:"]`);
+        const message = bar.getByText(text);
+        await expect(message).toBeVisible();
+        const size = await bar.evaluate(el => ({ client: el.clientHeight, scroll: el.scrollHeight }));
+        expect(size.scroll, `${label} bar at ${width}px`).toBeLessThanOrEqual(size.client);
+        if (width >= 640) expect(size.client).toBe(36);
+        const barBox = (await bar.boundingBox())!;
+        const textBox = (await message.boundingBox())!;
+        expect(textBox.y).toBeGreaterThanOrEqual(barBox.y);
+        expect(textBox.y + textBox.height).toBeLessThanOrEqual(barBox.y + barBox.height);
+        await expect(bar).toHaveAccessibleDescription(text);
+        boxes.push(barBox);
+      }
+      expect(boxes[0].y + boxes[0].height).toBeLessThanOrEqual(boxes[1].y);
+    }
+  }
+});
 
 for (const dark of [false, true]) {
   test(`over-capacity Estimate bar segments stay readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
@@ -2468,7 +2830,7 @@ test('the projects table numbers active projects by position after a descope', a
 
   const bravo = page.locator('tr', { hasText: 'Bravo' });
   await expect(bravo.getByRole('button', { name: 'DRI for Bravo: none', exact: true })).toBeVisible();
-  await expect(bravo.getByRole('button', { name: 'Estimate for Bravo: none', exact: true })).toBeVisible();
+  await expect(bravo.getByRole('button', { name: '— EM: no estimate for Bravo', exact: true })).toBeVisible();
   await expect(bravo.getByRole('button', { name: 'Notes for Bravo: none', exact: true })).toBeVisible();
   await expect(bravo.getByRole('button', { name: 'Descope Bravo', exact: true })).toBeVisible();
   await expect(bravo.getByRole('button', { name: 'Delete Bravo', exact: true })).toBeVisible();
@@ -2529,6 +2891,56 @@ test('restoring or deleting a descoped project keeps keyboard focus', async ({ p
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^\+ Add project$/ })).toBeFocused();
+});
+
+test('restoring a descoped project shows an undo toast', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Restore toast' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const project = (id: string, name: string, extra: object) => ({ id, name, color: 'blue', driId: null, ...extra });
+  const next = {
+    ...state,
+    projects: [
+      project('a', 'Alpha', { descoped: true, estimateEM: 2 }),
+      project('b', '', { descoped: true }),
+      project('c', 'Charlie', { priority: 1 }),
+    ],
+  };
+  await page.goto('/');
+  await page.evaluate(
+    ({ slug, next }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+        ws.onmessage = e => {
+          if (JSON.parse(e.data).type !== 'hello') return;
+          ws.send(JSON.stringify({ type: 'update', state: next }));
+          ws.close();
+          resolve();
+        };
+        ws.onerror = () => reject(new Error('ws error'));
+      }),
+    { slug, next },
+  );
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.length)
+    .toBe(3);
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+  await page.getByRole('button', { name: 'Restore Alpha', exact: true }).click();
+  const toast = page.getByTestId('undo-toast');
+  await expect(toast).toContainText('Restored Alpha');
+  await expect(page.getByTestId('notice-status')).toHaveText('Restored Alpha. Undo available.');
+  await expect(page.getByRole('button', { name: 'Descope Alpha', exact: true })).toBeVisible();
+
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'Restore Alpha', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Descope Alpha', exact: true })).toHaveCount(0);
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.find((p: { id: string }) => p.id === 'a').descoped)
+    .toBe(true);
+
+  await page.getByRole('button', { name: 'Restore Untitled project', exact: true }).click();
+  await expect(toast).toContainText('Restored Untitled project');
 });
 
 test('projects reorder by priority with the arrow keys on their handle', async ({ page, request }) => {
@@ -2913,6 +3325,52 @@ test('a quarter setup buffer percent can sit empty mid-edit without saving', asy
   await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(0);
 });
 
+test('quarter setup number fields left with malformed text put the saved value back', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Bad numbers' } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+
+  const engineers = dialog.getByRole('spinbutton', { name: 'Engineers', exact: true });
+  await engineers.selectText();
+  await engineers.pressSequentially('7');
+  await engineers.press('Tab');
+  await expect.poll(async () => (await quarterOf())?.engineers).toBe(7);
+
+  await engineers.selectText();
+  await engineers.pressSequentially('6e');
+  expect(await engineers.evaluate((el: HTMLInputElement) => el.validity.badInput)).toBe(true);
+  await engineers.press('Tab');
+  // "6" was a valid keystroke and saved; the malformed "6e" must not save 0.
+  await expect(engineers).toHaveValue('6');
+  await expect.poll(async () => (await quarterOf()).engineers).toBe(6);
+
+  await engineers.selectText();
+  await engineers.pressSequentially('-');
+  expect(await engineers.evaluate((el: HTMLInputElement) => el.validity.badInput)).toBe(true);
+  await engineers.press('Tab');
+  await expect(engineers).toHaveValue('6');
+  await page.waitForTimeout(300);
+  expect((await quarterOf()).engineers).toBe(6);
+
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
+  const pct = dialog.getByRole('spinbutton', { name: 'Percent for Buffer', exact: true });
+  await pct.selectText();
+  await pct.pressSequentially('15');
+  await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(15);
+  await pct.selectText();
+  await pct.pressSequentially('e');
+  await pct.blur();
+  await expect(pct).toHaveValue('15');
+  await page.waitForTimeout(300);
+  expect((await quarterOf()).buffers[0].pct).toBe(15);
+});
+
 test('typing an iteration start date applies it once, on Enter or blur, in both orientations', async ({ page, request }) => {
   const original = ['2026-12-07', '2026-12-21', '2027-01-04'];
   const state = {
@@ -3142,6 +3600,32 @@ test('Install defaults moves focus to the first new buffer', async ({ page, requ
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1', exact: true })).toBeFocused();
 });
 
+test('+ Buffer moves focus to the new buffer label with its text selected', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Add buffer' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+  await dialog.getByRole('button', { name: 'Install defaults', exact: true }).click();
+  const count = await dialog.getByRole('textbox', { name: /^Label for buffer \d+$/ }).count();
+
+  const add = dialog.getByRole('button', { name: '+ Buffer', exact: true });
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const added = dialog.getByRole('textbox', { name: `Label for buffer ${count + 1}`, exact: true });
+  await expect(added).toBeFocused();
+  await page.keyboard.type('Hiring');
+  await expect(added).toHaveValue('Hiring');
+
+  await add.click();
+  const clicked = dialog.getByRole('textbox', { name: `Label for buffer ${count + 2}`, exact: true });
+  await expect(clicked).toBeFocused();
+  await page.keyboard.type('Travel');
+  await expect(clicked).toHaveValue('Travel');
+});
+
 test('Show what fits tints over-capacity project rows instead of fading their text', async ({ page, request }) => {
   const state = {
     title: 'Fits',
@@ -3191,6 +3675,12 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(dialog.getByLabel('New password', { exact: true })).toBeFocused();
   await expect(dialog.getByLabel('New password', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
   await expect(dialog.getByLabel('Confirm new password', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
+  // ARIA doesn't allow role="dialog" on a <form>; the form sits inside the dialog.
+  expect(await dialog.evaluate(el => el.tagName)).toBe('DIV');
+  await dialog.getByLabel('New password', { exact: true }).fill('abcd');
+  await dialog.getByLabel('Confirm new password', { exact: true }).fill('abce');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('Passwords do not match.');
 
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
@@ -3433,6 +3923,83 @@ test('iteration header controls name their iteration in both orientations', asyn
   await expect.poll(iterationCount).toBe(before - 1);
 });
 
+test('duplicating an iteration shows an undo toast in both orientations', async ({ page, request }) => {
+  const state = {
+    title: 'Duplicate',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }, { id: 'i2', startDate: '2026-01-19' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Duplicate', state } })).json();
+  const saved = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state;
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).click();
+  await expect(page.getByText('Duplicated iteration 1 as iteration 3', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('notice-status')).toHaveText('Duplicated iteration 1 as iteration 3. Undo available.');
+  await expect.poll(async () => (await saved()).assignments.length).toBe(2);
+  await page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => {
+    const s = await saved();
+    return [s.iterations.length, s.assignments.length];
+  }).toEqual([2, 1]);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'Duplicate iteration 2', exact: true }).click();
+  await expect(page.getByText('Duplicated iteration 2 as iteration 3', { exact: true })).toBeVisible();
+  await expect.poll(async () => (await saved()).iterations.length).toBe(3);
+});
+
+test('adding a past iteration shows an undo toast in both orientations', async ({ page, request }) => {
+  const state = {
+    title: 'Past iteration',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }, { id: 'i2', startDate: '2026-01-19' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Past iteration', state } })).json();
+  const starts = async () =>
+    (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.map((i: { startDate: string }) => i.startDate);
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Past iteration' }).click();
+  await expect(page.getByText('Added iteration 1 (starts Dec 22)', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('notice-status')).toHaveText('Added iteration 1 (starts Dec 22). Undo available.');
+  await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
+  await page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(starts).toEqual(['2026-01-05', '2026-01-19']);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Past iteration' }).click();
+  await expect(page.getByText('Added iteration 1 (starts Dec 22)', { exact: true })).toBeVisible();
+  await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
+});
+
+test('adding, duplicating or prepending an iteration past years 0001–9999 changes nothing', async ({ page, request }) => {
+  const state = {
+    title: 'Year bounds',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '0001-01-01' }, { id: 'i2', startDate: '9999-12-27' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Year bounds', state } })).json();
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Add iteration' }).click();
+  await page.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Past iteration' }).click();
+  await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove iteration 3', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
 test('the estimated EM picker names its chips and marks the selected one', async ({ page, request }) => {
   const state = {
     title: 'Estimate',
@@ -3615,6 +4182,89 @@ test('printing lists every release of a week instead of +N more', async ({ page,
   await page.emulateMedia({ media: 'print' });
   for (const n of ['A', 'B', 'C', 'D']) await expect(list.getByText(`Project ${n}`)).toBeVisible();
   await expect(more).toBeHidden();
+});
+
+test('chart popovers close when the chart scrolls, but not when their own list scrolls, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Scrolling popovers',
+    people: Array.from({ length: 16 }, (_, i) => ({ id: `p${i}`, name: `Person ${i}` })),
+    projects: Array.from({ length: 24 }, (_, i) => ({
+      id: `x${i}`,
+      name: `Project ${i}`,
+      color: 'blue',
+      driId: null,
+      ...(i < 4 ? { releaseDate: friday } : {}),
+      ...(i === 0 ? { milestones: [{ id: 'm1', name: 'Beta' }] } : {}),
+    })),
+    iterations: Array.from({ length: 10 }, (_, i) => ({
+      id: `i${i}`,
+      startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14 * i)),
+    })),
+    assignments: [{ id: 'a1', personId: 'p0', weekId: 'i0:0', projectId: 'x0' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Scrolling popovers', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  const scrollChart = () => page.locator('td[data-cell]').first().evaluate(el => {
+    let s: HTMLElement | null = el.parentElement;
+    while (s && !(getComputedStyle(s).overflow === 'auto' && s.scrollHeight > s.clientHeight)) s = s.parentElement;
+    s!.scrollBy({ top: 80, left: 80 });
+  });
+  // Lets a scroll that focusing caused fire before a popover opens.
+  const settle = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.locator('td[data-cell]').first().evaluate(el => {
+      let s: HTMLElement | null = el.parentElement;
+      while (s && !(getComputedStyle(s).overflow === 'auto' && s.scrollHeight > s.clientHeight)) s = s.parentElement;
+      s!.scrollTo({ top: 0, left: 0 });
+    });
+
+    const cell = page.locator(`td[data-cell][data-pid="p1"][data-wid="i0:0"]`);
+    await cell.focus();
+    await settle();
+    await page.keyboard.press('Enter');
+    await expect(filter).toBeFocused();
+    // Scrolling the picker's own project list keeps it open.
+    await picker.locator('div.overflow-y-auto').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(100);
+    await expect(filter).toBeVisible();
+    await scrollChart();
+    await expect(filter).toBeHidden();
+    await expect(cell).toBeFocused();
+    await expect.poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.assignments.length).toBe(1);
+
+    const pick = page.getByRole('button', { name: /^Pick a milestone for Project 0 for Person 0/ });
+    await pick.focus();
+    await settle();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await scrollChart();
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(pick).toBeFocused();
+
+    const more = page.getByRole('button', { name: `2 more releases, ${weekOf(monday)}`, exact: true });
+    const popover = page.getByRole('dialog', { name: `Releases, ${weekOf(monday)}`, exact: true });
+    await more.focus();
+    await settle();
+    await page.keyboard.press('Enter');
+    await expect(popover).toBeVisible();
+    await popover.evaluate(el => el.dispatchEvent(new Event('scroll')));
+    await page.waitForTimeout(100);
+    await expect(popover).toBeVisible();
+    await scrollChart();
+    await expect(popover).toBeHidden();
+    await expect(more).toBeFocused();
+  }
 });
 
 test('the +N more releases popover fits a window narrower than itself', async ({ page, request }) => {
@@ -4079,6 +4729,46 @@ test('in the weeks-as-rows chart the extend handle says drag down and extends do
   await expect(single.getByText('Atlas')).toHaveCount(0);
 });
 
+for (const transposed of [false, true]) {
+  test(`extending a chip across several weeks is one undo step${transposed ? ' in the weeks-as-rows chart' : ''}`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const later = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14);
+    const state = {
+      title: 'Extend undo',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Atlas', color: '#3b82f6' }],
+      iterations: [{ id: 'i1', startDate: day(monday) }, { id: 'i2', startDate: day(later) }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Extend undo', state } })).json();
+    if (transposed) await page.addInitScript(() => localStorage.setItem('gantt-maker-transposed-v1', '1'));
+
+    await page.goto(`/${slug}`);
+    const cell = (wid: string) => page.locator(`td[data-cell][data-pid="p1"][data-wid="${wid}"]`);
+    const first = cell('i1:0');
+    const handle = first.getByTitle(transposed ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks');
+    await first.hover();
+    const from = await handle.boundingBox();
+    const to = await cell('i2:1').boundingBox();
+    if (!from || !to) throw new Error('missing cell geometry');
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+    await page.mouse.up();
+    const weeks = ['i1:0', 'i1:1', 'i2:0', 'i2:1'];
+    for (const wid of weeks) await expect(cell(wid).getByText('Atlas')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(first.getByText('Atlas')).toHaveCount(1);
+    for (const wid of weeks.slice(1)) await expect(cell(wid).getByText('Atlas')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Redo' }).click();
+    for (const wid of weeks) await expect(cell(wid).getByText('Atlas')).toHaveCount(1);
+  });
+}
+
 test('the projects panel resizes from the keyboard and its toggle reports whether it is open', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Panel' } })).json();
 
@@ -4121,6 +4811,50 @@ test('the projects panel resizes from the keyboard and its toggle reports whethe
   await grabber.focus();
   await page.keyboard.press('ArrowDown');
   await expect(grabber).toHaveAttribute('aria-valuenow', '256');
+});
+
+test('the projects panel resizes by mouse, touch and pen drags on a touch-sized grabber', async ({ page, request, browser }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Panel drag' } })).json();
+  const savedHeight = (p: typeof page) => p.evaluate(() => JSON.parse(localStorage.getItem('gantt-maker-panel-v1') ?? 'null')?.height ?? null);
+
+  await page.goto(`/${slug}`);
+  const grabber = page.getByRole('separator', { name: 'Resize projects panel' });
+  const start = Number(await grabber.getAttribute('aria-valuenow'));
+  let box = (await grabber.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(grabber).toHaveAttribute('aria-valuenow', String(start + 40));
+  await expect.poll(() => savedHeight(page)).toBe(start + 40);
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  const touchGrabber = touchPage.getByRole('separator', { name: 'Resize projects panel' });
+  const before = Number(await touchGrabber.getAttribute('aria-valuenow'));
+  box = (await touchGrabber.boundingBox())!;
+  // The visible bar is 8px; a touch 10px above its center still lands in the hit area.
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height / 2 - 10);
+  const cdp = await touch.newCDPSession(touchPage);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (const dy of [10, 20, 30]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(touchGrabber).toHaveAttribute('aria-valuenow', String(before + 30));
+  await expect.poll(() => savedHeight(touchPage)).toBe(before + 30);
+
+  // A pen drags it down too.
+  await touchGrabber.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: x, clientY: y, bubbles: true });
+  await touchPage.evaluate(({ x, y }) => {
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, pointerType: 'pen', clientX: x, clientY: y + 50 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7, pointerType: 'pen', clientX: x, clientY: y + 50 }));
+  }, { x, y });
+  await expect(touchGrabber).toHaveAttribute('aria-valuenow', String(before - 20));
+  await expect.poll(() => savedHeight(touchPage)).toBe(before - 20);
+  await touch.close();
 });
 
 test('a whitespace-only person name reads "Unnamed person" in both orientations', async ({ page, request }) => {
@@ -4773,4 +5507,98 @@ test('a successful scope Try again leaves focus where the user moved it meanwhil
   release();
   await expect(scope.getByRole('button', { name: 'Refresh scope from GitHub' })).toContainText('Updated');
   await expect(notes).toBeFocused();
+});
+
+test('a plan whose current iteration id contains a quote still renders', async ({ page, request }) => {
+  const today = new Date();
+  const startDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Quoted iteration',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'it"1\\', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Quoted iteration', state } })).json();
+  const errors: string[] = [];
+  page.on('pageerror', err => errors.push(err.message));
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await expect(page.locator('[data-iter-id="it\\"1\\\\"]').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('quarter setup warns when buffers top 100% or first-responder weeks exceed team weeks', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Quarter overflow' } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+
+  await dialog.getByRole('spinbutton', { name: 'Engineers', exact: true }).fill('3');
+  await dialog.getByRole('spinbutton', { name: 'Weeks in quarter', exact: true }).fill('13');
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  const pcts = dialog.getByRole('spinbutton', { name: /^Percent for/ });
+  await expect(pcts).toHaveCount(2);
+  const bufferWarning = dialog.getByText('Buffers add up to more than 100%, so capacity is 0');
+
+  await pcts.nth(0).fill('60');
+  await pcts.nth(1).fill('40');
+  await expect(dialog.getByText('100% subtracted')).toBeVisible();
+  await expect(bufferWarning).toHaveCount(0);
+  await pcts.nth(1).fill('90');
+  await expect(bufferWarning).toBeVisible();
+  await pcts.nth(1).fill('10');
+  await expect(bufferWarning).toHaveCount(0);
+
+  const frWeeks = dialog.getByRole('spinbutton', { name: 'First responder weeks', exact: true });
+  const frWarning = "More than the team's 39 person-weeks, so capacity is 0";
+  await frWeeks.fill('39');
+  await expect(frWeeks).not.toHaveAccessibleDescription(new RegExp(frWarning));
+  await frWeeks.fill('50');
+  await expect(frWeeks).toHaveAccessibleDescription(frWarning);
+  await frWeeks.fill('5');
+  await expect(frWeeks).toHaveAccessibleDescription('Total person-weeks reserved for on-call rotation');
+});
+
+test('the More options menu draws above the chart on a phone-width screen, in both orientations', async ({ page, request }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone menu' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('textbox', { name: 'Person name' }).first()).toBeVisible();
+
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.getByRole('button', { name: 'More options' }).click();
+    const first = page.getByRole('button', { name: 'Past iteration' });
+    await expect(first).toBeVisible();
+    const covered = await first.evaluate((item) => {
+      const menu = item.parentElement!;
+      const misses: string[] = [];
+      for (const el of [menu, ...Array.from(menu.children)]) {
+        const r = el.getBoundingClientRect();
+        if (r.height === 0 || r.bottom > window.innerHeight) continue;
+        for (const x of [r.left + 4, r.right - 4]) {
+          const hit = document.elementFromPoint(x, r.top + r.height / 2);
+          if (!hit || !menu.contains(hit)) misses.push(`${(el.textContent ?? '').trim() || 'menu'} @${Math.round(x)}`);
+        }
+      }
+      return misses;
+    });
+    expect(covered).toEqual([]);
+
+    const people = page.getByRole('textbox', { name: 'Person name' });
+    const count = await people.count();
+    const box = (await first.boundingBox())!;
+    await page.mouse.click(box.x + 12, box.y + box.height / 2);
+    await expect(page.getByRole('button', { name: 'Past iteration' })).toBeHidden();
+    await expect(people).toHaveCount(count);
+  }
 });

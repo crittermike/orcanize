@@ -7,3 +7,26 @@ export function parseSlugInput(raw: string): string | null {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > MAX_SLUG_LENGTH) return null;
   return slug;
 }
+
+/** The confirmation shown and announced after **Change URL** moves the plan to `slug`. */
+export function renamedUrlMessage(slug: string): string {
+  return `URL changed to /${slug}`;
+}
+
+// The plan view remounts at its new slug, so the confirmation is handed over through here.
+const PENDING_RENAME_MS = 10_000;
+let pendingRename: { slug: string; at: number } | null = null;
+
+/** Records that this tab just renamed its plan to `slug`, for the view mounted there to confirm. */
+export function notePendingRename(slug: string, now = Date.now()): void {
+  pendingRename = { slug, at: now };
+}
+
+/** Whether the plan view mounting at `slug` should confirm a rename this tab just made. */
+export function hasPendingRename(slug: string, now = Date.now()): boolean {
+  return !!pendingRename && pendingRename.slug === slug && now - pendingRename.at <= PENDING_RENAME_MS;
+}
+
+export function clearPendingRename(): void {
+  pendingRename = null;
+}

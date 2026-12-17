@@ -1,5 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, type BarSegment, type CapacityInfo } from './capacityShared';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -8,6 +8,7 @@ import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
 import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { focusAfterRemoval } from './focusAfterRemoval';
+import { nameInitial } from './nameInitial';
 import type { Buffer, Person, PlanState, Project, Quarter } from './types';
 
 type ID = string;
@@ -124,7 +125,7 @@ function BarRow({
         tabIndex={onClick ? 0 : undefined}
         aria-label={barLabel}
         aria-describedby={breakdownId}
-        className={'relative h-9 flex-1 overflow-visible rounded-lg bg-ink-100' + (onClick ? ' cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600' : '')}
+        className={'relative min-h-9 flex-1 overflow-visible rounded-lg bg-ink-100' + (onClick ? ' cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600' : '')}
         onMouseLeave={handleBarLeave}
         onClick={onClick}
         onKeyDown={onClick ? e => {
@@ -207,7 +208,8 @@ function BarRow({
           </div>
         )}
         {segments.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-600">
+          // In flow, not absolute, so the bar grows when the message wraps on a narrow screen.
+          <div className="flex min-h-9 items-center justify-center px-2 py-1 text-center text-[11px] leading-tight text-ink-600">
             {emptyMessage}
           </div>
         )}
@@ -402,7 +404,19 @@ export function QuarterModal({
   const removedBufferAt = useRef<number | null>(null);
   /** Set by Install defaults, whose button unmounts once the buffers exist. */
   const installedDefaults = useRef(false);
+  /** Set by + Buffer, so the new row's label is focused with its default text selected. */
+  const addedBuffer = useRef(false);
   useEffect(() => {
+    if (addedBuffer.current) {
+      addedBuffer.current = false;
+      const labels = bufferListRef.current?.querySelectorAll<HTMLInputElement>('input[data-buffer-label]');
+      const last = labels?.[labels.length - 1];
+      if (last) {
+        last.focus();
+        last.select();
+      }
+      return;
+    }
     if (installedDefaults.current) {
       installedDefaults.current = false;
       const first = bufferListRef.current?.querySelector<HTMLInputElement>('input');
@@ -419,6 +433,8 @@ export function QuarterModal({
 
   const { quarter, minusFR, bufferPctSum, remainingPct, capacityEM, hasConfiguredQuarter } = info;
   const bufferNames = bufferRowNames(quarter.buffers);
+  const warnings = quarterInputWarnings(info);
+  const frMismatch = info.frWeeksInPlan > 0 && info.frWeeksInPlan !== quarter.firstResponderWeeks;
 
   return (
     <div
@@ -480,19 +496,18 @@ export function QuarterModal({
               step={1}
               min={0}
               hint={
-                info.frWeeksInPlan > 0
-                  ? `${info.frWeeksInPlan} marked in plan${
-                      info.frWeeksInPlan !== quarter.firstResponderWeeks ? ' — click to sync' : ''
-                    }`
-                  : 'Total person-weeks reserved for on-call rotation'
+                [
+                  warnings.firstResponder,
+                  info.frWeeksInPlan > 0
+                    ? `${info.frWeeksInPlan} marked in plan${frMismatch ? ' — click to sync' : ''}`
+                    : warnings.firstResponder
+                      ? null
+                      : 'Total person-weeks reserved for on-call rotation',
+                ].filter(Boolean).join(' · ')
               }
-              hintTone={
-                info.frWeeksInPlan > 0 && info.frWeeksInPlan !== quarter.firstResponderWeeks
-                  ? 'warn'
-                  : undefined
-              }
+              hintTone={frMismatch || warnings.firstResponder ? 'warn' : undefined}
               onHintClick={
-                info.frWeeksInPlan > 0 && info.frWeeksInPlan !== quarter.firstResponderWeeks
+                frMismatch
                   ? () => updateQuarter({ firstResponderWeeks: info.frWeeksInPlan })
                   : undefined
               }
@@ -533,7 +548,10 @@ export function QuarterModal({
               <button
                 ref={addBufferRef}
                 type="button"
-                onClick={addBuffer}
+                onClick={() => {
+                  addedBuffer.current = true;
+                  addBuffer();
+                }}
                 className="inline-flex h-6 items-center gap-1 rounded-md bg-ink-100 px-2 text-[11px] font-medium text-ink-700 hover:bg-ink-200"
               >
                 + Buffer
@@ -565,6 +583,7 @@ export function QuarterModal({
                         <td className="px-3 py-1.5">
                           <input
                             aria-label={`Label for buffer ${i + 1}`}
+                            data-buffer-label
                             value={b.label}
                             onChange={e => editBufferText(b.id, { label: e.target.value })}
                             onFocus={onTextFocus}
@@ -613,8 +632,11 @@ export function QuarterModal({
                     })}
                     <tr className="bg-ink-50/60 text-[12px]">
                       <td className="px-3 py-1.5 text-right font-semibold text-ink-600">Subtotal remaining</td>
-                      <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-ink-900">{fmtNum(remainingPct)}%</td>
-                      <td className="px-3 py-1.5 text-[11px] text-ink-500">{fmtNum(bufferPctSum)}% subtracted</td>
+                      <td className={`px-3 py-1.5 text-right font-semibold tabular-nums ${warnings.buffers ? 'text-amber-700' : 'text-ink-900'}`}>{fmtNum(remainingPct)}%</td>
+                      <td className={`px-3 py-1.5 text-[11px] ${warnings.buffers ? 'text-amber-700' : 'text-ink-500'}`}>
+                        {fmtNum(bufferPctSum)}% subtracted
+                        {warnings.buffers && <span className="block font-medium">{warnings.buffers}</span>}
+                      </td>
                       <td />
                     </tr>
                   </tbody>
@@ -635,9 +657,9 @@ export function QuarterModal({
                   {quarter.firstResponderWeeks > 0 && (
                     <> − <span className="tabular-nums">{quarter.firstResponderWeeks}</span> FR</>
                   )}{' '}
-                  = <span className="tabular-nums">{fmtNum(minusFR)}</span> person-wk
+                  = <span className={`tabular-nums${warnings.firstResponder ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(minusFR)}</span> person-wk
                   {bufferPctSum > 0 && (
-                    <> × <span className="tabular-nums">{fmtNum(remainingPct)}%</span></>
+                    <> × <span className={`tabular-nums${warnings.buffers ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(remainingPct)}%</span></>
                   )}{' '}
                   ÷ <span className="tabular-nums">{quarter.weeksPerEM}</span> wk/EM
                 </div>
@@ -894,8 +916,9 @@ function InitiativeRow({
   }
 
   const label = projectLabel(project);
+  // Starts with the badge's visible text (WCAG 2.5.3 Label in Name), so speech input can target it.
   const emLabel =
-    `Estimate for ${label}: ${est != null ? `${fmtNum(est)} EM` : 'none'}` +
+    `${emBadgeText} EM: ${est != null ? `estimate for ${label}, ${fmtNum(est)} EM` : `no estimate for ${label}`}` +
     (plannedEM > 0.01 ? `, ${fmtNum(plannedEM)} EM planned` : '');
 
   const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>) => {
@@ -988,7 +1011,7 @@ function InitiativeRow({
               title="Drag to chart to assign"
               aria-hidden
             >
-              {project.name.trim().slice(0, 1).toUpperCase() || '·'}
+              {nameInitial(project.name)}
             </span>
             <span className={'truncate text-[13.5px] font-medium ' + (isDone ? 'text-ink-500' : 'text-ink-900')}>
               {project.name.trim() ? label : <span className="italic text-ink-500">{label}</span>}
@@ -1024,7 +1047,7 @@ function InitiativeRow({
               emBadgeClass
             }
           >
-            {emBadgeText}
+            {emBadgeText}{' '}
             <span className="text-[10px]">EM</span>
           </button>
         </td>
@@ -1189,6 +1212,8 @@ export function DescopedDrawer({
 /**
  * Props for a number input that keeps its own text, so it can sit empty mid-edit
  * without saving a value; blurring an empty or invalid field saves the clamped 0.
+ * Malformed text the input reports as `badInput` (e.g. `6e`) puts the saved value
+ * back instead, saving nothing.
  */
 function useNumberText({
   value,
@@ -1220,7 +1245,12 @@ function useNumberText({
       setText(n != null && n !== Number(e.target.value) ? String(n) : e.target.value);
       if (n != null) onChange(n);
     },
-    onBlur: () => {
+    onBlur: (e: FocusEvent<HTMLInputElement>) => {
+      if (e.currentTarget.validity.badInput) {
+        setText(String(shown));
+        onBlur?.();
+        return;
+      }
       const n = numberInputValue(text, min, max) ?? clampToRange(0, min, max);
       setText(String(n));
       if (n !== shown) onChange(n);

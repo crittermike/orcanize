@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, numberInputValue, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -244,6 +244,12 @@ test('fitCutoffIndex fits estimates that add up exactly to capacity', () => {
   assert.deepEqual(computeSegments(projects, estimate, 1, 1, true).map(s => s.overCapacity), [false, false, false]);
 });
 
+test('fitCutoffIndex allows floating-point slack up to its tolerance', () => {
+  assert.equal(fitCutoffIndex([segProj('a', 0.1), segProj('b', 0.2)], estimate, 0.3, true), -1);
+  assert.equal(fitCutoffIndex([segProj('a', 1.00005)], estimate, 1, true), -1);
+  assert.equal(fitCutoffIndex([segProj('a', 1.0002)], estimate, 1, true), 0);
+});
+
 test('fitCutoffIndex counts zero-estimate projects in priority order', () => {
   const projects = [segProj('a', 4), segProj('b', 0), segProj('c', 2), segProj('d', 0)];
 
@@ -403,4 +409,34 @@ test('estimate bar empty message asks for estimates once there are projects', ()
   assert.equal(estimateEmptyMessage(false, true), 'Set up the quarter to see capacity, then estimate projects.');
   assert.equal(estimateEmptyMessage(true, false), 'No estimates yet. Add projects below.');
   assert.equal(estimateEmptyMessage(false, false), 'Set up the quarter to see capacity, then add projects.');
+});
+
+test('milestoneWeeks skips milestone work in a person-week marked N/A', () => {
+  const assignments = [
+    { id: 'a1', personId: 'p1', weekId: 'it1:0', projectId: 'x', milestoneId: 'm1' },
+    { id: 'a2', personId: 'p1', weekId: 'it1:1', projectId: 'x', milestoneId: 'm1' },
+    { id: 'a3', personId: 'p1', weekId: 'it1:1', projectId: '__unavailable__' },
+    { id: 'a4', personId: 'p2', weekId: 'it1:1', projectId: 'x', milestoneId: 'm2' },
+    { id: 'a5', personId: 'p2', weekId: 'it1:1', projectId: 'y', milestoneId: 'm9' },
+    { id: 'a6', personId: 'p2', weekId: 'it1:0', projectId: 'x' },
+  ];
+  assert.deepEqual(milestoneWeeks(assignments, 'x'), { m1: 1, m2: 1 });
+  assert.deepEqual(milestoneWeeks(assignments, null), {});
+});
+
+test('quarterInputWarnings flags buffers over 100% and first-responder weeks over team weeks', () => {
+  const quarter = { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 5, weeksPerEM: 4, buffers: [
+    { id: 'b1', label: 'PTO', pct: 60 },
+    { id: 'b2', label: 'Unplanned', pct: 40 },
+  ] };
+  assert.deepEqual(quarterInputWarnings(deriveCapacity(state({ quarter }))), { buffers: null, firstResponder: null });
+
+  const over = deriveCapacity(state({ quarter: { ...quarter, firstResponderWeeks: 40, buffers: [...quarter.buffers, { id: 'b3', label: 'Typo', pct: 30 }] } }));
+  assert.equal(over.capacityEM, 0);
+  assert.deepEqual(quarterInputWarnings(over), {
+    buffers: 'Buffers add up to more than 100%, so capacity is 0',
+    firstResponder: "More than the team's 39 person-weeks, so capacity is 0",
+  });
+
+  assert.equal(quarterInputWarnings(deriveCapacity(state({ quarter: { ...quarter, firstResponderWeeks: 39 } }))).firstResponder, null);
 });
