@@ -7,7 +7,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
-import { initialIterationDates } from './dates.js';
+import { initialIterationDates, startDay } from './dates.js';
 import { createRateLimiter } from './rateLimit.js';
 import { JSON_BODY_LIMIT_BYTES } from './limits.js';
 
@@ -197,16 +197,16 @@ const clearRateLimitPrefix = (prefix) => unlockLimiter.clearPrefix(prefix);
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-const initialIterations = () =>
-  initialIterationDates().map((startDate) => ({ id: uid(), startDate }));
+const initialIterations = (today) =>
+  initialIterationDates(startDay(today)).map((startDate) => ({ id: uid(), startDate }));
 
 const initialPeople = () => [1, 2, 3].map((n) => ({ id: uid(), name: `Person ${n}` }));
 
-const freshState = (title) => ({
+const freshState = (title, today) => ({
   title,
   people: initialPeople(),
   projects: [],
-  iterations: initialIterations(),
+  iterations: initialIterations(today),
   assignments: [],
 });
 
@@ -240,7 +240,7 @@ app.post('/api/plans', (req, res) => {
   const given = req.body?.state;
   if (given !== undefined && !isStartingState(given)) return res.status(400).json({ error: 'invalid state' });
   const now = Date.now();
-  const state = given === undefined ? freshState(name) : { ...given, title: name };
+  const state = given === undefined ? freshState(name, req.body?.today) : { ...given, title: name };
   insertPlan.run(slug, name, JSON.stringify(state), now, now);
   res.json({ slug, name });
 });

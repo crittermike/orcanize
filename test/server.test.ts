@@ -183,6 +183,26 @@ test('never gives a plan the reserved slugs api or ws', async () => {
   assert.equal((await api('GET', `/api/plans/${wsSlug}`)).status, 200);
 });
 
+test("a new plan's first iteration starts on the Monday of the creator's date", async () => {
+  const day = (offset: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const mondayOf = (iso: string) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  };
+  const firstStart = async (today: unknown) => {
+    const { body } = await api('POST', '/api/plans', { name: 'Week start', today });
+    return (await api('GET', `/api/plans/${body.slug}`)).body.state.iterations[0].startDate as string;
+  };
+  for (const offset of [-2, -1, 1, 2]) assert.equal(await firstStart(day(offset)), mondayOf(day(offset)));
+  // Missing, malformed or distant dates fall back to the server's own day.
+  for (const bad of [undefined, 'soon', '2026-02-30', day(30)]) assert.equal(await firstStart(bad), mondayOf(day(0)));
+});
+
 test('creates a plan from a given starting state and rejects a malformed one', async () => {
   const state = {
     title: 'ignored',
