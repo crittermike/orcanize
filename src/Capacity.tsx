@@ -404,7 +404,7 @@ export function QuarterModal({
   const removedBufferAt = useRef<number | null>(null);
   /** Set by Install defaults, whose button unmounts once the buffers exist. */
   const installedDefaults = useRef(false);
-  /** Set by + Buffer, so the new row's label is focused with its default text selected. */
+  /** Set by Add buffer, so the new row's label is focused with its default text selected. */
   const addedBuffer = useRef(false);
   useEffect(() => {
     if (addedBuffer.current) {
@@ -552,9 +552,10 @@ export function QuarterModal({
                   addedBuffer.current = true;
                   addBuffer();
                 }}
+                aria-label="Add buffer"
                 className="inline-flex h-6 items-center gap-1 rounded-md bg-ink-100 px-2 text-[11px] font-medium text-ink-700 hover:bg-ink-200"
               >
-                + Buffer
+                <span aria-hidden="true">+</span> Buffer
               </button>
             </div>
 
@@ -751,7 +752,7 @@ export function PrioritizationTable({
           onClick={addInitiative}
           className="rounded bg-ink-100 px-1.5 py-0.5 font-semibold text-ink-700 hover:bg-ink-200"
         >
-          + Add project
+          <span aria-hidden="true">+</span> Add project
         </button>
         {descopedCount > 0 ? '.' : <>{' '}to start.</>}
       </div>
