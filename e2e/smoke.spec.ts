@@ -3455,6 +3455,28 @@ test('the URL preview matches the slug the server creates for a padded name', as
   expect((await request.delete(`/api/plans/${slug}`)).status()).toBe(200);
 });
 
+test('a long URL preview wraps inside its card on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto('/');
+  const name = 'Supercalifragilisticexpialidociousplanningforthewholeengineeringorganizationnextyear';
+  await page.getByPlaceholder('e.g. Q4 Big Orca Plan').fill(name);
+  const preview = page.getByText('URL preview:').locator('span');
+  await expect(preview).toHaveText(`/${name.toLowerCase().slice(0, 80)}`);
+  const card = await page.getByText('URL preview:').evaluate(el => el.closest('section')!.getBoundingClientRect().right);
+  const right = await preview.evaluate(el => el.getBoundingClientRect().right);
+  expect(right).toBeLessThanOrEqual(card);
+  const { scrollWidth, clientWidth } = await page.evaluate(() => document.documentElement);
+  expect(scrollWidth).toBe(clientWidth);
+});
+
+test('a short URL preview stays on one line on desktop', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('e.g. Q4 Big Orca Plan').fill('Q4 Big Orca Plan');
+  const preview = page.getByText('URL preview:').locator('span');
+  await expect(preview).toHaveText('/q4-big-orca-plan');
+  expect(await preview.evaluate(el => el.getClientRects().length)).toBe(1);
+});
+
 test('an edit made right before leaving the plan in-app is saved', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Leave' } })).json();
 
