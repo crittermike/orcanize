@@ -50,7 +50,7 @@ export function ReleaseDatePicker({ value, name, onChange, title = "The date you
     }
   };
   return (
-    <div className={(compact ? 'w-full ' : 'w-full min-w-[120px] max-w-[160px] ') + 'relative flex h-8 items-center rounded-md border border-ink-200 bg-white transition-colors hover:border-ink-300 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-200'}>
+    <div className={(compact ? 'w-full ' : 'w-full min-w-[120px] max-w-[160px] ') + 'form-field relative flex h-8 items-center rounded-md border border-ink-200 bg-white transition-colors hover:border-ink-300 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-200'}>
       <input
         ref={inputRef}
         type="date"

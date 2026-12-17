@@ -129,6 +129,21 @@ body {
   color-scheme: dark;
 }
 
+/* Dark mode: ink-200 is nearly the field's own color, so form fields drawn
+ * with border-ink-200 (inputs, selects, textareas, and .form-field wrappers)
+ * get ink-400 (3:1 on the dark surface), and ink-500 on hover. In the
+ * utilities layer with low specificity, so focus:/! border classes still win. */
+@layer utilities {
+  :where(.dark) :where(input, select, textarea, .form-field).border-ink-200 {
+    border-color: var(--color-ink-400);
+  }
+  @media (hover: hover) {
+    :where(.dark) :where(input, select, textarea, .form-field).hover\:border-ink-300:hover:not(:focus, :focus-within) {
+      border-color: var(--color-ink-500);
+    }
+  }
+}
+
 ::selection { background: var(--color-brand-200); color: var(--color-ink-900); }
 
 /* Animations */
