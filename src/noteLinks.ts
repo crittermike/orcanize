@@ -15,9 +15,9 @@ function readTarget(s: string, from: number): number | null {
   return null;
 }
 
-/** The first `[label](url)` link in `s`, where url is http(s) or mailto and may hold balanced parentheses. */
+/** The first `[label](url)` link in `s`, where url is http(s) or mailto in any case and may hold balanced parentheses. */
 export function findMarkdownLink(s: string): LinkMatch | null {
-  const re = /\[([^\]\n]+)\]\((?=https?:\/\/|mailto:)/g;
+  const re = /\[([^\]\n]+)\]\((?=https?:\/\/|mailto:)/gi;
   for (let m = re.exec(s); m; m = re.exec(s)) {
     const from = m.index + m[0].length;
     const close = readTarget(s, from);
@@ -40,15 +40,15 @@ function balancedLength(url: string): number {
   return url.length;
 }
 
-/** The first bare http(s) or www. URL in `s`, ending before an unmatched closing `)` and without trailing punctuation. */
+/** The first bare http(s) or www. URL in `s` (any case, since phones capitalize a note's first word), ending before an unmatched closing `)` and without trailing punctuation. */
 export function findBareUrl(s: string): LinkMatch | null {
-  const re = /(https?:\/\/[^\s<>"'\]]+|www\.[^\s<>"'\]]+)/g;
+  const re = /(https?:\/\/[^\s<>"'\]]+|www\.[^\s<>"'\]]+)/gi;
   for (let m = re.exec(s); m; m = re.exec(s)) {
     const cut = balancedLength(m[1]);
     let end = cut;
     while (end > 0 && '.,;:!?'.includes(m[1][end - 1])) end--;
     const url = m[1].slice(0, end);
-    if (!/^(https?:\/\/|www\.)./.test(url)) {
+    if (!/^(https?:\/\/|www\.)./i.test(url)) {
       // Resume after the cut, so a URL following an unmatched `)` in this candidate is still found.
       re.lastIndex = m.index + Math.max(cut, 1);
       continue;
@@ -57,7 +57,7 @@ export function findBareUrl(s: string): LinkMatch | null {
       start: m.index,
       end: m.index + url.length,
       label: url,
-      href: url.startsWith('http') ? url : `https://${url}`,
+      href: /^https?:\/\//i.test(url) ? url : `https://${url}`,
     };
   }
   return null;
