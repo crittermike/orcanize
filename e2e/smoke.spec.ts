@@ -1598,9 +1598,12 @@ test('a run of chips covers the week border inside an iteration and keeps the it
   await page.goto(`/${slug}`);
   const chip = (weekId: string) => page.locator(`[data-cell][data-pid="p1"][data-wid="${weekId}"] span[draggable]`);
   const boxes = async () => Promise.all(['i1:0', 'i1:1', 'i2:0'].map(async w => (await chip(w).boundingBox())!));
-  // What draws at a point: the chip that should cover the border there, not the cell's border.
+  // What draws at a point: the continuing chip that should cover the border there, not the cell's border.
   const chipAt = (x: number, y: number) =>
-    page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-cell]')?.getAttribute('data-wid') ?? null, [x, y]);
+    page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-run-cont]')?.closest('[data-cell]')?.getAttribute('data-wid') ?? null,
+      [x, y],
+    );
 
   await expect(chip('i2:0')).toHaveAttribute('data-run-cont', 'true');
   let [w1, w2, w3] = await boxes();
