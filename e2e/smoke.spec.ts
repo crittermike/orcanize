@@ -4661,6 +4661,45 @@ test('the extend preview of first responder work uses the dark mode amber', asyn
   await page.mouse.up();
 });
 
+for (const transposed of [false, true]) {
+  test(`the extend preview of a project uses the dark mode chip tint${transposed ? ' in the weeks-as-rows chart' : ''}`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Project extend dark',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Atlas', color: '#bfdbfe' }],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Project extend dark', state } })).json();
+    await page.addInitScript((t) => {
+      localStorage.setItem('gantt-maker-dark-v1', '1');
+      if (t) localStorage.setItem('gantt-maker-transposed-v1', '1');
+    }, transposed);
+
+    await page.goto(`/${slug}`);
+    const first = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]');
+    const next = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:1"]');
+    const handle = first.getByTitle(transposed ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks');
+    await first.hover();
+    const from = await handle.boundingBox();
+    const to = await next.boundingBox();
+    if (!from || !to) throw new Error('missing cell geometry');
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+
+    const preview = next.locator('span.border-dashed');
+    await expect(preview).toHaveCount(1);
+    await expect(preview).toHaveCSS('background-color', 'rgb(30, 64, 175)');
+    await expect(preview).toHaveCSS('color', 'rgb(241, 245, 249)');
+    await expect(preview).toHaveCSS('border-style', 'dashed');
+    await page.mouse.up();
+  });
+}
+
 test('in the weeks-as-rows chart the extend handle says drag down and extends downward', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
