@@ -2752,6 +2752,27 @@ for (const dark of [false, true]) {
   });
 }
 
+test("the Projects panel's estimate badge stays on one line on a phone", async ({ page, request }) => {
+  const state = {
+    title: 'EM badge phone',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', priority: 1, estimateEM: 3 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'x' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'EM badge phone', state } })).json();
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto(`/${slug}`);
+  const badge = page.getByRole('button', { name: /^0\.5 \/ 3 EM: estimate for Exports/ });
+  await expect(badge).toBeVisible();
+  const box = await badge.evaluate(n => ({ offset: n.offsetHeight, scroll: n.scrollHeight }));
+  expect(box.scroll).toBeLessThanOrEqual(box.offset);
+});
+
 test("the Projects panel's estimate badge's accessible name starts with its visible text", async ({ page, request }) => {
   const state = {
     title: 'EM badge names',
@@ -3602,6 +3623,29 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
 
   await undo.click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
+});
+
+test('quarter setup keeps each buffer\'s "%" on the same line as its input', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Buffer percent' } })).json();
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+    const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+    if (width === 1280) await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
+
+    const input = dialog.getByRole('spinbutton', { name: /^Percent for / });
+    const sign = input.locator('xpath=following-sibling::span[1]');
+    const box = (await input.boundingBox())!;
+    const signBox = (await sign.boundingBox())!;
+    expect(signBox.y, `at ${width}px`).toBeLessThan(box.y + box.height);
+    expect(signBox.x, `at ${width}px`).toBeGreaterThanOrEqual(box.x + box.width);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect.poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0).toBe(1);
+  }
 });
 
 test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }) => {
@@ -4936,6 +4980,21 @@ test('project modal milestone rows name their milestone', async ({ page, request
   await added.fill('Launch');
   await expect(added).toBeFocused();
   await expect(dialog.getByText('0 assignment-weeks planned on Launch', { exact: true })).toHaveCount(1);
+
+  // On a phone each name gets its own line; on wider screens the row stays on one line.
+  const nameInput = dialog.getByRole('textbox', { name: 'Name of milestone 2', exact: true });
+  await nameInput.fill('GA rollout');
+  const removeButton = dialog.getByRole('button', { name: 'Remove milestone GA rollout', exact: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect.poll(async () => (await nameInput.boundingBox())!.width).toBeGreaterThanOrEqual(200);
+  expect(await nameInput.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect((await removeButton.boundingBox())!.y).toBeGreaterThan((await nameInput.boundingBox())!.y);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => {
+    const name = (await nameInput.boundingBox())!;
+    const remove = (await removeButton.boundingBox())!;
+    return Math.abs((name.y + name.height / 2) - (remove.y + remove.height / 2)) < 2;
+  }).toBe(true);
 });
 
 test('a modified click on a Home recent plan opens it in a new tab', async ({ page, context, request }) => {
@@ -5607,6 +5666,9 @@ test('a whitespace-only person name reads "Unnamed person" in both orientations'
     await expect(page.locator('[aria-label^="Add a project for  "]')).toHaveCount(0);
     await expect(page.locator('td[title^="Unnamed person: Exports · 1 wk"]')).toHaveCount(1);
   }
+  await page.getByRole('button', { name: 'Remove Unnamed person', exact: true }).click();
+  await expect(page.getByTestId('undo-toast')).toContainText('Removed Unnamed person');
+  await expect(page.getByTestId('notice-status')).toHaveText('Removed Unnamed person. Undo available.');
 });
 
 test('a collapsed iteration tooltip names a blank project "Untitled project" in both orientations', async ({ page, request }) => {
@@ -6254,4 +6316,134 @@ test('the Projects panel header keeps Show what fits on one line and Add project
   expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await phone.screenshot({ path: test.info().outputPath('projects-panel-390.png') });
   await context.close();
+});
+
+test('capacity bar segments on a phone draw whole labels or none, and keep them on a wide screen', async ({ page, request }) => {
+  const state = {
+    title: 'Narrow bars',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pr1', name: 'Invoices', color: '#fde68a', estimateEM: 2, priority: 1 },
+      { id: 'pr2', name: 'Search', color: '#bfdbfe', estimateEM: 1, priority: 2 },
+      { id: 'pr3', name: 'Exports', color: '#bbf7d0', estimateEM: 0.5, priority: 3 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr3' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pr3' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow bars', state } })).json();
+  const bars = page.locator('[aria-label^="Estimate:"], [aria-label^="Actual:"]');
+  const labels = () => bars.evaluateAll(els => els.flatMap(bar =>
+    Array.from(bar.children).filter(seg => seg.textContent).map(seg => {
+      const s = seg.getBoundingClientRect();
+      const spans = Array.from(seg.querySelectorAll('span span')) as HTMLElement[];
+      return {
+        text: seg.textContent,
+        // Every number is whole and inside its segment; a name shows a few characters at least.
+        whole: spans.every(span => {
+          const r = span.getBoundingClientRect();
+          const inside = r.left >= s.left - 0.5 && r.right <= s.right + 0.5;
+          return span.classList.contains('truncate') ? inside && span.clientWidth >= 12 : inside && span.scrollWidth <= span.clientWidth;
+        }),
+      };
+    })));
+
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(`/${slug}`);
+  await expect(bars).toHaveCount(2);
+  const phone = await labels();
+  expect(phone.filter(l => !l.whole)).toEqual([]);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await labels()).map(l => l.text)).toEqual(['Invoices2', 'Search1', 'Exports0.5', 'Exports0.5']);
+  expect((await labels()).every(l => l.whole)).toBe(true);
+});
+
+test('weeks-as-rows week labels on a 375 px screen keep each date whole and break only after a cross-month dash', async ({ browser, request, baseURL }) => {
+  const iterations = Array.from({ length: 26 }, (_, i) => {
+    const d = new Date(2026, 11, 14 + i * 14);
+    return { id: `i${i}`, startDate: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+  });
+  const state = { title: 'Phone weeks', people: [{ id: 'p1', name: 'Ada' }], projects: [], iterations, assignments: [] };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone weeks', state } })).json();
+  const context = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
+  await page.goto(`${baseURL}/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const labels = page.locator('td [data-week-label]');
+  await expect(labels).toHaveCount(52);
+  await expect(page.locator('td[aria-current="date"] [data-week-label]')).toHaveText('Dec 14–18');
+
+  const layout = await labels.evaluateAll(els => els.map(el => {
+    const cell = el.closest('td')!;
+    const style = getComputedStyle(cell);
+    const content = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const parts = el.querySelector('wbr') ? [...el.querySelectorAll(':scope > span')] : [el];
+    return {
+      text: el.textContent,
+      cellWidth: cell.getBoundingClientRect().width,
+      lines: new Set(parts.map(p => Math.round(p.getBoundingClientRect().top))).size,
+      partLines: parts.map(p => p.getClientRects().length),
+      fits: parts.every(p => p.getBoundingClientRect().width <= content + 0.5),
+    };
+  }));
+  for (const l of layout) {
+    expect(l.partLines.every(n => n === 1), l.text!).toBe(true);
+    expect(l.fits, l.text!).toBe(true);
+    expect(l.cellWidth, l.text!).toBeLessThan(90);
+    if (!l.text!.slice(l.text!.indexOf('–') + 1).includes(' ')) expect(l.lines, l.text!).toBe(1);
+  }
+  expect(layout.find(l => l.text === 'Dec 28–Jan 1')).toBeTruthy();
+  await context.close();
+});
+
+test('on a phone the people-as-rows iteration header starts on screen and stays readable while scrolling sideways', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Phone header',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Grace' }],
+    projects: [{ id: 'x1', name: 'Invoice exports for enterprise customers', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: iso(monday) }, { id: 'i2', startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14)) }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'x1' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone header', state } })).json();
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(`/${slug}`);
+  const collapse = page.getByRole('button', { name: 'Collapse iteration 1', exact: true });
+  await expect(collapse).toBeInViewport({ ratio: 1 });
+  const corner = await page.locator('th[data-chart-corner]').boundingBox();
+  expect((await collapse.boundingBox())!.x).toBeGreaterThanOrEqual(corner!.x + corner!.width);
+
+  // Scrolled halfway through the first iteration, its label is still beside the Person column.
+  const header = page.locator('th[data-iter-id="i1"]');
+  const width = (await header.boundingBox())!.width;
+  await page.locator('th[data-chart-corner]').evaluate((el, dx) => {
+    let pane = el.parentElement;
+    while (pane && getComputedStyle(pane).overflowX !== 'auto') pane = pane.parentElement;
+    pane!.scrollLeft = dx;
+  }, width / 2);
+  await expect(collapse).toBeInViewport({ ratio: 1 });
+  const after = await page.locator('th[data-chart-corner]').boundingBox();
+  expect((await collapse.boundingBox())!.x).toBeGreaterThanOrEqual(after!.x + after!.width);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('th[data-chart-corner]').evaluate(el => {
+    let pane = el.parentElement;
+    while (pane && getComputedStyle(pane).overflowX !== 'auto') pane = pane.parentElement;
+    pane!.scrollLeft = 0;
+  });
+  // Desktop keeps the label centered over the iteration.
+  const box = (await header.boundingBox())!;
+  const label = (await collapse.locator('..').boundingBox())!;
+  expect(Math.abs(label.x + label.width / 2 - (box.x + box.width / 2))).toBeLessThan(4);
 });

@@ -795,7 +795,7 @@ function PlanView({
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Removed ${toastName(person?.name, 'person')}`);
+    showUndoToast(`Removed ${person ? personLabel(person) : 'person'}`);
     setState(s => ({
       ...s,
       people: s.people.filter(p => p.id !== id),
@@ -2851,8 +2851,9 @@ function Chart(props: {
                             : 'border-ink-200 border-r-ink-300 bg-indigo-50 text-indigo-700'))
                   }
                 >
-                  <div className="flex flex-col items-center gap-0.5">
-                  <div className="flex items-center justify-center gap-1.5">
+                  {/* Below sm an iteration is wider than the visible chart, so its label sticks just right of the Person column. */}
+                  <div className="sticky left-[136px] flex w-fit max-w-full flex-col items-start gap-0.5 sm:static sm:w-auto sm:items-center">
+                  <div className="flex items-center justify-start gap-1.5 sm:justify-center">
                     <button
                       type="button"
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
@@ -3302,8 +3303,26 @@ function CollapsedIterationCell(props: {
   );
 }
 
-function TodayDot() {
-  return <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" title="This week" aria-hidden />;
+function TodayDot({ className = 'mr-1.5' }: { className?: string }) {
+  return <span className={className + ' inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle'} title="This week" aria-hidden />;
+}
+
+// The weeks-as-rows Week column is narrow on phones: keep each date whole and
+// allow a break only after the dash of a cross-month label ("Dec 28–" / "Jan 1").
+// The today dot tucks into the cell's left padding so a same-month label fits.
+function WeekColumnLabel({ label, today }: { label: string; today: boolean }) {
+  const dash = label.indexOf('–');
+  const head = label.slice(0, dash + 1);
+  const tail = label.slice(dash + 1);
+  const dot = today && <TodayDot className="-ml-1 mr-1" />;
+  if (dash < 0 || !tail.includes(' ')) return <span data-week-label className="whitespace-nowrap">{dot}{label}</span>;
+  return (
+    <span data-week-label>
+      <span className="whitespace-nowrap">{dot}{head}</span>
+      <wbr />
+      <span className="whitespace-nowrap">{tail}</span>
+    </span>
+  );
 }
 
 const RELEASE_TEXT: Record<TargetStatus, string> = {
@@ -4265,8 +4284,7 @@ function ChartTransposed(props: {
                       weekBg
                     }
                   >
-                    {w.id === props.currentWeekId && <TodayDot />}
-                    {w.label}
+                    <WeekColumnLabel label={w.label} today={w.id === props.currentWeekId} />
                     <WeekReleases releases={props.releasesByWeek[w.id]} when={w.label} maxWidth={WEEK_RELEASES_W} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {

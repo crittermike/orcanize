@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { inkFor } from './palette';
@@ -100,6 +100,23 @@ function BarRow({
     };
   }, [hovered]);
 
+  // The bar's width, so segment labels are drawn only when they fit (see segmentLabelParts).
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [barWidth, setBarWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const measure = () => setBarWidth(el.getBoundingClientRect().width);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const breakdownId = useId();
   const barLabel =
     `${label}: ${fmtNum(total, 1)} EM` +
@@ -121,6 +138,7 @@ function BarRow({
         {label}
       </div>
       <div
+        ref={barRef}
         role={onClick ? 'button' : 'img'}
         tabIndex={onClick ? 0 : undefined}
         aria-label={barLabel}
@@ -150,6 +168,8 @@ function BarRow({
             : labelOnRight
               ? { marginLeft: `calc(${split * 100}% + 2px)`, width: `calc(${(1 - split) * 100}% - 2px)` }
               : { maxWidth: `calc(${split * 100}% - 8px)` };
+          const numberText = fmtNum(seg.em, 1);
+          const show = segmentLabelParts(roomPct, barWidth, numberText, split == null ? 0 : 8);
           return (
             <div
               key={seg.id}
@@ -169,15 +189,15 @@ function BarRow({
                   : undefined,
                 color: inkFor(seg.color),
                 opacity: isDimmed ? 0.35 : 1,
-                justifyContent: roomPct > 10 || split != null ? 'flex-start' : 'center',
+                justifyContent: show.name || split != null ? 'flex-start' : 'center',
               }}
             >
-              {roomPct > 6 && (
+              {show.number && (
                 <span className="flex w-full min-w-0 items-baseline gap-1.5" style={labelStyle}>
-                  {roomPct > 10 && (
+                  {show.name && (
                     <span className="min-w-0 flex-1 truncate font-medium opacity-90">{seg.name}</span>
                   )}
-                  <span className="shrink-0">{fmtNum(seg.em, 1)}</span>
+                  <span className="shrink-0">{numberText}</span>
                 </span>
               )}
             </div>
@@ -258,9 +278,9 @@ function BarRow({
               'inline-flex items-baseline gap-1 rounded-md px-2 py-1 text-[12px] font-semibold tabular-nums ' +
               (over ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700')
             }
-            title={over ? `Over capacity by ${fmtNum(deltaAbs, 1)} EM` : `${fmtNum(deltaAbs, 1)} EM of capacity unplanned`}
+            title={over ? `Over capacity by ${fmtGap(deltaAbs)} EM` : `${fmtGap(deltaAbs)} EM of capacity unplanned`}
           >
-            <span>{fmtNum(deltaAbs, 1)}</span>
+            <span>{fmtGap(deltaAbs)}</span>
             <span className="text-[10px] font-normal">EM {over ? 'over' : 'unplanned'}</span>
           </div>
         )}
@@ -569,7 +589,7 @@ export function QuarterModal({
                   <thead>
                     <tr className="bg-ink-50 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">
                       <th className="px-3 py-1.5 text-left">Label</th>
-                      <th className="w-[80px] px-3 py-1.5 text-right">%</th>
+                      <th className="w-[96px] px-3 py-1.5 text-right">%</th>
                       <th className="px-3 py-1.5 text-left">Note</th>
                       <th className="w-[40px] px-3 py-1.5">
                         <span className="sr-only">Remove</span>
@@ -592,7 +612,7 @@ export function QuarterModal({
                             className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink-900 outline-none transition hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
-                        <td className="px-3 py-1.5 text-right">
+                        <td className="whitespace-nowrap px-3 py-1.5 text-right">
                           <BufferPctInput
                             label={`Percent for ${rowName}`}
                             value={b.pct}
@@ -1040,7 +1060,7 @@ function InitiativeRow({
             title={emBadgeTitle}
             aria-label={emLabel}
             className={
-              'inline-flex h-7 items-center justify-end gap-1 rounded-full border px-3 text-[12.5px] tabular-nums transition hover:border-ink-300 ' +
+              'inline-flex h-7 items-center justify-end gap-1 whitespace-nowrap rounded-full border px-3 text-[12.5px] tabular-nums transition hover:border-ink-300 ' +
               emBadgeClass
             }
           >

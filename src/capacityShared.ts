@@ -193,6 +193,16 @@ export function fmtNum(n: number, maxDecimals = 1): string {
   return rounded.toString();
 }
 
+/**
+ * The capacity pill's gap size: like `fmtNum(n, 1)`, but a non-zero gap that
+ * would round to 0 reads "<0.1", so the pill never says "0 EM over".
+ */
+export function fmtGap(n: number): string {
+  const abs = Math.abs(n);
+  const text = fmtNum(abs, 1);
+  return text === '0' && abs > 0 ? '<0.1' : text;
+}
+
 /** Hover text for a descoped project's row: its full name, plus its estimate when set. */
 export function descopedTitle(p: Pick<Project, 'name' | 'estimateEM'>): string {
   const name = projectLabel(p);
@@ -269,6 +279,37 @@ export function computeSegments(
         overCapacity: cutoff !== -1 && index >= cutoff,
       };
     });
+}
+
+/** Horizontal padding of a capacity bar segment (`px-1.5` on both sides). */
+const SEGMENT_PADDING_PX = 12;
+/** A generous width for one 10 px tabular digit or the decimal point. */
+const SEGMENT_CHAR_PX = 6;
+/** Gap between a segment's name and its number (`gap-1.5`). */
+const SEGMENT_GAP_PX = 6;
+/** The least room for a name: about three characters, or two and "…". */
+const SEGMENT_NAME_MIN_PX = 24;
+
+/**
+ * Which parts of a capacity bar segment's label to draw. `roomPct` is the share
+ * of the bar the label may use and `barWidthPx` the bar's measured width (null
+ * before it's measured). The percentage limits keep wide screens as before; the
+ * pixel limits drop a number or name that would be clipped mid-glyph on a
+ * narrow one, leaving the tooltip and screen-reader breakdown to name it.
+ * `reservePx` is room the label gives up beside the capacity marker.
+ */
+export function segmentLabelParts(
+  roomPct: number,
+  barWidthPx: number | null,
+  numberText: string,
+  reservePx = 0,
+): { number: boolean; name: boolean } {
+  if (barWidthPx == null) return { number: false, name: false };
+  const roomPx = (roomPct / 100) * barWidthPx - SEGMENT_PADDING_PX - reservePx;
+  const numberPx = numberText.length * SEGMENT_CHAR_PX;
+  const number = roomPct > 6 && roomPx >= numberPx;
+  const name = number && roomPct > 10 && roomPx >= numberPx + SEGMENT_GAP_PX + SEGMENT_NAME_MIN_PX;
+  return { number, name };
 }
 
 export function sortByPriority(active: Project[], allProjects: Project[]): Project[] {
