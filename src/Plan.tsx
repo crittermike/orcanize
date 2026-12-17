@@ -4758,7 +4758,7 @@ function AssignChip(props: {
             e.stopPropagation();
             props.onOpenMilestones!((e.currentTarget as HTMLElement).getBoundingClientRect());
           }}
-          className="-my-0.5 ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
+          className={'relative -my-0.5 ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15' + CHIP_MILESTONE_HIT_AREA}
         >
           ◆
         </button>
@@ -4773,7 +4773,7 @@ function AssignChip(props: {
           e.stopPropagation();
           props.onRemove(e.currentTarget);
         }}
-        className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15"
+        className={'relative ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15' + CHIP_REMOVE_HIT_AREA}
       >
         <span aria-hidden>×</span>
       </button>
@@ -4811,6 +4811,14 @@ function AssignChip(props: {
     </span>
   );
 }
+
+// Touch screens: invisible 24 × 24 px hit areas for the chip's ◆ and × (WCAG 2.5.8) without a taller chip.
+// They meet in the 6 px gap between the buttons, so they don't overlap, and the × area stops where the
+// extend handle (the chip's right 8 px) begins.
+const CHIP_MILESTONE_HIT_AREA =
+  ' [@media(hover:none)]:before:absolute [@media(hover:none)]:before:-inset-y-0.5 [@media(hover:none)]:before:-left-[5px] [@media(hover:none)]:before:right-0';
+const CHIP_REMOVE_HIT_AREA =
+  ' [@media(hover:none)]:before:absolute [@media(hover:none)]:before:-inset-y-[5px] [@media(hover:none)]:before:-left-1.5 [@media(hover:none)]:before:-right-1';
 
 function MilestoneMenu(props: {
   rect: DOMRect;

@@ -813,6 +813,72 @@ test('assignment chip Remove and milestone buttons stay hidden for a mouse until
   await touch.close();
 });
 
+test('assignment chip Remove and milestone buttons have separate 24 × 24 px tap targets on a phone, in both orientations', async ({ request, browser }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Chip targets',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pr1', name: 'Alpha', color: '#fde68a', milestones: [{ id: 'm1', name: 'Beta' }] }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pr1' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Chip targets', state } })).json();
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } });
+  const page = await touch.newPage();
+  await page.goto(new URL(`/${slug}`, test.info().project.use.baseURL).toString());
+
+  // The button's tap area: its box grown by its ::before hit area, checked with elementFromPoint 1 px inside each edge.
+  const hitArea = (button: ReturnType<typeof page.locator>) => button.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const b = getComputedStyle(el, '::before');
+    const area = b.position === 'absolute'
+      ? { left: r.left + parseFloat(b.left), top: r.top + parseFloat(b.top), right: r.right - parseFloat(b.right), bottom: r.bottom - parseFloat(b.bottom) }
+      : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    const cx = (area.left + area.right) / 2;
+    const cy = (area.top + area.bottom) / 2;
+    const probes = [[area.left + 1, cy], [area.right - 1, cy], [cx, area.top + 1], [cx, area.bottom - 1]];
+    const misses = probes.filter(([x, y]) => document.elementFromPoint(x, y)?.closest('button') !== el).map(p => p.map(Math.round).join(','));
+    return { ...area, misses };
+  });
+
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const remove = page.getByRole('button', { name: /^Remove Alpha for / }).first();
+    const pick = page.getByRole('button', { name: /^Pick a milestone for Alpha for / }).first();
+    await expect(remove).toBeVisible();
+    const x = await hitArea(remove);
+    const d = await hitArea(pick);
+    for (const area of [x, d]) {
+      expect(area.misses).toEqual([]);
+      expect(area.right - area.left).toBeGreaterThanOrEqual(24);
+      expect(area.bottom - area.top).toBeGreaterThanOrEqual(24);
+    }
+    expect(Math.min(x.right, d.right) - Math.max(x.left, d.left)).toBeLessThanOrEqual(0.5);
+
+    // Tapping near the hit areas' outer edges, outside the small glyphs, still reaches each button.
+    await page.touchscreen.tap(d.left + 1, (d.top + d.bottom) / 2);
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    const chips = page.getByRole('button', { name: /^Remove Alpha for / });
+    const count = await chips.count();
+    await page.touchscreen.tap(x.right - 1, x.top + 1);
+    await expect(chips).toHaveCount(count - 1);
+    await expect(page.getByRole('button', { name: 'Undo', exact: true }).last()).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+    await expect(chips).toHaveCount(count);
+  }
+  await touch.close();
+});
+
 test('the N/A cell remove × stays hidden for a mouse until hovered but shows on touch screens, in both orientations', async ({ page, request, browser }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
