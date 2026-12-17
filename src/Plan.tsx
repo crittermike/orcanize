@@ -3003,7 +3003,7 @@ function Chart(props: {
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 text-ellipsis rounded border border-transparent bg-transparent px-1 py-1 text-[13px] sm:px-2 font-medium text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="-mx-0.5 -my-3 flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                  <div className="-mx-0.5 -my-3 flex flex-col opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100">
                     <button
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, rowIdx === 1)}
@@ -3025,7 +3025,7 @@ function Chart(props: {
                     danger
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
-                    className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
+                    className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100"
                     dataAttrs={{ 'data-remove-person': '' }}
                     onClick={e => {
                       focusAfterPersonRemoval(e, rowIdx);
@@ -3297,7 +3297,7 @@ function RocketIcon() {
 /** A week's releases as plain text under its date, like events on a calendar.
  *  Past three, the rest fold into "+N more". */
 // Stacked release rows are 16 px tall; on touch screens each gets a 24 px tap target (WCAG 2.5.8).
-const RELEASE_TOUCH_HEIGHT = ' [@media(hover:none)]:min-h-6';
+const RELEASE_TOUCH_HEIGHT = ' [@media(hover:none)]:min-h-6 [@media(any-pointer:coarse)]:min-h-6';
 
 function WeekReleases({ releases, when, center, maxWidth, onEdit }: {
   releases: ScheduledRelease[] | undefined;
@@ -3607,7 +3607,7 @@ function WeekNoteTextarea(props: {
           <MarkdownText text={props.value} />
         </div>
       ) : (
-        <span aria-hidden="true" className="pointer-events-none relative text-ink-500 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100">Notes…</span>
+        <span aria-hidden="true" className="pointer-events-none relative text-ink-500 opacity-0 transition group-hover/note:opacity-100 group-has-[button:focus-visible]/note:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100">Notes…</span>
       )}
     </div>
   );
@@ -3935,7 +3935,7 @@ function ChartTransposed(props: {
                     onBlur={props.onTextBlur}
                     className="min-w-0 flex-1 text-ellipsis rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                   />
-                  <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                  <div className="flex opacity-0 group-hover/col:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100">
                     <button
                       type="button"
                       onClick={e => movePersonKeepingFocus(e, props.movePerson, person.id, -1, colIdx === 1)}
@@ -3957,7 +3957,7 @@ function ChartTransposed(props: {
                     danger
                     title="Remove person"
                     ariaLabel={`Remove ${personLabel(person)}`}
-                    className="opacity-0 group-hover/col:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
+                    className="opacity-0 group-hover/col:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100"
                     dataAttrs={{ 'data-remove-person': '' }}
                     onClick={e => {
                       focusAfterPersonRemoval(e, colIdx);
@@ -4481,7 +4481,7 @@ function Cell(props: {
               }}
             >
               N/A
-              <span className="text-[9px] opacity-0 group-hover/na:opacity-100 group-focus-visible/na:opacity-100 [@media(hover:none)]:opacity-100" aria-hidden>×</span>
+              <span className="text-[9px] opacity-0 group-hover/na:opacity-100 group-focus-visible/na:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100" aria-hidden>×</span>
             </button>
           </div>
         ) : (
@@ -4492,7 +4492,7 @@ function Cell(props: {
               'pointer-events-none w-full select-none text-center transition ' +
               (hover
                 ? 'text-[11px] italic font-medium text-brand-600 dark:text-brand-300 opacity-100'
-                : 'text-[18px] font-light text-ink-500 opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100 [@media(hover:none)]:opacity-100')
+                : 'text-[18px] font-light text-ink-500 opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100')
             }
           >
             {hover ? 'drop here' : '+'}
@@ -4788,7 +4788,7 @@ function AssignChip(props: {
             e.stopPropagation();
             props.onOpenMilestones!((e.currentTarget as HTMLElement).getBoundingClientRect());
           }}
-          className={'relative -my-0.5 ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15' + CHIP_MILESTONE_HIT_AREA}
+          className={'relative -my-0.5 ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 [@media(any-pointer:coarse)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15' + CHIP_MILESTONE_HIT_AREA}
         >
           ◆
         </button>
@@ -4803,7 +4803,7 @@ function AssignChip(props: {
           e.stopPropagation();
           props.onRemove(e.currentTarget);
         }}
-        className={'relative ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15' + CHIP_REMOVE_HIT_AREA}
+        className={'relative ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold opacity-0 transition group-hover/chip:opacity-60 [@media(hover:none)]:opacity-60 [@media(any-pointer:coarse)]:opacity-60 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 hover:!opacity-100 hover:bg-black/15' + CHIP_REMOVE_HIT_AREA}
       >
         <span aria-hidden>×</span>
       </button>
@@ -4829,7 +4829,7 @@ function AssignChip(props: {
         onDragStart={e => e.preventDefault()}
         title={vertical ? 'Drag down to extend across more weeks' : 'Drag right to extend across more weeks'}
         className={
-          'absolute right-0 top-0 z-10 flex h-full w-2 touch-none items-center justify-center opacity-0 transition group-hover/chip:opacity-100 [@media(hover:none)]:opacity-100 ' +
+          'absolute right-0 top-0 z-10 flex h-full w-2 touch-none items-center justify-center opacity-0 transition group-hover/chip:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100 ' +
           (vertical ? 'cursor-row-resize' : 'cursor-col-resize')
         }
       >
@@ -4846,9 +4846,9 @@ function AssignChip(props: {
 // They meet in the 6 px gap between the buttons, so they don't overlap, and the × area stops where the
 // extend handle (the chip's right 8 px) begins.
 const CHIP_MILESTONE_HIT_AREA =
-  ' [@media(hover:none)]:before:absolute [@media(hover:none)]:before:-inset-y-0.5 [@media(hover:none)]:before:-left-[5px] [@media(hover:none)]:before:right-0';
+  ' [@media(hover:none)]:before:absolute [@media(any-pointer:coarse)]:before:absolute [@media(hover:none)]:before:-inset-y-0.5 [@media(any-pointer:coarse)]:before:-inset-y-0.5 [@media(hover:none)]:before:-left-[5px] [@media(any-pointer:coarse)]:before:-left-[5px] [@media(hover:none)]:before:right-0 [@media(any-pointer:coarse)]:before:right-0';
 const CHIP_REMOVE_HIT_AREA =
-  ' [@media(hover:none)]:before:absolute [@media(hover:none)]:before:-inset-y-[5px] [@media(hover:none)]:before:-left-1.5 [@media(hover:none)]:before:-right-1';
+  ' [@media(hover:none)]:before:absolute [@media(any-pointer:coarse)]:before:absolute [@media(hover:none)]:before:-inset-y-[5px] [@media(any-pointer:coarse)]:before:-inset-y-[5px] [@media(hover:none)]:before:-left-1.5 [@media(any-pointer:coarse)]:before:-left-1.5 [@media(hover:none)]:before:-right-1 [@media(any-pointer:coarse)]:before:-right-1';
 
 function MilestoneMenu(props: {
   rect: DOMRect;
