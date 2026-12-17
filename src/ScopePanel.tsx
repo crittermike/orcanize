@@ -36,6 +36,7 @@ import { timeAgo } from './editedTime';
 import { finishCellText, fmtDay, mondayOf, parseDay, weekOf } from './finishLabel';
 import { useNow } from './useNow';
 import { lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
+import { DEMO_ISSUE_NOTE, issueLinkTitle } from './issueLinkTitle';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
 import type { Milestone, Project } from './types';
 
@@ -1198,7 +1199,7 @@ function IssueLink({ issue, demo }: { issue: ScopeIssue; demo: boolean }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={demo ? e => e.preventDefault() : undefined}
-      title={demo ? 'Demo issue: opens on GitHub once real data is connected' : `Open #${issue.number} on GitHub`}
+      title={issueLinkTitle(issue, demo)}
       className="min-w-0 truncate text-ink-800 hover:text-brand-700 hover:underline"
     >
       <span className="tabular-nums text-ink-500">#{issue.number}</span> {issue.title}
@@ -1213,7 +1214,7 @@ function IssueNumberLink({ issue, demo }: { issue: ScopeIssue; demo: boolean }) 
       target="_blank"
       rel="noopener noreferrer"
       onClick={demo ? e => e.preventDefault() : undefined}
-      title={demo ? 'Demo issue: opens on GitHub once real data is connected' : `Open #${issue.number} on GitHub`}
+      title={demo ? DEMO_ISSUE_NOTE : `Open #${issue.number} on GitHub`}
       className="shrink-0 text-[12px] tabular-nums text-ink-500 hover:text-brand-700 hover:underline"
     >
       #{issue.number} ↗
