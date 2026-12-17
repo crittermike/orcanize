@@ -1060,7 +1060,7 @@ function InitiativeRow({
             title={emBadgeTitle}
             aria-label={emLabel}
             className={
-              'inline-flex h-7 items-center justify-end gap-1 rounded-full border px-3 text-[12.5px] tabular-nums transition hover:border-ink-300 ' +
+              'inline-flex h-7 items-center justify-end gap-1 whitespace-nowrap rounded-full border px-3 text-[12.5px] tabular-nums transition hover:border-ink-300 ' +
               emBadgeClass
             }
           >
