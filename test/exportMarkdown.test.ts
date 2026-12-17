@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveCapacity, WEEKS_PER_EM } from '../src/capacityShared.ts';
-import { escapeMd, exportPlanMarkdown } from '../src/exportMarkdown.ts';
+import { escapeMd, escapeMdText, exportPlanMarkdown } from '../src/exportMarkdown.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -170,4 +170,31 @@ test('nonblank project names are exported unchanged', () => {
   const md = exportOf(state({ projects: [a] }), [a], []);
 
   assert.ok(md.includes('| 1 |  Project A  | — | 0 | — |  |'));
+});
+
+test('escapeMdText escapes Markdown punctuation and HTML brackets in names, and flattens newlines', () => {
+  assert.equal(escapeMdText('Migrate <Widget> API'), 'Migrate \\<Widget\\> API');
+  assert.equal(escapeMdText('Ship *v2* and __init__'), 'Ship \\*v2\\* and \\_\\_init\\_\\_');
+  assert.equal(escapeMdText('[a](b) `c` ~d~ #1 R&D x|y C:\\z'), '\\[a\\](b) \\`c\\` \\~d\\~ \\#1 R\\&D x\\|y C:\\\\z');
+  assert.equal(escapeMdText('a\r\nb\nc'), 'a b c');
+});
+
+test('names are escaped in every table, the title and buffers, while notes keep their Markdown', () => {
+  const a = project('a', {
+    name: 'Migrate <Widget> API',
+    notes: 'see **this**',
+    milestones: [{ id: 'm1', name: 'Ship *v2*', releaseDate: '2026-12-18' }],
+  });
+  const d = project('d', { name: 'Drop __init__', descoped: true });
+  const quarter = {
+    engineers: 1, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM,
+    buffers: [{ id: 'b1', label: '<On-call>', pct: 10 }],
+  };
+  const md = exportOf(state({ title: 'Q3 *plan*', projects: [a, d], quarter }), [a], [d]);
+
+  assert.equal(md.split('\n')[0], '# Q3 \\*plan\\*');
+  assert.ok(md.includes('  - \\<On-call\\>: 10%'));
+  assert.ok(md.includes('| 1 | Migrate \\<Widget\\> API | — | 0 | — | see **this** |'));
+  assert.ok(md.includes('| Migrate \\<Widget\\> API | Ship \\*v2\\* | 2026-12-18 |'));
+  assert.ok(md.includes('| 1 | Drop \\_\\_init\\_\\_ | — | — |  |'));
 });
