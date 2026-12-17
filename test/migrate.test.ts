@@ -130,6 +130,40 @@ test('keeps only the first person, project and iteration with each id', () => {
   assert.equal(deriveCapacity(s).demandEM, 2);
 });
 
+test('keeps only the first valid assignment with each id, even in another cell', () => {
+  const s = migrateState(base({
+    people: [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }],
+    projects: [{ id: 'p', name: 'P', color: '#fff' }],
+    iterations: [{ id: 'i', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'b', personId: 'gone', weekId: 'i:0', projectId: 'p' },
+      { id: 'a', personId: 'x', weekId: 'i:0', projectId: 'p' },
+      { id: 'a', personId: 'x', weekId: 'i:1', projectId: 'p' },
+      { id: 'a', personId: 'y', weekId: 'i:0', projectId: '__pto__' },
+      { id: 'b', personId: 'y', weekId: 'i:1', projectId: 'p' },
+    ],
+  }));
+  assert.deepEqual(s.assignments.map(a => [a.id, a.personId, a.weekId]), [['a', 'x', 'i:0'], ['b', 'y', 'i:1']]);
+});
+
+test('a dropped repeated assignment id does not take the slot of a later chip', () => {
+  const s = migrateState(base({
+    people: [{ id: 'x', name: 'X' }],
+    projects: [{ id: 'p', name: 'P', color: '#fff', milestones: [{ id: 'm', name: 'M' }] }],
+    iterations: [{ id: 'i', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a', personId: 'x', weekId: 'i:0', projectId: 'p' },
+      { id: 'b', personId: 'x', weekId: 'i:0', projectId: 'p' },
+      { id: 'b', personId: 'x', weekId: 'i:1', projectId: 'p' },
+      { id: 'c', personId: 'x', weekId: 'i:1', projectId: 'p', milestoneId: 'm' },
+      { id: 'c', personId: 'x', weekId: 'i:1', projectId: 'p', milestoneId: 'gone' },
+      { id: 'd', personId: 'x', weekId: 'i:1', projectId: 'p', milestoneId: 'm' },
+    ],
+  }));
+  assert.deepEqual(s.assignments.map(a => [a.id, a.weekId, a.milestoneId]),
+    [['a', 'i:0', undefined], ['b', 'i:1', undefined], ['c', 'i:1', 'm']]);
+});
+
 test('returns the same people and iterations arrays when no ids repeat', () => {
   const people = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
   const iterations = [{ id: 'i', startDate: '2026-01-05' }, { id: 'j', startDate: '2026-01-19' }];

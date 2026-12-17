@@ -7,7 +7,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
-import { initialIterationDates } from './dates.js';
+import { initialIterationDates, startDay } from './dates.js';
 import { createRateLimiter } from './rateLimit.js';
 import { JSON_BODY_LIMIT_BYTES } from './limits.js';
 
@@ -65,13 +65,13 @@ const MAX_SLUG_LENGTH = 80;
 const RESERVED_SLUGS = new Set(['api', 'ws']);
 
 // Letters NFKD doesn't split into a base letter plus an accent, spelled out in ASCII.
-const ASCII_SPELLINGS = { ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th' };
+const ASCII_SPELLINGS = { ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i', ħ: 'h', ŧ: 't' };
 const slugify = (s) =>
   s
-    .toLowerCase()
     .normalize('NFKD')
+    .toLowerCase()
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[ßæøœłđðþ]/g, c => ASCII_SPELLINGS[c])
+    .replace(/[ßæøœłđðþıħŧ]/g, c => ASCII_SPELLINGS[c])
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, MAX_SLUG_LENGTH)
     .replace(/^-+|-+$/g, '') || 'plan';
@@ -197,16 +197,16 @@ const clearRateLimitPrefix = (prefix) => unlockLimiter.clearPrefix(prefix);
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-const initialIterations = () =>
-  initialIterationDates().map((startDate) => ({ id: uid(), startDate }));
+const initialIterations = (today) =>
+  initialIterationDates(startDay(today)).map((startDate) => ({ id: uid(), startDate }));
 
 const initialPeople = () => [1, 2, 3].map((n) => ({ id: uid(), name: `Person ${n}` }));
 
-const freshState = (title) => ({
+const freshState = (title, today) => ({
   title,
   people: initialPeople(),
   projects: [],
-  iterations: initialIterations(),
+  iterations: initialIterations(today),
   assignments: [],
 });
 
@@ -240,7 +240,7 @@ app.post('/api/plans', (req, res) => {
   const given = req.body?.state;
   if (given !== undefined && !isStartingState(given)) return res.status(400).json({ error: 'invalid state' });
   const now = Date.now();
-  const state = given === undefined ? freshState(name) : { ...given, title: name };
+  const state = given === undefined ? freshState(name, req.body?.today) : { ...given, title: name };
   insertPlan.run(slug, name, JSON.stringify(state), now, now);
   res.json({ slug, name });
 });
@@ -643,23 +643,31 @@ server.on('upgrade', (req, socket, head) => {
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (!isRecord(msg) || msg.type !== 'update') return;
       const state = withoutMalformedIterations(msg.state);
-      if (isPlanState(state)) {
-        const title = state.title;
-        const name = typeof title === 'string' ? cutName(title) : null;
-        const target = ws._slug;
-        const { changes } = target
-          ? updatePlan.run(JSON.stringify(state), name, Date.now(), target)
-          : { changes: 0 };
-        if (changes === 0) {
+      const target = ws._slug;
+      // Every update gets one ack, in order with the broadcasts: a `state` the sender receives
+      // before the ack was saved before its update, which replaced it, so the sender ignores
+      // it (see unackedRef in src/usePlan.ts). The ack carries the saved state when it differs
+      // from what the sender sent.
+      if (!isPlanState(state)) {
+        const row = target ? getPlan(target) : null;
+        if (!row) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
           return;
         }
-        broadcast(target, ws, { type: 'state', state });
-        // The sender still holds what it sent, so show it what was saved.
-        if (state !== msg.state) ws.send(JSON.stringify({ type: 'state', state }));
-        // Tells the sender this update was saved (see unackedRef in src/usePlan.ts).
-        ws.send(JSON.stringify({ type: 'ack' }));
+        ws.send(JSON.stringify({ type: 'ack', state: JSON.parse(row.state) }));
+        return;
       }
+      const title = state.title;
+      const name = typeof title === 'string' ? cutName(title) : null;
+      const { changes } = target
+        ? updatePlan.run(JSON.stringify(state), name, Date.now(), target)
+        : { changes: 0 };
+      if (changes === 0) {
+        ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
+        return;
+      }
+      broadcast(target, ws, { type: 'state', state });
+      ws.send(JSON.stringify(state === msg.state ? { type: 'ack' } : { type: 'ack', state }));
     });
 
     // ws closes the socket itself (e.g. 1009 for a message over maxPayload);

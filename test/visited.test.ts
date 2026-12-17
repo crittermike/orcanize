@@ -120,3 +120,18 @@ test('stored visits without a finite number timestamp are dropped', (t) => {
     { slug: 'a', visitedAt: 5 },
   ]);
 });
+
+test('renameVisit to an Object.prototype name keeps the plan', (t) => {
+  const env = setup();
+  t.after(env.restore);
+  env.setNow(100);
+  recordVisit('q4-plan');
+  renameVisit('q4-plan', 'constructor');
+  renameVisit('toString', 'other');
+
+  assert.deepEqual(getVisited(), [{ slug: 'constructor', visitedAt: 100 }]);
+  forgetVisit('valueOf');
+  assert.deepEqual(getVisited(), [{ slug: 'constructor', visitedAt: 100 }]);
+  forgetVisit('constructor');
+  assert.deepEqual(getVisited(), []);
+});

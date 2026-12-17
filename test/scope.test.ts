@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, localMidnight, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { closeReason, issueKey as serverIssueKey, normalizeEvent, parseIssueUrl, pointsFrom } from '../server/scope.js';
 
 test('isCreep: only new open additions count as creep', () => {
@@ -151,6 +151,15 @@ test('targetStatus: a passed target is late; nothing to compare is null', () => 
   assert.equal(targetStatus(summary({}), undefined), null);
 });
 
+test('targetStatus: targets and forecasts in years 0001–0099 stay in those years', () => {
+  // 2.3 weeks at 1 pt/week from Jan 5, 99 finishes Jan 21, 99.
+  const early = summary({ asOf: new Date(localMidnight(99, 0, 5).getTime() + 12 * 3600_000).toISOString() });
+  assert.equal(targetStatus(early, '0099-01-25'), 'on-track');
+  assert.equal(targetStatus(early, '0099-01-10'), 'late');
+  // A year-99 target long passed by 1998 is late, not read as 1999.
+  assert.equal(targetStatus(summary({ status: 'too-early', pace: null, asOf: new Date(1998, 5, 1).toISOString() }), '0099-01-05'), 'late');
+});
+
 const inZone = (zone: string, run: () => void) => {
   const tz = process.env.TZ;
   try {
@@ -171,6 +180,21 @@ test('targetStatus and maxCreepForTarget: the target ends at local midnight on D
     const springForward = summary({ asOf: new Date(2026, 2, 9, 0, 30).toISOString(), remaining: 0.001 });
     assert.equal(maxCreepForTarget(springForward, '2026-03-08'), null);
     assert.equal(targetStatus(springForward, '2026-03-08'), 'late');
+  });
+});
+
+test('targetStatus: a finish later in the target week is at risk where DST skips midnight', () => {
+  inZone('America/Santiago', () => {
+    // Sep 6, 2026 starts at 01:00; the finish is that Sunday, two days after a Friday target.
+    const s = summary({ asOf: new Date(2026, 7, 31, 12).toISOString(), remaining: 6 / 7 });
+    assert.equal(projectFinish(s, 1)!.central!.date, '2026-09-06');
+    assert.equal(targetStatus(s, '2026-09-04'), 'at-risk');
+  });
+  inZone('Africa/Cairo', () => {
+    // Apr 24, 2026 starts at 01:00; the finish is that Friday, two days after a Wednesday target.
+    const s = summary({ asOf: new Date(2026, 3, 20, 12).toISOString(), remaining: 4 / 7 });
+    assert.equal(projectFinish(s, 1)!.central!.date, '2026-04-24');
+    assert.equal(targetStatus(s, '2026-04-22'), 'at-risk');
   });
 });
 

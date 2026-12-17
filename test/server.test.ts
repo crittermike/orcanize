@@ -183,6 +183,26 @@ test('never gives a plan the reserved slugs api or ws', async () => {
   assert.equal((await api('GET', `/api/plans/${wsSlug}`)).status, 200);
 });
 
+test("a new plan's first iteration starts on the Monday of the creator's date", async () => {
+  const day = (offset: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const mondayOf = (iso: string) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  };
+  const firstStart = async (today: unknown) => {
+    const { body } = await api('POST', '/api/plans', { name: 'Week start', today });
+    return (await api('GET', `/api/plans/${body.slug}`)).body.state.iterations[0].startDate as string;
+  };
+  for (const offset of [-2, -1, 1, 2]) assert.equal(await firstStart(day(offset)), mondayOf(day(offset)));
+  // Missing, malformed or distant dates fall back to the server's own day.
+  for (const bad of [undefined, 'soon', '2026-02-30', day(30)]) assert.equal(await firstStart(bad), mondayOf(day(0)));
+});
+
 test('creates a plan from a given starting state and rejects a malformed one', async () => {
   const state = {
     title: 'ignored',
@@ -289,6 +309,17 @@ test('answers a bare JSON 500, never HTML or a stack, when an API route throws',
 test('folds accents in plan slugs', async () => {
   const { body } = await api('POST', '/api/plans', { name: 'Café Roadmap' });
   assert.match(body.slug, /^cafe-roadmap(?:-\d+)?$/);
+});
+
+test('keeps styled capital letters in plan slugs', async () => {
+  assert.match(await createPlan('𝐐𝟒 𝐑𝐨𝐚𝐝𝐦𝐚𝐩'), /^q4-roadmap(?:-\d+)?$/);
+  assert.match(await createPlan('ℌello team'), /^hello-team(?:-\d+)?$/);
+});
+
+test('spells out Turkish ı, Maltese ħ and Sámi ŧ in plan slugs', async () => {
+  assert.match(await createPlan('Kırmızı Takım'), /^kirmizi-takim(?:-\d+)?$/);
+  assert.match(await createPlan('Ħamrun'), /^hamrun(?:-\d+)?$/);
+  assert.match(await createPlan('Ŧest'), /^test(?:-\d+)?$/);
 });
 
 test('cuts plan slugs at 80 characters without a trailing hyphen', async () => {
@@ -430,6 +461,53 @@ test('ignores malformed plan state from WebSocket updates', async () => {
   b.ws.close();
 });
 
+test('acks a malformed WebSocket update with the saved state', async () => {
+  const slug = await createPlan('Rejected');
+  const b = await connect(slug);
+  b.ws.send(JSON.stringify({ type: 'update', state: { ...b.hello.state, people: {} } }));
+  assert.deepEqual(await b.next(), { type: 'ack', state: b.hello.state });
+  b.ws.close();
+});
+
+test('two tabs editing at once both end up showing the saved state', async () => {
+  // Like usePlan: a `state` received while an update is unacknowledged was saved before it,
+  // so it's ignored; an ack's state replaces what the tab sent.
+  const tab = async (slug: string) => {
+    const c = await connect(slug);
+    let shown = c.hello.state;
+    let unacked = 0;
+    return {
+      c,
+      get shown() { return shown; },
+      send(state: any) { c.ws.send(JSON.stringify({ type: 'update', state })); shown = state; unacked++; },
+      async take() {
+        const msg = await c.next();
+        if (msg.type === 'state' && unacked === 0) shown = msg.state;
+        if (msg.type === 'ack' && --unacked === 0 && msg.state) shown = msg.state;
+        return msg;
+      },
+    };
+  };
+  for (let round = 0; round < 10; round++) {
+    const slug = await createPlan(`Race ${round}`);
+    const a = await tab(slug);
+    const b = await tab(slug);
+    assert.equal((await a.take()).peers, 2);
+    a.send({ ...a.shown, title: 'From A' });
+    b.send({ ...b.shown, title: 'From B' });
+    // Each tab gets its own ack and the other tab's broadcast, in the order the server saved them.
+    for (const t of [a, b]) {
+      const types = [(await t.take()).type, (await t.take()).type].sort();
+      assert.deepEqual(types, ['ack', 'state']);
+    }
+    const saved = (await api('GET', `/api/plans/${slug}`)).body.state;
+    assert.deepEqual(a.shown, saved);
+    assert.deepEqual(b.shown, saved);
+    a.c.ws.close();
+    b.c.ws.close();
+  }
+});
+
 test('ignores WebSocket messages that are not JSON objects without stopping the server', async () => {
   const slug = await createPlan('Non-object');
   const a = await connect(slug);
@@ -474,7 +552,7 @@ test('saves WebSocket updates without iterations whose start date is malformed',
     weekNotes: { 'ok:0': 'Keep', 'dup:1': 'Keep too' },
   };
   assert.deepEqual((await a.next()).state, saved);
-  assert.deepEqual((await b.next()).state, saved);
+  assert.deepEqual(await b.next(), { type: 'ack', state: saved });
   assert.deepEqual((await api('GET', `/api/plans/${slug}`)).body.state, saved);
   a.ws.close();
   b.ws.close();

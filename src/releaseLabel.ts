@@ -17,9 +17,14 @@ const toISODate = (d: Date) =>
 export function describeRelease({ project, milestone, releaseDate, forecast }: ScheduledRelease, today: Date = new Date()) {
   const projectName = projectLabel(project);
   const name = milestone ? `${projectName} · ${milestoneLabel(milestone)}` : projectName;
+  // Visible text puts a milestone's own name first, so truncation cuts the project name instead.
+  const text = milestone ? `${milestoneLabel(milestone)} · ${projectName}` : projectName;
   const day = (iso: string) => parseISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  // "Mar 30–Apr 13", or "Mar 2–16" when both weeks are in the same month (like `finishCellText`).
+  const rangeEnd = (from: string, to: string) =>
+    from.slice(0, 7) === to.slice(0, 7) ? String(parseISODate(to).getDate()) : day(to);
   const finish = forecast?.finishWeek
-    ? `${day(forecast.finishWeek)}${forecast.finishWeekEnd ? `–${day(forecast.finishWeekEnd).replace(/^[A-Za-z]+ /, '')}` : ''}`
+    ? `${day(forecast.finishWeek)}${forecast.finishWeekEnd ? `–${rangeEnd(forecast.finishWeek, forecast.finishWeekEnd)}` : ''}`
     : null;
   const forecastText = forecast
     ? `${FORECAST_LABEL[forecast.status]}${finish
@@ -30,12 +35,14 @@ export function describeRelease({ project, milestone, releaseDate, forecast }: S
   const date = parseISODate(releaseDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   return {
     name,
+    /** Visible text in the week header and its "+N more" popover. */
+    text,
     finish: forecast?.finishWeek ? day(forecast.finishWeek) : null,
     date,
     kind,
     forecastText,
-    /** Accessible name for header release buttons, whose visible text is only the name. */
-    label: `${name}, ${kind} ${date}${forecastText ? `, ${forecastText}` : ''}`,
+    /** Accessible name for header release buttons; starts with their visible text (WCAG 2.5.3). */
+    label: `${text}, ${kind} ${date}${forecastText ? `, ${forecastText}` : ''}`,
     /** Hover text for a release in the week header or its "+N more" popover. */
     tooltip: `${name}\n${kind} ${date}${forecastText ? `\n${forecastText}` : ''}`,
   };

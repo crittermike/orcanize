@@ -66,6 +66,18 @@ test('unsafe saved links are left out; an unsafe milestone link falls back to th
   assert.doesNotMatch(fallbackEvent, /data:/);
 });
 
+test('a 9999-12-31 ship date has no DTEND, since the next day is past year 9999', () => {
+  const out = events(ics([
+    project('a', { releaseDate: '9999-12-31' }),
+    project('b', { releaseDate: '9999-12-30' }),
+  ]));
+  const last = out.find((e) => e.includes('UID:a@'))!;
+  const earlier = out.find((e) => e.includes('UID:b@'))!;
+  assert.match(last, /DTSTART;VALUE=DATE:99991231\r\n/);
+  assert.doesNotMatch(last, /DTEND/);
+  assert.match(earlier, /DTEND;VALUE=DATE:99991231\r\n/);
+});
+
 test('UIDs stay the same when a ship date moves', () => {
   const uid = (date: string) => /UID:(.*)\r\n/.exec(ics([project('a', { releaseDate: date })]))![1];
   assert.equal(uid('2026-12-01'), uid('2027-02-01'));

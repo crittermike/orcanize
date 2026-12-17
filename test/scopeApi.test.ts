@@ -14,7 +14,7 @@ registerHooks({
 
 // The module fetches /api/config when it loads.
 globalThis.fetch = (async () => new Response('{}', { status: 404 })) as typeof fetch;
-const { lastScope, storeScope, onScopeStored } = await import('../src/scopeApi.ts');
+const { lastScope, storeScope, onScopeStored, replacesStoredScope } = await import('../src/scopeApi.ts');
 type ScopeResponse = Parameters<typeof storeScope>[2];
 
 const unreadable = (at: string): ScopeResponse => ({ status: 'unreadable', at });
@@ -84,4 +84,14 @@ test('scopeSourceFor matches the allowlist case-insensitively and rejects other 
   assert.equal(scopeSourceFor(ISSUE, on(['acme/repo']))?.source, 'github');
   assert.equal(scopeSourceFor('https://github.com/acme/repo/issues/7', on(['other/repo', 'acme/repo']))?.source, 'github');
   assert.equal(scopeSourceFor(ISSUE, on(['acme/other'])), null);
+});
+
+test('replacesStoredScope keeps stored ready scope over a polled error', () => {
+  const ready = { status: 'ready' } as ScopeResponse;
+  const error: ScopeResponse = { status: 'error', message: "Couldn't reach the planner's server." };
+  assert.equal(replacesStoredScope(ready, error), false);
+  assert.equal(replacesStoredScope(undefined, error), true);
+  assert.equal(replacesStoredScope(unreadable('2026-01-01T00:00:00Z'), error), true);
+  assert.equal(replacesStoredScope(ready, ready), true);
+  assert.equal(replacesStoredScope(error, ready), true);
 });

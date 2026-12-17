@@ -6,6 +6,7 @@ import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
 import { previewSlug } from './slugPreview';
 import { editedLabel, editedTitle } from './editedTime';
 import { CREATE_PLAN_FALLBACK, CreatePlanError, createPlanErrorMessage } from './createPlanError';
+import { localISODate } from './useToday';
 
 // Matches the server's cap on `GET /api/plans?slugs=`.
 const MAX_CHECKED_SLUGS = 100;
@@ -132,7 +133,8 @@ export function Home() {
       const r = await fetch('/api/plans', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: name.trim() }),
+        // The browser's own date, so the first iteration starts on the creator's Monday.
+        body: JSON.stringify({ name: name.trim(), today: localISODate(new Date()) }),
       });
       if (!r.ok) throw new CreatePlanError(createPlanErrorMessage(r.status, await r.text().catch(() => '')));
       const { slug } = await r.json();

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeDateInput, currentWeekId, msUntilNextDay, withIterationStart } from '../src/weeks.ts';
+import { completeDateInput, currentWeekId, msUntilNextDay, shiftedDay, startDateTitle, weekdayOf, withIterationStart } from '../src/weeks.ts';
 
 const weeks = [
   { id: 'it0:0', startDate: '2026-10-12' },
@@ -50,6 +50,20 @@ test('withIterationStart leaves a gapped plan alone for a day in the current sta
   assert.equal(withIterationStart(gapped, 'a', '2026-12-13'), gapped);
 });
 
+test('withIterationStart leaves iterations alone when one would start after 9999', () => {
+  const three = [
+    { id: 'a', startDate: '2026-01-05' },
+    { id: 'b', startDate: '2026-01-19' },
+    { id: 'c', startDate: '2026-02-02' },
+  ];
+  assert.equal(withIterationStart(three, 'a', '9999-12-20'), three);
+  assert.deepEqual(withIterationStart(three, 'c', '9999-12-20'), [
+    { id: 'a', startDate: '9999-11-22' },
+    { id: 'b', startDate: '9999-12-06' },
+    { id: 'c', startDate: '9999-12-20' },
+  ]);
+});
+
 test('withIterationStart moves every iteration when the week changes', () => {
   assert.deepEqual(withIterationStart(iterations, 'b', '2026-12-23'), [
     { id: 'a', startDate: '2026-12-07' },
@@ -67,4 +81,30 @@ test('msUntilNextDay counts down to the next local midnight', () => {
   const lateSunday = new Date(2026, 11, 13, 22, 30);
   const monday = new Date(lateSunday.getTime() + msUntilNextDay(lateSunday));
   assert.deepEqual([monday.getDate(), monday.getHours(), monday.getMinutes()], [14, 0, 0]);
+});
+
+test('startDateTitle writes the stored day out with its year, across DST and year boundaries', () => {
+  assert.equal(startDateTitle('2026-01-05'), 'Set start date (currently Mon, Jan 5, 2026)');
+  assert.equal(startDateTitle('2026-03-09'), 'Set start date (currently Mon, Mar 9, 2026)');
+  assert.equal(startDateTitle('2026-11-02'), 'Set start date (currently Mon, Nov 2, 2026)');
+  assert.equal(startDateTitle('2026-12-28'), 'Set start date (currently Mon, Dec 28, 2026)');
+  assert.equal(startDateTitle('bad'), 'Set start date (currently bad)');
+  assert.equal(startDateTitle('2026-02-30'), 'Set start date (currently 2026-02-30)');
+});
+
+test('shiftedDay moves by calendar days and gives null outside years 0001–9999', () => {
+  assert.equal(shiftedDay('2026-12-28', 14), '2027-01-11');
+  assert.equal(shiftedDay('0050-01-11', -14), '0049-12-28');
+  assert.equal(shiftedDay('9999-12-17', 14), '9999-12-31');
+  assert.equal(shiftedDay('9999-12-27', 14), null);
+  assert.equal(shiftedDay('0001-01-15', -14), '0001-01-01');
+  assert.equal(shiftedDay('0001-01-01', -14), null);
+});
+
+test('weekdayOf reads the weekday by calendar day, including leap days and years 0001–9999', () => {
+  assert.equal(weekdayOf('2026-12-14'), 1);
+  assert.equal(weekdayOf('2026-12-20'), 0);
+  assert.equal(weekdayOf('2024-02-29'), 4);
+  assert.equal(weekdayOf('0001-01-01'), 1);
+  assert.equal(weekdayOf('9999-12-31'), 5);
 });

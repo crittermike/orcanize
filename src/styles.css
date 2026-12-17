@@ -70,6 +70,8 @@
   --color-brand-700: #c4b5fd;
   --color-amber-50: #29251d;
   --color-amber-100: #3b3222;
+  --color-amber-200: #5c4520;
+  --color-amber-300: #7c5a1a;
   --color-amber-400: #d97706;
   --color-amber-500: #b45309;
   --color-amber-700: #fcd34d;
@@ -168,6 +170,15 @@ body {
   background: var(--cc-dark, #334155);
   color: #f1f5f9;
   border-color: color-mix(in srgb, var(--cc-dark, #334155) 70%, #f1f5f9);
+}
+
+/* Collapsed iteration summary pills: the plain project color in light mode,
+ * the same dark tint as .chip-tint in dark mode. */
+.collapsed-pill {
+  background: var(--cc, #888);
+}
+.dark .collapsed-pill {
+  background: var(--cc-dark, #334155);
 }
 
 /* Diagonal-stripe patterns (PTO / unavailable / N/A) */

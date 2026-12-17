@@ -33,9 +33,12 @@ import {
   type TargetStatus,
 } from './scope';
 import { timeAgo } from './editedTime';
+import { finishCellText, fmtDay, mondayOf, parseDay, weekOf } from './finishLabel';
 import { useNow } from './useNow';
 import { lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
+import { DEMO_ISSUE_NOTE, issueLinkTitle } from './issueLinkTitle';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
+import { projectLabel } from './milestones';
 import type { Milestone, Project } from './types';
 
 const DAY = 86_400_000;
@@ -46,29 +49,12 @@ type Target = { date: string; source: string };
 
 /* ---------- formatting ---------- */
 
-const parseDay = (s: string) => {
-  const [y, m, d] = s.split('-').map(Number);
-  return new Date(y, m - 1, d).getTime();
-};
-const startOfDay = (ms: number) => {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-const mondayOf = (ms: number) => {
-  const d = new Date(startOfDay(ms));
-  const day = d.getDay();
-  d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
-  return d.getTime();
-};
-const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const fmtWhen = (ms: number) =>
   new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const fmtRate = (n: number) => `${Math.round(n * 10) / 10}`;
 const fmtMult = (n: number) => `${Math.round(n * 100) / 100}×`;
 const roundWeeks = (w: number) => Math.max(1, Math.round(w));
-const weekOf = (date: string) => fmtDay(mondayOf(parseDay(date)));
 
 
 function listLabels(labels: string[]): string {
@@ -508,7 +494,7 @@ function ScopeDetails({
     const out = new Map<string, { date: string; source: string }>();
     for (const p of projects) {
       const ref = parseGitHubIssueUrl(p.url);
-      if (ref && p.releaseDate) out.set(issueKey(ref), { date: p.releaseDate, source: `release date of ${p.name.trim() || 'a linked project'}` });
+      if (ref && p.releaseDate) out.set(issueKey(ref), { date: p.releaseDate, source: `release date of ${projectLabel(p)}` });
     }
     for (const m of milestones ?? []) {
       const ref = parseGitHubIssueUrl(m.url);
@@ -668,11 +654,7 @@ function FinishCell({ summary: s, target }: { summary: ScopeSummary; target: Tar
   const vs = versusTarget(f, target);
   const notFinishing = f.isRange ? !f.fastest : !f.central;
   const tone: Tone = notFinishing ? 'bad' : vs?.tone ?? 'neutral';
-  const text = f.isRange
-    ? f.fastest?.date
-      ? `${weekOf(f.fastest.date)}${f.slowest?.date && weekOf(f.slowest.date) !== weekOf(f.fastest.date) ? `–${weekOf(f.slowest.date).replace(/^[A-Za-z]+ /, '')}` : ''}`
-      : 'Not finishing'
-    : f.central?.date ? weekOf(f.central.date) : f.central ? '1 year+' : 'Not finishing';
+  const text = finishCellText(f);
   return (
     <span
       className={'tabular-nums ' + (tone === 'neutral' ? 'text-ink-700' : TONE_TEXT[tone] + ' font-medium')}
@@ -889,11 +871,11 @@ function BurnUpChart({ summary: s, multiplier, target, showTrend }: {
             {yTicks.map(v => (
               <g key={v}>
                 <line x1={PAD.l} x2={width - PAD.r} y1={y(v)} y2={y(v)} className="stroke-ink-100" />
-                <text x={PAD.l - 6} y={y(v) + 3} textAnchor="end" className="fill-ink-400 text-[10px] tabular-nums">{v}</text>
+                <text x={PAD.l - 6} y={y(v) + 3} textAnchor="end" className="fill-ink-500 text-[10px] tabular-nums">{v}</text>
               </g>
             ))}
             {xTicks.map(t => (
-              <text key={t} x={x(t)} y={CHART_H - 6} textAnchor="middle" className="fill-ink-400 text-[10px]">{fmtDay(t)}</text>
+              <text key={t} x={x(t)} y={CHART_H - 6} textAnchor="middle" className="fill-ink-500 text-[10px]">{fmtDay(t)}</text>
             ))}
 
             {tEnd > tNow + DAY && (
@@ -927,13 +909,13 @@ function BurnUpChart({ summary: s, multiplier, target, showTrend }: {
             {targetAt != null && targetAt >= t0 && targetAt <= tEnd && (
               <g>
                 <line x1={x(targetAt)} x2={x(targetAt)} y1={PAD.t - 4} y2={PAD.t + plotH} className="stroke-brand-500" strokeDasharray="3 3" />
-                <text x={clampLabel(x(targetAt))} y={PAD.t - 9} textAnchor="middle" className="fill-brand-500 text-[10px] font-semibold">
+                <text x={clampLabel(x(targetAt))} y={PAD.t - 9} textAnchor="middle" className="fill-brand-600 dark:fill-brand-300 text-[10px] font-semibold">
                   Target {fmtDay(targetAt)}
                 </text>
               </g>
             )}
             {targetAt != null && targetAt > tEnd && (
-              <text x={width - PAD.r} y={PAD.t - 9} textAnchor="end" className="fill-brand-500 text-[10px] font-semibold">
+              <text x={width - PAD.r} y={PAD.t - 9} textAnchor="end" className="fill-brand-600 dark:fill-brand-300 text-[10px] font-semibold">
                 Target {fmtDay(targetAt)} →
               </text>
             )}
@@ -1182,7 +1164,7 @@ function CreepSlider({ value, onChange, creepRate, breakEven }: {
           </button>
         ))}
         {breakEven != null && Math.abs(breakEven - 1) > 0.25 && breakEven > 0.25 && breakEven < 1.75 && (
-          <span className="absolute -translate-x-1/2 text-brand-500" style={{ left: at(breakEven) }} aria-hidden>
+          <span className="absolute -translate-x-1/2 text-brand-600 dark:text-brand-300" style={{ left: at(breakEven) }} aria-hidden>
             Target
           </span>
         )}
@@ -1218,7 +1200,7 @@ function IssueLink({ issue, demo }: { issue: ScopeIssue; demo: boolean }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={demo ? e => e.preventDefault() : undefined}
-      title={demo ? 'Demo issue: opens on GitHub once real data is connected' : `Open #${issue.number} on GitHub`}
+      title={issueLinkTitle(issue, demo)}
       className="min-w-0 truncate text-ink-800 hover:text-brand-700 hover:underline"
     >
       <span className="tabular-nums text-ink-500">#{issue.number}</span> {issue.title}
@@ -1233,7 +1215,7 @@ function IssueNumberLink({ issue, demo }: { issue: ScopeIssue; demo: boolean }) 
       target="_blank"
       rel="noopener noreferrer"
       onClick={demo ? e => e.preventDefault() : undefined}
-      title={demo ? 'Demo issue: opens on GitHub once real data is connected' : `Open #${issue.number} on GitHub`}
+      title={demo ? DEMO_ISSUE_NOTE : `Open #${issue.number} on GitHub`}
       className="shrink-0 text-[12px] tabular-nums text-ink-500 hover:text-brand-700 hover:underline"
     >
       #{issue.number} ↗

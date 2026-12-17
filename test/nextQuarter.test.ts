@@ -62,6 +62,16 @@ test('keeps no iterations when the source plan has none', () => {
   assert.deepEqual(nextQuarterState(s, 'n', ids()).iterations, []);
 });
 
+test('gives null when a follow-on iteration would start after 9999', () => {
+  const s = source();
+  s.iterations = [{ id: 'i', startDate: '9999-12-20' }];
+  assert.equal(nextQuarterState(s, 'n', ids()), null);
+  s.iterations = ['a', 'b', 'c'].map((id, i) => ({ id, startDate: ['9999-11-01', '9999-11-15', '9999-11-29'][i] }));
+  assert.equal(nextQuarterState(s, 'n', ids()), null); // the third would start 9999-12-27 + 14 days
+  s.iterations = [{ id: 'i', startDate: '9999-11-29' }];
+  assert.deepEqual(nextQuarterState(s, 'n', ids())?.iterations, [{ id: 'new1', startDate: '9999-12-13' }]);
+});
+
 test('nextQuarterName never cuts an emoji in half', () => {
   assert.equal(nextQuarterName('a'.repeat(192) + '😀'), 'a'.repeat(192) + ' (next)');
   assert.equal(nextQuarterName('a'.repeat(191) + '😀'), 'a'.repeat(191) + '😀 (next)');
@@ -76,4 +86,12 @@ test('nextQuarterName keeps the whole " (next)" suffix within the name limit', (
   assert.ok(long.endsWith('x (next)'));
   // A cut that lands on a space doesn't leave a double space before the suffix.
   assert.equal(nextQuarterName(`${'y'.repeat(192)} zzzz`), `${'y'.repeat(192)} (next)`);
+});
+
+test('nextQuarterName does not stack " (next)" suffixes', () => {
+  assert.equal(nextQuarterName('Q3 (next)'), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3 (next) '), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3 (next) (next)'), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3  (next)'), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3 (next) plan'), 'Q3 (next) plan (next)');
 });
