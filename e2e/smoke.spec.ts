@@ -2683,6 +2683,36 @@ for (const transposed of [false, true]) {
   });
 }
 
+test('a collapsed iteration shows its notes as plain text, in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', {
+    data: {
+      name: 'Collapsed notes',
+      state: {
+        title: 'Collapsed notes',
+        people: [{ id: 'p1', name: 'Ada' }],
+        projects: [],
+        iterations: [{ id: 'i1', startDate: '2099-01-05' }],
+        assignments: [],
+        weekNotes: { 'i1:0': 'Holiday [docs](https://example.com) **week**' },
+      },
+    },
+  })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
+    const notes = page.locator('td.group\\/collapsed[title*="Click to expand"]').filter({ hasText: 'Holiday' });
+    await expect(notes).toHaveText('Holiday docs week');
+    await expect(notes).toHaveAttribute('title', 'Holiday docs week\n\n(Click to expand)');
+    await notes.click();
+    await expect(page.getByRole('link', { name: 'docs' })).toHaveAttribute('href', 'https://example.com');
+  }
+});
+
 test('empty chart cell dividers are unchanged in light mode', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Light grid lines' } })).json();
   await page.goto(`/${slug}`);

@@ -67,7 +67,7 @@ import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { matchSentinelPick } from './sentinelPick';
 import { useCloseOnScroll } from './useCloseOnScroll';
-import { findBareUrl, findMarkdownLink } from './noteLinks';
+import { findBareUrl, findMarkdownLink, plainNoteText } from './noteLinks';
 import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
@@ -3522,9 +3522,10 @@ function CollapsedNotesCell(props: {
         ? 'bg-ink-50/70 hover:bg-ink-100'
         : 'bg-ink-50/30 hover:bg-brand-50/60';
   const hasNotes = props.notes.length > 0;
-  const preview = hasNotes ? props.notes.join(' · ') : '';
+  const plainNotes = props.notes.map(plainNoteText);
+  const preview = hasNotes ? plainNotes.join(' · ') : '';
   const tooltip = hasNotes
-    ? `${props.notes.join('\n— — —\n')}\n\n(Click to expand)`
+    ? `${plainNotes.join('\n— — —\n')}\n\n(Click to expand)`
     : 'Iteration notes are collapsed. Click to expand.';
 
   return (
