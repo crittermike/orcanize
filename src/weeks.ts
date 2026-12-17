@@ -5,14 +5,12 @@ import { isCalendarDay } from './milestones.ts';
  *  arithmetic so DST can't shift the boundary. */
 export function currentWeekId(weeks: { id: string; startDate: string }[], todayISO: string): string | null {
   for (const w of weeks) {
-    if (todayISO >= w.startDate && todayISO < addDaysISO(w.startDate, 7)) return w.id;
+    if (todayISO < w.startDate) continue;
+    const end = shiftedDay(w.startDate, 7);
+    // The week of 9999-12-27 ends past year 9999, so it runs to the end of time.
+    if (end === null ? isCalendarDay(w.startDate) : todayISO < end) return w.id;
   }
   return null;
-}
-
-function addDaysISO(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 /** `iso` (`YYYY-MM-DD`) moved by `days` calendar days, or null when the result
@@ -49,17 +47,14 @@ export function withIterationStart<T extends { id: string; startDate: string }>(
 ): T[] {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
   if (!m) return iterations;
-  const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-  if (isNaN(date.getTime())) return iterations;
-  const day = date.getUTCDay();
-  const anchor = addDaysISO(date.toISOString().slice(0, 10), day === 0 ? -6 : 1 - day);
+  const day = weekdayOf(isoDate);
+  const anchor = shiftedDay(isoDate, day === 0 ? -6 : 1 - day);
+  if (anchor === null) return iterations;
   const anchorIdx = iterations.findIndex(i => i.id === id);
   if (anchorIdx === -1 || iterations[anchorIdx].startDate === anchor) return iterations;
-  const starts = iterations.map((_, idx) => addDaysISO(anchor, (idx - anchorIdx) * 14));
-  // Past 9999 `toISOString` writes an expanded year (`+010000-…`), which no
-  // reader accepts, so those iterations would be dropped.
-  if (!starts.every(s => /^\d{4}-\d{2}-\d{2}$/.test(s) && s >= '0001-01-01')) return iterations;
-  return iterations.map((iter, idx) => ({ ...iter, startDate: starts[idx] }));
+  const starts = iterations.map((_, idx) => shiftedDay(anchor, (idx - anchorIdx) * 14));
+  if (starts.some(s => s === null)) return iterations;
+  return iterations.map((iter, idx) => ({ ...iter, startDate: starts[idx] as string }));
 }
 
 
