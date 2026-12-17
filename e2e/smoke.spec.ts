@@ -3625,6 +3625,29 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
 });
 
+test('quarter setup keeps each buffer\'s "%" on the same line as its input', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Buffer percent' } })).json();
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+    const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+    if (width === 1280) await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
+
+    const input = dialog.getByRole('spinbutton', { name: /^Percent for / });
+    const sign = input.locator('xpath=following-sibling::span[1]');
+    const box = (await input.boundingBox())!;
+    const signBox = (await sign.boundingBox())!;
+    expect(signBox.y, `at ${width}px`).toBeLessThan(box.y + box.height);
+    expect(signBox.x, `at ${width}px`).toBeGreaterThanOrEqual(box.x + box.width);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect.poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0).toBe(1);
+  }
+});
+
 test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Redo shortcut' } })).json();
   const buffersOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0;
@@ -4957,6 +4980,21 @@ test('project modal milestone rows name their milestone', async ({ page, request
   await added.fill('Launch');
   await expect(added).toBeFocused();
   await expect(dialog.getByText('0 assignment-weeks planned on Launch', { exact: true })).toHaveCount(1);
+
+  // On a phone each name gets its own line; on wider screens the row stays on one line.
+  const nameInput = dialog.getByRole('textbox', { name: 'Name of milestone 2', exact: true });
+  await nameInput.fill('GA rollout');
+  const removeButton = dialog.getByRole('button', { name: 'Remove milestone GA rollout', exact: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect.poll(async () => (await nameInput.boundingBox())!.width).toBeGreaterThanOrEqual(200);
+  expect(await nameInput.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect((await removeButton.boundingBox())!.y).toBeGreaterThan((await nameInput.boundingBox())!.y);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => {
+    const name = (await nameInput.boundingBox())!;
+    const remove = (await removeButton.boundingBox())!;
+    return Math.abs((name.y + name.height / 2) - (remove.y + remove.height / 2)) < 2;
+  }).toBe(true);
 });
 
 test('a modified click on a Home recent plan opens it in a new tab', async ({ page, context, request }) => {
@@ -6361,4 +6399,51 @@ test('weeks-as-rows week labels on a 375 px screen keep each date whole and brea
   }
   expect(layout.find(l => l.text === 'Dec 28–Jan 1')).toBeTruthy();
   await context.close();
+});
+
+test('on a phone the people-as-rows iteration header starts on screen and stays readable while scrolling sideways', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Phone header',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Grace' }],
+    projects: [{ id: 'x1', name: 'Invoice exports for enterprise customers', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: iso(monday) }, { id: 'i2', startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14)) }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'x1' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone header', state } })).json();
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(`/${slug}`);
+  const collapse = page.getByRole('button', { name: 'Collapse iteration 1', exact: true });
+  await expect(collapse).toBeInViewport({ ratio: 1 });
+  const corner = await page.locator('th[data-chart-corner]').boundingBox();
+  expect((await collapse.boundingBox())!.x).toBeGreaterThanOrEqual(corner!.x + corner!.width);
+
+  // Scrolled halfway through the first iteration, its label is still beside the Person column.
+  const header = page.locator('th[data-iter-id="i1"]');
+  const width = (await header.boundingBox())!.width;
+  await page.locator('th[data-chart-corner]').evaluate((el, dx) => {
+    let pane = el.parentElement;
+    while (pane && getComputedStyle(pane).overflowX !== 'auto') pane = pane.parentElement;
+    pane!.scrollLeft = dx;
+  }, width / 2);
+  await expect(collapse).toBeInViewport({ ratio: 1 });
+  const after = await page.locator('th[data-chart-corner]').boundingBox();
+  expect((await collapse.boundingBox())!.x).toBeGreaterThanOrEqual(after!.x + after!.width);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('th[data-chart-corner]').evaluate(el => {
+    let pane = el.parentElement;
+    while (pane && getComputedStyle(pane).overflowX !== 'auto') pane = pane.parentElement;
+    pane!.scrollLeft = 0;
+  });
+  // Desktop keeps the label centered over the iteration.
+  const box = (await header.boundingBox())!;
+  const label = (await collapse.locator('..').boundingBox())!;
+  expect(Math.abs(label.x + label.width / 2 - (box.x + box.width / 2))).toBeLessThan(4);
 });

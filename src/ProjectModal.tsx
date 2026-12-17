@@ -334,7 +334,7 @@ function MilestonesSection(props: {
             const weeksText = `${weeks} assignment-week${weeks === 1 ? '' : 's'} planned on`;
             const href = safeHref(m.url);
             return (
-              <li key={m.id} className="flex items-center gap-2">
+              <li key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
                 <span
                   className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
                   style={{ background: project.color }}
@@ -352,9 +352,9 @@ function MilestonesSection(props: {
                     : m.github ? `${m.name} (synced from GitHub)` : m.name || undefined}
                   placeholder="Milestone name"
                   aria-label={`Name of milestone ${i + 1}`}
-                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
+                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
                 />
-                <div className="w-[124px] shrink-0">
+                <div className="ml-4 w-[124px] shrink-0 sm:ml-0">
                   <ReleaseDatePicker
                     compact
                     value={m.releaseDate}

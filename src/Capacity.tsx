@@ -589,7 +589,7 @@ export function QuarterModal({
                   <thead>
                     <tr className="bg-ink-50 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">
                       <th className="px-3 py-1.5 text-left">Label</th>
-                      <th className="w-[80px] px-3 py-1.5 text-right">%</th>
+                      <th className="w-[96px] px-3 py-1.5 text-right">%</th>
                       <th className="px-3 py-1.5 text-left">Note</th>
                       <th className="w-[40px] px-3 py-1.5">
                         <span className="sr-only">Remove</span>
@@ -612,7 +612,7 @@ export function QuarterModal({
                             className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink-900 outline-none transition hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
-                        <td className="px-3 py-1.5 text-right">
+                        <td className="whitespace-nowrap px-3 py-1.5 text-right">
                           <BufferPctInput
                             label={`Percent for ${rowName}`}
                             value={b.pct}
