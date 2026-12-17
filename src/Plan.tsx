@@ -132,7 +132,7 @@ const isPto = (id: ID) => id === PTO_ID;
  */
 const FR_PROJECT: Project = {
   id: FR_ID,
-  name: 'First Responder',
+  name: 'First responder',
   color: '#fef3c7',
   driId: null,
 };
@@ -4508,7 +4508,21 @@ function Cell(props: {
                   } as React.CSSProperties)
             }
           >
-            {projectLabel(props.extendPreviewProject)}
+            {isPto(props.extendPreviewProject.id) ? (
+              <>
+                <span aria-hidden>☀</span> PTO
+              </>
+            ) : isFR(props.extendPreviewProject.id) ? (
+              <>
+                <span className="text-amber-700" aria-hidden>⚡</span> FR
+              </>
+            ) : isUnavailable(props.extendPreviewProject.id) ? (
+              <>
+                <span aria-hidden>∅</span> N/A
+              </>
+            ) : (
+              projectLabel(props.extendPreviewProject)
+            )}
             {props.extendPreviewMilestone && (
               <span className="font-medium opacity-80"> · {milestoneLabel(props.extendPreviewMilestone)}</span>
             )}

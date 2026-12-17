@@ -5019,6 +5019,7 @@ test('the extend preview of first responder work uses the dark mode amber', asyn
 
   const preview = next.locator('span.border-dashed');
   await expect(preview).toHaveCount(1);
+  await expect(preview).toHaveText('⚡ FR');
   await expect(preview).toHaveCSS('background-color', 'rgb(59, 50, 34)');
   await page.mouse.up();
 });
@@ -5358,6 +5359,7 @@ test('a collapsed iteration cell tells screen readers which projects it hides, i
       { id: 'a1', personId: 'p1', weekId: 'i0:0', projectId: 'b', milestoneId: 'm1' },
       { id: 'a2', personId: 'p1', weekId: 'i0:1', projectId: 'b', milestoneId: 'm1' },
       { id: 'a3', personId: 'p1', weekId: 'i0:1', projectId: '__pto__' },
+      { id: 'a4', personId: 'p2', weekId: 'i0:0', projectId: '__fr__' },
     ],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Collapsed screen reader', state } })).json();
@@ -5369,7 +5371,8 @@ test('a collapsed iteration cell tells screen readers which projects it hides, i
       await page.getByRole('button', { name: 'Weeks as rows' }).click();
     }
     await expect(page.locator('td[title^="Ada: "]')).toHaveText('Iteration collapsed: Billing (M1), 2 weeks; PTO, 1 week');
-    await expect(page.locator('td[title="Iteration is collapsed. Click to expand."]')).toHaveText('Iteration collapsed, no assignments');
+    await expect(page.locator('td[title^="Bo: "]')).toHaveText('Iteration collapsed: First responder, 1 week');
+    await expect(page.locator('td[title^="Bo: "]')).toHaveAttribute('title', /^Bo: First responder · 1 wk/);
   }
 });
 
