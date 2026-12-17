@@ -183,6 +183,21 @@ test('targetStatus and maxCreepForTarget: the target ends at local midnight on D
   });
 });
 
+test('targetStatus: a finish later in the target week is at risk where DST skips midnight', () => {
+  inZone('America/Santiago', () => {
+    // Sep 6, 2026 starts at 01:00; the finish is that Sunday, two days after a Friday target.
+    const s = summary({ asOf: new Date(2026, 7, 31, 12).toISOString(), remaining: 6 / 7 });
+    assert.equal(projectFinish(s, 1)!.central!.date, '2026-09-06');
+    assert.equal(targetStatus(s, '2026-09-04'), 'at-risk');
+  });
+  inZone('Africa/Cairo', () => {
+    // Apr 24, 2026 starts at 01:00; the finish is that Friday, two days after a Wednesday target.
+    const s = summary({ asOf: new Date(2026, 3, 20, 12).toISOString(), remaining: 4 / 7 });
+    assert.equal(projectFinish(s, 1)!.central!.date, '2026-04-24');
+    assert.equal(targetStatus(s, '2026-04-22'), 'at-risk');
+  });
+});
+
 test('projectFinish: null without a pace, a forecastable status, or remaining work', () => {
   assert.equal(projectFinish(summary({ pace: null }), 1), null);
   assert.equal(projectFinish(summary({ status: 'too-early' }), 1), null);
