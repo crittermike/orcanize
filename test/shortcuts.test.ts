@@ -1,12 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyShortcut, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from '../src/shortcuts.ts';
+import { browserPlatform, copyShortcut, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from '../src/shortcuts.ts';
 
 test('isApplePlatform recognizes Apple platforms only', () => {
   for (const p of ['MacIntel', 'macOS', 'iPhone', 'iPad']) assert.equal(isApplePlatform(p), true, p);
   for (const p of ['Win32', 'Windows', 'Linux x86_64', 'Linux', 'Chrome OS', '', undefined, null]) {
     assert.equal(isApplePlatform(p), false, String(p));
   }
+});
+
+function withNavigator(nav: unknown, fn: () => void) {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  if (nav === undefined) delete (globalThis as { navigator?: unknown }).navigator;
+  else Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
+  try {
+    fn();
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+    else delete (globalThis as { navigator?: unknown }).navigator;
+  }
+}
+
+test('browserPlatform is empty without a navigator', () => {
+  withNavigator(undefined, () => assert.equal(browserPlatform(), ''));
+});
+
+test('browserPlatform prefers userAgentData.platform and falls back to navigator.platform', () => {
+  withNavigator({ userAgentData: { platform: 'macOS' }, platform: 'Win32' }, () => assert.equal(browserPlatform(), 'macOS'));
+  withNavigator({ userAgentData: { platform: '' }, platform: 'MacIntel' }, () => assert.equal(browserPlatform(), 'MacIntel'));
+  withNavigator({ platform: 'Linux x86_64' }, () => assert.equal(browserPlatform(), 'Linux x86_64'));
+  withNavigator({}, () => assert.equal(browserPlatform(), ''));
 });
 
 test('undoShortcuts shows ⌘ on Apple and Ctrl elsewhere', () => {
