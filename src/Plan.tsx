@@ -4299,25 +4299,32 @@ function Cell(props: {
   const [milestoneMenu, setMilestoneMenu] = useState<{ assignmentId: ID; rect: DOMRect } | null>(null);
   const cellRef = useRef<HTMLTableCellElement>(null);
   const cellWhere = `${props.personName}, week of ${props.weekLabel}`;
-  // Index of the focused Remove button just used, so focus can move to its neighbor once it's gone.
-  const removedFocusIndex = useRef<number | null>(null);
+  // Assignment IDs of the removed chip's neighbors (next first), so focus can move to one once it's gone.
+  // IDs, not an index: removing a chip can reorder the rest (lanes from `layoutRuns`).
+  const removedNeighbors = useRef<ID[] | null>(null);
   const removeAssignment = (assignmentId: ID, button: HTMLElement) => {
     const cell = cellRef.current;
     if (cell && document.activeElement === button) {
-      const buttons = Array.from(cell.querySelectorAll<HTMLElement>(REMOVE_ASSIGNMENT_SELECTOR));
-      removedFocusIndex.current = buttons.indexOf(button);
+      const ids = Array.from(cell.querySelectorAll<HTMLElement>(REMOVE_ASSIGNMENT_SELECTOR)).map(
+        b => b.dataset.removeAssignment ?? '',
+      );
+      const i = ids.indexOf(assignmentId);
+      removedNeighbors.current = i < 0 ? [] : [...ids.slice(i + 1), ...ids.slice(0, i).reverse()];
     }
     props.onRemove(assignmentId);
   };
   useLayoutEffect(() => {
-    const index = removedFocusIndex.current;
-    if (index == null) return;
-    removedFocusIndex.current = null;
+    const neighbors = removedNeighbors.current;
+    if (neighbors == null) return;
+    removedNeighbors.current = null;
     const cell = cellRef.current;
     const active = document.activeElement;
     // Only when the removal dropped focus to the page (or it's still in this cell).
     if (!cell || (active && active !== document.body && !cell.contains(active))) return;
-    focusAfterRemoval(cell, REMOVE_ASSIGNMENT_SELECTOR, index, cell);
+    const buttons = Array.from(cell.querySelectorAll<HTMLElement>(REMOVE_ASSIGNMENT_SELECTOR));
+    const byId = new Map(buttons.map(b => [b.dataset.removeAssignment, b]));
+    const target = neighbors.map(id => byId.get(id)).find(b => b) ?? buttons[0] ?? cell;
+    target.focus();
   }, [props.assignments]);
 
   const hasUnavailable = props.assignments.some(a => isUnavailable(a.projectId));
@@ -4399,7 +4406,7 @@ function Cell(props: {
               className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-600 transition hover:bg-white/60 hover:text-ink-800"
               title="Click to remove N/A status"
               aria-label={`Remove N/A status for ${cellWhere}`}
-              data-remove-assignment="1"
+              data-remove-assignment={props.assignments.find(a => isUnavailable(a.projectId))?.id}
               onClick={e => {
                 e.stopPropagation();
                 const ua = props.assignments.find(a => isUnavailable(a.projectId));
@@ -4709,7 +4716,7 @@ function AssignChip(props: {
         type="button"
         aria-label={`Remove ${chipLabel} for ${props.where}`}
         title={`Remove ${chipLabel}`}
-        data-remove-assignment="1"
+        data-remove-assignment={props.assignmentId}
         onMouseDown={e => e.stopPropagation()}
         onClick={e => {
           e.stopPropagation();

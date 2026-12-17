@@ -1271,6 +1271,36 @@ test('assignment chips can be removed from the keyboard in both orientations', a
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeVisible();
 });
 
+test('removing a chip that reorders the cell keeps focus on its neighbor', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const project = (id: string, name: string) => ({ id, name, color: 'blue' });
+  // Week 1 has A, B; week 2 has B, C, D. B keeps its lane, so week 2 draws C, B, D;
+  // removing C redraws it as D, B, and focus should go to B (C's next neighbor), not D.
+  const state = {
+    title: 'Reorder',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [project('a', 'Alpha'), project('b', 'Bravo'), project('c', 'Charlie'), project('d', 'Delta')],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'w1a', personId: 'p1', weekId: 'i1:0', projectId: 'a' },
+      { id: 'w1b', personId: 'p1', weekId: 'i1:0', projectId: 'b' },
+      { id: 'w2b', personId: 'p1', weekId: 'i1:1', projectId: 'b' },
+      { id: 'w2c', personId: 'p1', weekId: 'i1:1', projectId: 'c' },
+      { id: 'w2d', personId: 'p1', weekId: 'i1:1', projectId: 'd' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Reorder', state } })).json();
+  await page.goto(`/${slug}`);
+  const removeIn = (name: string) => page.getByRole('button', { name: new RegExp(`^Remove ${name} for Ada, week of `) });
+  const removeCharlie = removeIn('Charlie');
+  await removeCharlie.focus();
+  await page.keyboard.press('Enter');
+  await expect(removeCharlie).toBeHidden();
+  await expect(removeIn('Bravo').nth(1)).toBeFocused();
+});
+
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
