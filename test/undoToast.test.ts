@@ -45,7 +45,10 @@ test('duplicated iteration toast names the source and where the copy went', () =
 });
 
 test('added past iteration toast names it iteration 1 and says when it starts', () => {
-  assert.equal(addedPastIterationMessage('2027-03-01'), 'Added iteration 1 (starts Mar 1)');
-  assert.equal(addedPastIterationMessage('2026-12-28'), 'Added iteration 1 (starts Dec 28)');
-  assert.equal(addedPastIterationMessage('not-a-date'), 'Added iteration 1');
+  const now = new Date(2027, 0, 15);
+  assert.equal(addedPastIterationMessage('2027-03-01', now), 'Added iteration 1 (starts Mar 1)');
+  assert.equal(addedPastIterationMessage('2026-12-28', now), 'Added iteration 1 (starts Dec 28, 2026)');
+  assert.equal(addedPastIterationMessage('0050-12-27', now), 'Added iteration 1 (starts Dec 27, 50)');
+  assert.equal(addedPastIterationMessage('not-a-date', now), 'Added iteration 1');
+  assert.equal(addedPastIterationMessage('2027-02-30', now), 'Added iteration 1');
 });

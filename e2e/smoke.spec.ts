@@ -4859,8 +4859,8 @@ test('adding a past iteration shows an undo toast in both orientations', async (
   await page.goto(`/${slug}`);
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Past iteration' }).click();
-  await expect(page.getByText('Added iteration 1 (starts Dec 22)', { exact: true })).toBeVisible();
-  await expect(page.getByTestId('notice-status')).toHaveText('Added iteration 1 (starts Dec 22). Undo available.');
+  await expect(page.getByText('Added iteration 1 (starts Dec 22, 2025)', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('notice-status')).toHaveText('Added iteration 1 (starts Dec 22, 2025). Undo available.');
   await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
   await page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(starts).toEqual(['2026-01-05', '2026-01-19']);
@@ -4869,7 +4869,7 @@ test('adding a past iteration shows an undo toast in both orientations', async (
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Past iteration' }).click();
-  await expect(page.getByText('Added iteration 1 (starts Dec 22)', { exact: true })).toBeVisible();
+  await expect(page.getByText('Added iteration 1 (starts Dec 22, 2025)', { exact: true })).toBeVisible();
   await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
 });
 
