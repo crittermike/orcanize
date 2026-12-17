@@ -61,6 +61,7 @@ import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
+import { passwordSavedMessage, type PasswordDialogMode } from './passwordSaved';
 import { placePopover } from './popoverPosition';
 import { isImeEnter } from './ime';
 import { matchSentinelPick } from './sentinelPick';
@@ -1193,7 +1194,7 @@ function PlanView({
   }, [slug, editingProjectId]);
   const [isAddingProject, setIsAddingProject] = useState(false);
   const [highlightedProjectId, setHighlightedProjectId] = useState<ID | null>(null);
-  const [passwordDialog, setPasswordDialog] = useState<'set' | 'change' | 'remove' | null>(null);
+  const [passwordDialog, setPasswordDialog] = useState<PasswordDialogMode | null>(null);
   const [quarterModalOpen, setQuarterModalOpen] = useState(false);
   // Default to "show what fits" when the quarter is configured — if the user has
   // set up capacity, they probably want to see the over/under-capacity cut line.
@@ -1205,6 +1206,23 @@ function PlanView({
   const copiedMdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (copiedMdTimer.current) clearTimeout(copiedMdTimer.current);
+  }, []);
+  const [passwordSaved, setPasswordSaved] = useState<string | null>(null);
+  const [passwordSavedStatus, setPasswordSavedStatus] = useState('');
+  const passwordSavedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (passwordSavedTimer.current) clearTimeout(passwordSavedTimer.current);
+  }, []);
+  const onPasswordSaved = useCallback((mode: PasswordDialogMode) => {
+    const message = passwordSavedMessage(mode);
+    setPasswordSaved(message);
+    setPasswordSavedStatus(prev => repeatSafeStatus(prev, message));
+    if (passwordSavedTimer.current) clearTimeout(passwordSavedTimer.current);
+    passwordSavedTimer.current = setTimeout(() => {
+      passwordSavedTimer.current = null;
+      setPasswordSaved(null);
+      setPasswordSavedStatus(prev => clearedStatus(prev, message));
+    }, 2000);
   }, []);
   // Change URL remounts the plan at its new slug; the view mounted there confirms the rename.
   const [renamedTo] = useState(() => hasPendingRename(slug) ? slug : null);
@@ -1555,6 +1573,7 @@ function PlanView({
         />
         <span role="status" className="sr-only">{copiedMdStatus}</span>
         <span role="status" className="sr-only" data-testid="renamed-status">{renamedStatus}</span>
+        <span role="status" className="sr-only" data-testid="password-saved-status">{passwordSavedStatus}</span>
         <span role="status" className="sr-only">{personMoveStatus}</span>
         <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
         <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>
@@ -1566,6 +1585,11 @@ function PlanView({
         {renamedShown && renamedTo && (
           <span aria-hidden="true" data-testid="renamed-url" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             {renamedUrlMessage(renamedTo)}
+          </span>
+        )}
+        {passwordSaved && (
+          <span aria-hidden="true" data-testid="password-saved" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
+            {passwordSaved}
           </span>
         )}
         {hasPassword && (
@@ -1886,6 +1910,7 @@ function PlanView({
         mode={passwordDialog}
         hasPassword={hasPassword}
         onClose={() => setPasswordDialog(null)}
+        onSaved={onPasswordSaved}
         changePassword={changePassword}
       />
     )}
@@ -2147,14 +2172,15 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
 }
 
 function PasswordDialog(props: {
-  mode: 'set' | 'change' | 'remove';
+  mode: PasswordDialogMode;
   hasPassword: boolean;
   onClose: () => void;
+  onSaved: (mode: PasswordDialogMode) => void;
   changePassword: (args: { currentPassword?: string; newPassword: string | null }) => Promise<
     { ok: true } | { ok: false; error: PasswordError; message?: string }
   >;
 }) {
-  const { mode, hasPassword, onClose, changePassword } = props;
+  const { mode, hasPassword, onClose, onSaved, changePassword } = props;
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
@@ -2230,6 +2256,7 @@ function PasswordDialog(props: {
       return;
     }
     onClose();
+    onSaved(mode);
   };
 
   return (

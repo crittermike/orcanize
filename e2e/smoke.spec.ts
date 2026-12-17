@@ -4108,6 +4108,50 @@ test('the password dialog is a modal that traps focus and returns it on close', 
   await expect(menu).toBeFocused();
 });
 
+test('setting, changing and removing a password confirms it, while Cancel does not', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Confirm password' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const status = page.getByTestId('password-saved-status');
+  const pill = page.getByTestId('password-saved');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const set = page.getByRole('dialog', { name: 'Set a password' });
+  await set.getByLabel('New password', { exact: true }).fill('hunter2');
+  await set.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
+  await set.getByRole('button', { name: 'Set password' }).click();
+  await expect(status).toHaveText('Password set');
+  await expect(pill).toHaveText('Password set');
+  await expect(pill).toHaveCount(0);
+  await expect(status).toHaveText('');
+
+  const locked = page.getByTitle('Password-protected — click to change or remove');
+  await locked.click();
+  const change = page.getByRole('dialog', { name: 'Change password' });
+  await change.getByRole('button', { name: 'Cancel' }).click();
+  await expect(change).toHaveCount(0);
+  await expect(pill).toHaveCount(0);
+  await expect(status).toHaveText('');
+
+  await locked.click();
+  await change.getByLabel('Current password', { exact: true }).fill('hunter2');
+  await change.getByLabel('New password', { exact: true }).fill('hunter3');
+  await change.getByLabel('Confirm new password', { exact: true }).fill('hunter3');
+  await change.getByRole('button', { name: 'Change password' }).click();
+  await expect(status).toHaveText('Password changed');
+  await expect(pill).toHaveText('Password changed');
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Remove password' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove password' });
+  await remove.getByLabel('Current password', { exact: true }).fill('hunter3');
+  await remove.getByRole('button', { name: 'Remove password' }).click();
+  await expect(status).toHaveText('Password removed');
+  await expect(pill).toHaveText('Password removed');
+  await expect(locked).toHaveCount(0);
+});
+
 test('setting a password locks tabs in other browsers but not tabs in the browser that set it', async ({ page, request, context, browser }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Two tabs' } })).json();
   const sibling = await context.newPage();
