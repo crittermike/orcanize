@@ -3243,6 +3243,52 @@ test('a quarter setup buffer percent can sit empty mid-edit without saving', asy
   await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(0);
 });
 
+test('quarter setup number fields left with malformed text put the saved value back', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Bad numbers' } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+
+  const engineers = dialog.getByRole('spinbutton', { name: 'Engineers', exact: true });
+  await engineers.selectText();
+  await engineers.pressSequentially('7');
+  await engineers.press('Tab');
+  await expect.poll(async () => (await quarterOf())?.engineers).toBe(7);
+
+  await engineers.selectText();
+  await engineers.pressSequentially('6e');
+  expect(await engineers.evaluate((el: HTMLInputElement) => el.validity.badInput)).toBe(true);
+  await engineers.press('Tab');
+  // "6" was a valid keystroke and saved; the malformed "6e" must not save 0.
+  await expect(engineers).toHaveValue('6');
+  await expect.poll(async () => (await quarterOf()).engineers).toBe(6);
+
+  await engineers.selectText();
+  await engineers.pressSequentially('-');
+  expect(await engineers.evaluate((el: HTMLInputElement) => el.validity.badInput)).toBe(true);
+  await engineers.press('Tab');
+  await expect(engineers).toHaveValue('6');
+  await page.waitForTimeout(300);
+  expect((await quarterOf()).engineers).toBe(6);
+
+  await dialog.getByRole('button', { name: '+ Buffer' }).click();
+  await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(1);
+  const pct = dialog.getByRole('spinbutton', { name: 'Percent for Buffer', exact: true });
+  await pct.selectText();
+  await pct.pressSequentially('15');
+  await expect.poll(async () => (await quarterOf()).buffers[0].pct).toBe(15);
+  await pct.selectText();
+  await pct.pressSequentially('e');
+  await pct.blur();
+  await expect(pct).toHaveValue('15');
+  await page.waitForTimeout(300);
+  expect((await quarterOf()).buffers[0].pct).toBe(15);
+});
+
 test('typing an iteration start date applies it once, on Enter or blur, in both orientations', async ({ page, request }) => {
   const original = ['2026-12-07', '2026-12-21', '2027-01-04'];
   const state = {
