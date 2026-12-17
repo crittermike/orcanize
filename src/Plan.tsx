@@ -4471,7 +4471,7 @@ function Cell(props: {
               'pointer-events-none w-full select-none text-center transition ' +
               (hover
                 ? 'text-[11px] italic font-medium text-brand-600 dark:text-brand-300 opacity-100'
-                : 'text-[18px] font-light text-ink-500 opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100')
+                : 'text-[18px] font-light text-ink-500 opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100 [@media(hover:none)]:opacity-100')
             }
           >
             {hover ? 'drop here' : '+'}
