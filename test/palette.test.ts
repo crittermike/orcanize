@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, colorName, darkBgFor, inkFor, nextProjectColor } from '../src/palette.ts';
+import { COLORS, colorName, darkBgFor, fillVars, inkFor, nextProjectColor } from '../src/palette.ts';
 
 test('inkFor and darkBgFor return the paired colors for a palette color', () => {
   assert.equal(inkFor('#fecaca'), '#7f1d1d');
@@ -39,4 +39,22 @@ test('nextProjectColor picks the least-used color once all are taken', () => {
 
 test('nextProjectColor ignores custom colors', () => {
   assert.equal(nextProjectColor([{ color: '#123456' }, { color: COLORS[0] }]), COLORS[1]);
+});
+
+test('fillVars pairs a palette color with its dark chart color and light ink', () => {
+  assert.deepEqual(fillVars('#FECACA'), {
+    '--cc': '#FECACA',
+    '--cc-ink': '#7f1d1d',
+    '--cc-dark': '#7f1d1d',
+    '--cc-dark-ink': '#f1f5f9',
+  });
+});
+
+test('fillVars keeps a custom color and its ink in dark mode', () => {
+  assert.deepEqual(fillVars('#ffeeaa'), {
+    '--cc': '#ffeeaa',
+    '--cc-ink': '#1e293b',
+    '--cc-dark': '#ffeeaa',
+    '--cc-dark-ink': '#1e293b',
+  });
 });
