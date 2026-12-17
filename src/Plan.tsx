@@ -1561,7 +1561,7 @@ function PlanView({
           ← Plans
         </a>
         <input
-          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+          className="min-w-0 flex-1 text-ellipsis rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
           aria-label="Plan name"
           placeholder="Plan name"
           title={planLabel(state.title)}
