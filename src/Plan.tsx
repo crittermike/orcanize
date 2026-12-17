@@ -1399,7 +1399,7 @@ function PlanView({
     const scroller = chartScrollRef.current;
     if (!scroller) return;
     const target = scroller.querySelector<HTMLElement>(
-      `[data-iter-id="${currentIterationId}"]`,
+      `[data-iter-id="${CSS.escape(currentIterationId)}"]`,
     );
     if (!target) return;
     // Snap the current iteration's start flush against the sticky header/column.
