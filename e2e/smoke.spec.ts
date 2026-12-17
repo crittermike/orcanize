@@ -722,13 +722,15 @@ test('iteration header controls are separate 24 × 24 px tap targets on a phone 
   const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } });
   const phone = await touch.newPage();
   await phone.goto(new URL(`/${slug}`, test.info().project.use.baseURL).toString());
-  for (const orientation of ['people', 'weeks']) {
-    if (orientation === 'weeks') await toWeeks(phone);
+  const expectSeparateTargets = async (header: ReturnType<typeof page.locator>, targets: ReturnType<typeof page.locator>[]) => {
+    const cell = (await header.boundingBox())!;
     const boxes = [];
-    for (const control of controls(phone)) {
+    for (const control of targets) {
       const box = (await control.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(24);
       expect(box.height).toBeGreaterThanOrEqual(24);
+      expect(box.x).toBeGreaterThanOrEqual(cell.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
       boxes.push(box);
     }
     for (let i = 0; i < boxes.length; i++) {
@@ -739,15 +741,31 @@ test('iteration header controls are separate 24 × 24 px tap targets on a phone 
         expect(overlapX <= 0.5 || overlapY <= 0.5).toBe(true);
       }
     }
-  }
+  };
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') await toWeeks(phone);
+    const header = phone.locator('[data-iter-id="i1"]').first();
+    await expectSeparateTargets(header, controls(phone));
 
-  await phone.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).tap();
-  await expect(phone.getByText('Duplicated iteration 1 as iteration 3')).toBeVisible();
-  await phone.getByRole('button', { name: 'Remove iteration 3', exact: true }).tap();
-  await expect(phone.getByText('Removed iteration 3')).toBeVisible();
-  const collapse = phone.getByRole('button', { name: 'Collapse iteration 1', exact: true });
-  await collapse.tap();
-  await expect(phone.getByRole('button', { name: 'Expand iteration 1', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    // The invisible date input fills the whole 24 px label, so a tap near its corner opens it.
+    const dateLabel = controls(phone)[1];
+    await dateLabel.tap({ position: { x: 2, y: 2 } });
+    await expect(phone.getByLabel('Iteration 1 start date', { exact: true })).toBeFocused();
+    await phone.getByLabel('Iteration 1 start date', { exact: true }).blur();
+
+    await phone.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).tap();
+    await expect(phone.getByTestId('undo-toast')).toContainText('Duplicated iteration 1 as iteration 3');
+    await phone.getByRole('button', { name: 'Remove iteration 3', exact: true }).tap();
+    await expect(phone.getByTestId('undo-toast')).toContainText('Removed iteration 3');
+    await phone.getByRole('button', { name: 'Collapse iteration 1', exact: true }).tap();
+    const expand = phone.getByRole('button', { name: 'Expand iteration 1', exact: true });
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+
+    // A collapsed iteration's header keeps 24 px targets inside its column.
+    await expectSeparateTargets(header, [expand, ...controls(phone).slice(1)]);
+    await expand.tap();
+    await expect(phone.getByRole('button', { name: 'Collapse iteration 1', exact: true })).toBeVisible();
+  }
   await touch.close();
 });
 

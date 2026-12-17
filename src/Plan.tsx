@@ -2536,10 +2536,12 @@ function useRunLayout(
 const ITER_REVEAL =
   'opacity-0 group-hover/iter:opacity-100 group-focus-within/iter:opacity-100 [@media(hover:none)]:opacity-100';
 
+/** Iteration header controls: compact on desktop, a 24 × 24 px tap target on
+ *  touch screens that never shrinks to fit a narrow header. */
+const ITER_CONTROL_SIZE = 'h-4 w-4 [@media(hover:none)]:h-6 [@media(hover:none)]:w-6 [@media(hover:none)]:shrink-0';
+
 // The start-date input is invisible (stretched over the calendar icon), so its
 // label draws the keyboard focus ring.
-/** Iteration header controls: compact on desktop, a 24 × 24 px tap target on touch screens. */
-const ITER_CONTROL_SIZE = 'h-4 w-4 [@media(hover:none)]:h-6 [@media(hover:none)]:w-6';
 const ITER_DATE_FOCUS = 'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-400';
 
 /** An iteration's start-date field. Typed dates apply once, on blur or Enter,
@@ -4088,7 +4090,7 @@ function ChartTransposed(props: {
               </div>
             );
             const compactIterationControls = (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 [@media(hover:none)]:flex-wrap">
                 <button
                   type="button"
                   onClick={e => toggleIterationFromButton(iter.id, e)}
