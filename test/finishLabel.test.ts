@@ -107,6 +107,29 @@ test('mondayOf returns local midnight on the Monday across DST changes', () => {
   });
 });
 
+test('parseDay, mondayOf and weekOf keep years 0001–0099', () => {
+  inZones((zone) => {
+    assert.deepEqual(localDay(parseDay('0099-01-05')), [99, 1, 5, 0, 0, 0, 0], zone);
+    assert.deepEqual(localDay(parseDay('0001-12-31')), [1, 12, 31, 0, 0, 0, 0], zone);
+    // Jan 5, 99 is a Monday (Jan 4, 1999 was).
+    assert.deepEqual(localDay(mondayOf(parseDay('0099-01-07'))), [99, 1, 5, 0, 0, 0, 0], zone);
+    assert.equal(weekOf('0099-01-07'), 'Jan 5', zone);
+    assert.equal(weekOf('0099-01-04'), 'Dec 29', zone);
+  });
+});
+
+test('parseDay keeps the day when the end of the previous day falls in a DST gap', () => {
+  const tz = process.env.TZ;
+  try {
+    // Azores skipped 23:00–24:00 on June 17, 1916, and new Date(0) is 23:00 local there.
+    process.env.TZ = 'Atlantic/Azores';
+    assert.deepEqual(localDay(parseDay('1916-06-17')).slice(0, 3), [1916, 6, 17]);
+    assert.equal(fmtDay(parseDay('1916-06-17')), 'Jun 17');
+  } finally {
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
+});
+
 test('fmtDay formats a short month and day', () => {
   inZones((zone) => {
     assert.equal(fmtDay(parseDay('2026-11-02')), 'Nov 2', zone);

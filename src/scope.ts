@@ -248,18 +248,28 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 const isoDay = (ms: number) => {
   const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Local midnight on a calendar day. Unlike `new Date(y, m, d)`, years 0–99 stay years 0–99 rather than 1900–1999. */
+export const localMidnight = (year: number, monthIndex: number, day: number) => {
+  const date = new Date(0);
+  // Reset the time first: in zones like Atlantic/Azores, new Date(0) is 23:00 local, and setting
+  // the day at that hour can land in an end-of-day DST gap and roll over to the next day.
+  date.setHours(0, 0, 0, 0);
+  date.setFullYear(year, monthIndex, day);
+  return date;
 };
 
 const parseDay = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
-  return new Date(y, m - 1, d).getTime();
+  return localMidnight(y, m - 1, d).getTime();
 };
 
 /** Local start of the calendar day after `s`, so a 23- or 25-hour DST day still ends at midnight. */
 const endOfDay = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
-  return new Date(y, m - 1, d + 1).getTime();
+  return localMidnight(y, m - 1, d + 1).getTime();
 };
 
 const median = (values: number[]) => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, localMidnight, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { closeReason, issueKey as serverIssueKey, normalizeEvent, parseIssueUrl, pointsFrom } from '../server/scope.js';
 
 test('isCreep: only new open additions count as creep', () => {
@@ -149,6 +149,15 @@ test('targetStatus: a passed target is late; nothing to compare is null', () => 
   assert.equal(targetStatus(summary({ status: 'too-early', pace: null }), '2026-11-06'), null);
   assert.equal(targetStatus(summary({ status: 'done', remaining: 0 }), '2026-10-16'), null);
   assert.equal(targetStatus(summary({}), undefined), null);
+});
+
+test('targetStatus: targets and forecasts in years 0001–0099 stay in those years', () => {
+  // 2.3 weeks at 1 pt/week from Jan 5, 99 finishes Jan 21, 99.
+  const early = summary({ asOf: new Date(localMidnight(99, 0, 5).getTime() + 12 * 3600_000).toISOString() });
+  assert.equal(targetStatus(early, '0099-01-25'), 'on-track');
+  assert.equal(targetStatus(early, '0099-01-10'), 'late');
+  // A year-99 target long passed by 1998 is late, not read as 1999.
+  assert.equal(targetStatus(summary({ status: 'too-early', pace: null, asOf: new Date(1998, 5, 1).toISOString() }), '0099-01-05'), 'late');
 });
 
 const inZone = (zone: string, run: () => void) => {
