@@ -4554,7 +4554,7 @@ test('week header releases name their kind and ship date in both orientations', 
   const releases = page.getByRole('list', { name: 'Releases' });
 
   const release = releases.getByRole('button', { name: `Exports, Release ${shipDay}`, exact: true });
-  const milestone = releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true });
+  const milestone = releases.getByRole('button', { name: `Beta · Imports, Milestone ships ${shipDay}`, exact: true });
   const checkMarks = async () => {
     await expect(release).toHaveText('Exports');
     await expect(release.locator('svg')).toHaveCount(1);

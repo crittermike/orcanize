@@ -17,7 +17,7 @@ test('labels a project with a blank name "Untitled project"', () => {
   const r: ScheduledRelease = { key: 'p1', project: blank, releaseDate: '2026-12-18' };
   assert.equal(describeRelease(r, today).label, 'Untitled project, Release Fri, Dec 18');
   const ms: ScheduledRelease = { key: 'p1:m1', project: blank, milestone: { id: 'm1', name: 'Beta' }, releaseDate: '2026-12-18' };
-  assert.equal(describeRelease(ms, today).label, 'Untitled project · Beta, Milestone ships Fri, Dec 18');
+  assert.equal(describeRelease(ms, today).label, 'Beta · Untitled project, Milestone ships Fri, Dec 18');
 });
 
 test('includes an at-risk forecast with its finish week in the label', () => {
@@ -30,7 +30,7 @@ test('includes an at-risk forecast with its finish week in the label', () => {
   };
   assert.equal(
     describeRelease(r, today).label,
-    'Exports · Beta, Milestone ships Fri, Dec 18, At risk, forecast to finish the week of Dec 14',
+    'Beta · Exports, Milestone ships Fri, Dec 18, At risk, forecast to finish the week of Dec 14',
   );
 });
 

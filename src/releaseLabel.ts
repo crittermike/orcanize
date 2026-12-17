@@ -41,8 +41,8 @@ export function describeRelease({ project, milestone, releaseDate, forecast }: S
     date,
     kind,
     forecastText,
-    /** Accessible name for header release buttons, whose visible text is only the name. */
-    label: `${name}, ${kind} ${date}${forecastText ? `, ${forecastText}` : ''}`,
+    /** Accessible name for header release buttons; starts with their visible text (WCAG 2.5.3). */
+    label: `${text}, ${kind} ${date}${forecastText ? `, ${forecastText}` : ''}`,
     /** Hover text for a release in the week header or its "+N more" popover. */
     tooltip: `${name}\n${kind} ${date}${forecastText ? `\n${forecastText}` : ''}`,
   };
