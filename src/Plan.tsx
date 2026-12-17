@@ -17,6 +17,7 @@ import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
+import { presenceLabel } from './offline';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
 import {
   milestoneLabel,
@@ -1580,7 +1581,7 @@ function PlanView({
             Locked
           </button>
         )}
-        <Presence conn={conn} peers={peers} />
+        <Presence conn={conn} peers={peers} offline={offline} />
         <div className="mx-1 h-5 w-px bg-ink-200" aria-hidden />
         <IconToolbarButton buttonRef={toolbarUndoRef} disabled={undoLen === 0} onClick={undo} title={UNDO_SHORTCUTS.undoTitle} keyShortcuts={UNDO_SHORTCUTS.undoKeys} label="Undo"><IconUndo /></IconToolbarButton>
         <IconToolbarButton buttonRef={toolbarRedoRef} disabled={redoLen === 0} onClick={redo} title={UNDO_SHORTCUTS.redoTitle} keyShortcuts={UNDO_SHORTCUTS.redoKeys} label="Redo"><IconRedo /></IconToolbarButton>
@@ -1910,20 +1911,12 @@ function PlanView({
 /* Brand + tiny widgets                                          */
 /* ============================================================ */
 
-function Presence({ conn, peers }: { conn: ConnState; peers: number }) {
+function Presence({ conn, peers, offline }: { conn: ConnState; peers: number; offline: boolean }) {
+  const { tone, label, title } = presenceLabel(conn, peers, offline);
   const dotColor =
-    conn === 'open' ? 'bg-emerald-500'
-    : conn === 'connecting' ? 'bg-amber-500 animate-pulse'
+    tone === 'live' ? 'bg-emerald-500'
+    : tone === 'connecting' ? 'bg-amber-500 animate-pulse'
     : 'bg-rose-500';
-  const label =
-    conn === 'open' ? (peers > 1 ? `${peers} live` : 'Live')
-    : conn === 'connecting' ? 'Connecting…'
-    : 'Offline';
-  const title =
-    conn === 'open'
-      ? `${peers} ${peers === 1 ? 'person' : 'people'} on this plan`
-      : conn === 'connecting' ? 'Connecting to live sync'
-      : 'Disconnected — changes will sync when reconnected';
   return (
     <div
       className="inline-flex h-7 items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 text-[11px] font-medium text-ink-600 shadow-sm"
