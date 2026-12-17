@@ -2745,6 +2745,49 @@ for (const dark of [false, true]) {
   });
 }
 
+test('form field borders are visible in dark mode', async ({ page, request }) => {
+  const state = {
+    title: 'Field borders',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Field borders', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  const borderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const lum = (c: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const s = getComputedStyle(el);
+    const [hi, lo] = [lum(s.borderTopColor), lum(s.backgroundColor)].sort((a, b) => b - a);
+    return { ratio: (hi + 0.05) / (lo + 0.05), border: s.borderTopColor, bg: s.backgroundColor };
+  };
+
+  await page.goto(`/${slug}/p/x`);
+  const url = page.getByLabel('URL', { exact: true });
+  await expect(url).toBeVisible();
+  await expect.poll(async () => (await url.evaluate(borderContrast)).ratio).toBeGreaterThanOrEqual(3);
+  const { border, bg } = await url.evaluate(borderContrast);
+  expect(border).not.toBe(bg);
+  // Focus still draws the violet border, not the dark-mode field border.
+  await url.focus();
+  await expect.poll(async () => (await url.evaluate(borderContrast)).border).not.toBe(border);
+
+  await page.goto('/');
+  const name = page.getByRole('textbox').first();
+  await expect(name).toBeVisible();
+  await expect.poll(async () => (await name.evaluate(borderContrast)).ratio).toBeGreaterThanOrEqual(3);
+});
+
 for (const dark of [false, true]) {
   test(`the project editor's Planned badge is readable without an estimate in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
