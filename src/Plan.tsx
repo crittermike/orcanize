@@ -4404,18 +4404,28 @@ function Cell(props: {
         {props.extendPreviewProject && (
           <span
             className={
-              'pointer-events-none select-none rounded-full border border-dashed border-brand-500/70 px-2.5 py-[3px] text-[11px] font-semibold leading-none opacity-80'
+              'pointer-events-none select-none rounded-full border border-dashed border-brand-500/70 px-2.5 py-[3px] text-[11px] font-semibold leading-none opacity-80' +
+              (isSentinel(props.extendPreviewProject.id) ? '' : ' chip-tint')
             }
-            style={{
-              background: isPto(props.extendPreviewProject.id)
-                ? 'transparent'
-                : isFR(props.extendPreviewProject.id)
-                ? 'var(--color-amber-100)'
-                : props.extendPreviewProject.color,
-              color: isPto(props.extendPreviewProject.id) || isFR(props.extendPreviewProject.id)
-                ? 'var(--color-ink-600)'
-                : inkFor(props.extendPreviewProject.color),
-            }}
+            style={
+              isSentinel(props.extendPreviewProject.id)
+                ? {
+                    background: isPto(props.extendPreviewProject.id)
+                      ? 'transparent'
+                      : isFR(props.extendPreviewProject.id)
+                      ? 'var(--color-amber-100)'
+                      : props.extendPreviewProject.color,
+                    color: isPto(props.extendPreviewProject.id) || isFR(props.extendPreviewProject.id)
+                      ? 'var(--color-ink-600)'
+                      : inkFor(props.extendPreviewProject.color),
+                  }
+                : ({
+                    ['--cc' as string]: props.extendPreviewProject.color,
+                    ['--cc-dark' as string]: darkBgFor(props.extendPreviewProject.color),
+                    // .chip-tint sets its own border color; keep the preview's brand dashed border.
+                    borderColor: 'color-mix(in srgb, var(--color-brand-500) 70%, transparent)',
+                  } as React.CSSProperties)
+            }
           >
             {projectLabel(props.extendPreviewProject)}
             {props.extendPreviewMilestone && (
