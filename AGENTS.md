@@ -126,6 +126,7 @@ When adding new non-project assignment types, add a new sentinel ID and update `
 - When adding chart behavior, check both orientations (`Chart` and `ChartTransposed` in `src/Plan.tsx`).
 - Project color chips should use `inkFor(project.color)` for readable foreground text. The palette (`PALETTE`, `COLORS`, `inkFor`, `darkBgFor`) lives only in `src/palette.ts`; import it rather than defining colors locally.
 - Modal overlays use `bg-backdrop/40 dark:bg-backdrop/60 backdrop-blur-sm` and dialog shadows `shadow-backdrop/30`; `--color-backdrop` (in `src/styles.css`) isn't flipped by `.dark`, unlike `ink-*`, so backdrops dim and shadows stay dark in both modes.
+- Chart and notes cells draw their dividers `border-ink-200 dark:border-ink-300`, and iteration ends `border-r-ink-300 dark:border-r-ink-400`: dark mode's `ink-200` is nearly the color of `bg-white`, so without the `dark:` classes the lines vanish on white rows/columns (covered in `e2e/smoke.spec.ts`).
 - The capacity bars and the "show what fits" toggle live inside the Projects panel (collapsible, resizable, docked below the chart) — no separate capacity tab.
 - Landmarks: the plan page's toolbar is its `<header>` (holding a visually hidden `<h1>` with `planLabel(state.title)`), and the chart + Projects panel are its `<main>`; Home's form and Recent plans are in a `<main>` below its `<header>`; the Plan not found, password and load-error screens are each one `<main>`. Keep new page-level content inside one of them.
 
