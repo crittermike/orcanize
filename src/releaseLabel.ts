@@ -18,8 +18,11 @@ export function describeRelease({ project, milestone, releaseDate, forecast }: S
   const projectName = projectLabel(project);
   const name = milestone ? `${projectName} · ${milestoneLabel(milestone)}` : projectName;
   const day = (iso: string) => parseISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  // "Mar 30–Apr 13", or "Mar 2–16" when both weeks are in the same month (like `finishCellText`).
+  const rangeEnd = (from: string, to: string) =>
+    from.slice(0, 7) === to.slice(0, 7) ? String(parseISODate(to).getDate()) : day(to);
   const finish = forecast?.finishWeek
-    ? `${day(forecast.finishWeek)}${forecast.finishWeekEnd ? `–${day(forecast.finishWeekEnd).replace(/^[A-Za-z]+ /, '')}` : ''}`
+    ? `${day(forecast.finishWeek)}${forecast.finishWeekEnd ? `–${rangeEnd(forecast.finishWeek, forecast.finishWeekEnd)}` : ''}`
     : null;
   const forecastText = forecast
     ? `${FORECAST_LABEL[forecast.status]}${finish

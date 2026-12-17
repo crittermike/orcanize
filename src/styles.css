@@ -187,6 +187,15 @@ body {
 }
 }
 
+/* Collapsed iteration summary pills: the plain project color in light mode,
+ * the same dark tint as .chip-tint in dark mode. */
+.collapsed-pill {
+  background: var(--cc, #888);
+}
+.dark .collapsed-pill {
+  background: var(--cc-dark, #334155);
+}
+
 /* Diagonal-stripe patterns (PTO / unavailable / N/A) */
 .pattern-stripe-soft {
   background-image: repeating-linear-gradient(

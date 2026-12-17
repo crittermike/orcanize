@@ -87,3 +87,11 @@ test('nextQuarterName keeps the whole " (next)" suffix within the name limit', (
   // A cut that lands on a space doesn't leave a double space before the suffix.
   assert.equal(nextQuarterName(`${'y'.repeat(192)} zzzz`), `${'y'.repeat(192)} (next)`);
 });
+
+test('nextQuarterName does not stack " (next)" suffixes', () => {
+  assert.equal(nextQuarterName('Q3 (next)'), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3 (next) '), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3 (next) (next)'), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3  (next)'), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3 (next) plan'), 'Q3 (next) plan (next)');
+});

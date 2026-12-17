@@ -221,6 +221,23 @@ test('adding or moving an assignment that changes nothing returns the same plan'
     [{ id: 'a1', personId: 'u2', weekId: 'w:1', projectId: 'p' }]);
 });
 
+test('an N/A person-week rejects a new project assignment but still accepts N/A', () => {
+  const s = {
+    title: 'T', people: [{ id: 'u1', name: 'A' }], iterations: [{ id: 'w', startDate: '2026-01-05' }],
+    projects: [{ id: 'p', name: 'P', color: 'blue', milestones: [{ id: 'm', name: 'M' }] }],
+    assignments: [
+      { id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' },
+      { id: 'na', personId: 'u1', weekId: 'w:1', projectId: '__unavailable__' },
+    ],
+  } as unknown as PlanState;
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p', milestoneId: 'm' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: '__pto__' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: '__unavailable__' }, 'n'), s);
+  assert.deepEqual(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:0', projectId: '__unavailable__' }, 'n').assignments[2],
+    { id: 'n', personId: 'u1', weekId: 'w:0', projectId: '__unavailable__' });
+});
+
 test('moving an assignment onto the same slot merges it', () => {
   const s = {
     title: 'T', people: [{ id: 'u1', name: 'A' }, { id: 'u2', name: 'B' }], iterations: [{ id: 'w', startDate: '2026-01-05' }], projects: [],
@@ -244,6 +261,20 @@ test('adding or moving an assignment to a person or week no longer in the plan r
   assert.equal(withAssignmentMoved(s, 'a1', 'gone', 'w:1'), s);
   assert.equal(withAssignmentMoved(s, 'a1', 'u1', 'removed:0'), s);
   assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p' }, 'n').assignments.length, 2);
+});
+
+test('adding an assignment for a project no longer in the plan returns the same plan', () => {
+  const s = {
+    title: 'T', people: [{ id: 'u1', name: 'A' }], iterations: [{ id: 'w', startDate: '2026-01-05' }],
+    projects: [{ id: 'p', name: 'P', color: 'blue' }],
+    assignments: [{ id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' }],
+  } as unknown as PlanState;
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:0', projectId: 'deleted' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'deleted', milestoneId: 'm' }, 'n'), s);
+  for (const projectId of ['__pto__', '__fr__', '__unavailable__']) {
+    assert.deepEqual(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId }, 'n').assignments[1],
+      { id: 'n', personId: 'u1', weekId: 'w:1', projectId });
+  }
 });
 
 test('picker filter matches the "Untitled …" labels of blank names', () => {

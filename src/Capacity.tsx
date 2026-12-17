@@ -404,7 +404,7 @@ export function QuarterModal({
   const removedBufferAt = useRef<number | null>(null);
   /** Set by Install defaults, whose button unmounts once the buffers exist. */
   const installedDefaults = useRef(false);
-  /** Set by + Buffer, so the new row's label is focused with its default text selected. */
+  /** Set by Add buffer, so the new row's label is focused with its default text selected. */
   const addedBuffer = useRef(false);
   useEffect(() => {
     if (addedBuffer.current) {
@@ -552,9 +552,10 @@ export function QuarterModal({
                   addedBuffer.current = true;
                   addBuffer();
                 }}
+                aria-label="Add buffer"
                 className="inline-flex h-6 items-center gap-1 rounded-md bg-ink-100 px-2 text-[11px] font-medium text-ink-700 hover:bg-ink-200"
               >
-                + Buffer
+                <span aria-hidden="true">+</span> Buffer
               </button>
             </div>
 
@@ -753,7 +754,7 @@ export function PrioritizationTable({
           onClick={addInitiative}
           className="rounded bg-ink-100 px-1.5 py-0.5 font-semibold text-ink-700 hover:bg-ink-200"
         >
-          + Add project
+          <span aria-hidden="true">+</span> Add project
         </button>
         {descopedCount > 0 ? '.' : <>{' '}to start.</>}
         </span>
@@ -974,7 +975,7 @@ function InitiativeRow({
                 e.dataTransfer.effectAllowed = 'move';
                 onDragStart();
               }}
-              className="cursor-grab print:hidden text-ink-500 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing"
+              className="print:hidden -mx-[7px] -my-[5px] inline-flex h-6 w-6 shrink-0 cursor-grab items-center justify-center text-ink-500 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink-700 active:cursor-grabbing [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100"
             >
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden>
                 <g fill="currentColor">

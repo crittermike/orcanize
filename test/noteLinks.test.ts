@@ -45,3 +45,13 @@ test('findBareUrl ends at the first unmatched ) so adjacent parenthesized links 
   assert.equal(findBareUrl(s.slice(first!.end))?.href, 'https://example.org/b');
   assert.equal(findBareUrl(`https://example.com/a${')'.repeat(50000)}`)?.href, 'https://example.com/a');
 });
+
+test('links are found whatever the case of their scheme or www prefix', () => {
+  assert.deepEqual(findBareUrl('Https://example.com/a.'), { start: 0, end: 21, label: 'Https://example.com/a', href: 'Https://example.com/a' });
+  assert.equal(findBareUrl('see HTTPS://EXAMPLE.COM!')?.href, 'HTTPS://EXAMPLE.COM');
+  assert.deepEqual(findBareUrl('Www.example.com'), { start: 0, end: 15, label: 'Www.example.com', href: 'https://Www.example.com' });
+  assert.equal(findBareUrl(`(see ${wiki.replace('https', 'Https')})`)?.href, wiki.replace('https', 'Https'));
+  assert.equal(findMarkdownLink('[Spec](Https://example.com) x')?.href, 'Https://example.com');
+  assert.equal(findMarkdownLink('[Mail](MAILTO:a@b.co)')?.href, 'MAILTO:a@b.co');
+  assert.equal(findMarkdownLink('[a](JavaScript:alert(1))'), null);
+});

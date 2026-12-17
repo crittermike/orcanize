@@ -13,6 +13,7 @@ import { commitCustomEm, customEmText } from './emCustom';
 import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { isImeEnter } from './ime';
+import { localMidnight } from './scope';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
@@ -21,7 +22,7 @@ const fmtWk = (n: number): string => `${Math.round(n * 10) / 10}`;
 
 const fmtReleaseDate = (iso: string): string => {
   const [y, m, d] = iso.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
+  const date = localMidnight(y, m - 1, d);
   if (Number.isNaN(date.getTime())) return iso;
   const sameYear = y === new Date().getFullYear();
   return date.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
@@ -412,7 +413,7 @@ function MilestonesSection(props: {
         }}
         className="self-start rounded-md px-1.5 py-1 text-[12px] font-medium text-brand-600 dark:text-brand-300 transition hover:bg-brand-50"
       >
-        + Add milestone
+        <span aria-hidden="true">+</span> Add milestone
       </button>
     </div>
   );

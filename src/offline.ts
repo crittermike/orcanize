@@ -33,3 +33,23 @@ export function offlineWatcher(onChange: (offline: boolean) => void, delayMs = O
     dispose: clear,
   };
 }
+
+export type PresenceTone = 'live' | 'connecting' | 'offline';
+
+/**
+ * The toolbar connection pill. It follows the same debounced `offline` as the banner, so a brief
+ * blip reads "Connecting…" rather than flashing red, and a long outage stays "Offline" through retries.
+ */
+export function presenceLabel(conn: ConnState, peers: number, offline: boolean): { tone: PresenceTone; label: string; title: string } {
+  if (conn === 'open') {
+    return {
+      tone: 'live',
+      label: peers > 1 ? `${peers} live` : 'Live',
+      title: `${peers} ${peers === 1 ? 'person' : 'people'} on this plan`,
+    };
+  }
+  if (isDisconnected(conn) && !offline) {
+    return { tone: 'connecting', label: 'Connecting…', title: 'Connecting to live sync' };
+  }
+  return { tone: 'offline', label: 'Offline', title: 'Disconnected — changes will sync when reconnected' };
+}
