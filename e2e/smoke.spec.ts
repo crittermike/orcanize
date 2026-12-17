@@ -689,6 +689,68 @@ test('iteration header controls show at full opacity once the header is hovered,
   await touch.close();
 });
 
+test('iteration header controls are separate 24 × 24 px tap targets on a phone and stay 16 px for a mouse, in both orientations', async ({ page, request, browser }) => {
+  const state = {
+    title: 'Iteration targets',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2099-01-05' }, { id: 'i2', startDate: '2099-01-19' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration targets', state } })).json();
+  const controls = (p: typeof page) => [
+    p.getByRole('button', { name: 'Collapse iteration 1', exact: true }),
+    p.getByLabel('Iteration 1 start date', { exact: true }).locator('xpath=ancestor::label[1]'),
+    p.getByRole('button', { name: 'Duplicate iteration 1', exact: true }),
+    p.getByRole('button', { name: 'Remove iteration 1', exact: true }),
+  ];
+  const toWeeks = async (p: typeof page) => {
+    await p.getByRole('button', { name: 'More options' }).click();
+    await p.getByRole('button', { name: 'Weeks as rows' }).click();
+  };
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') await toWeeks(page);
+    for (const control of controls(page)) {
+      const box = (await control.boundingBox())!;
+      expect(box.width).toBe(16);
+      expect(box.height).toBe(16);
+    }
+  }
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } });
+  const phone = await touch.newPage();
+  await phone.goto(new URL(`/${slug}`, test.info().project.use.baseURL).toString());
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') await toWeeks(phone);
+    const boxes = [];
+    for (const control of controls(phone)) {
+      const box = (await control.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(24);
+      expect(box.height).toBeGreaterThanOrEqual(24);
+      boxes.push(box);
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapX <= 0.5 || overlapY <= 0.5).toBe(true);
+      }
+    }
+  }
+
+  await phone.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).tap();
+  await expect(phone.getByText('Duplicated iteration 1 as iteration 3')).toBeVisible();
+  await phone.getByRole('button', { name: 'Remove iteration 3', exact: true }).tap();
+  await expect(phone.getByText('Removed iteration 3')).toBeVisible();
+  const collapse = phone.getByRole('button', { name: 'Collapse iteration 1', exact: true });
+  await collapse.tap();
+  await expect(phone.getByRole('button', { name: 'Expand iteration 1', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await touch.close();
+});
+
 test('person Move buttons are at least 24 × 24 px tap targets on a phone, in both orientations', async ({ request, browser }) => {
   const state = {
     title: 'Move targets',
