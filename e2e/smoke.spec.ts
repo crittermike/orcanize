@@ -3222,7 +3222,7 @@ test('restoring a descoped project shows an undo toast', async ({ page, request 
   await expect(toast).toContainText('Restored Untitled project');
 });
 
-test('projects reorder by priority with the arrow keys on their handle', async ({ page, request }) => {
+test('projects reorder by priority with the arrow keys on their handle', async ({ page, request, browser }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keyboard priority' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();
   const project = (id: string, name: string, priority: number) => ({ id, name, color: 'blue', driId: null, priority });
@@ -3252,7 +3252,19 @@ test('projects reorder by priority with the arrow keys on their handle', async (
   const handle = page
     .locator('tr', { hasText: 'Alpha' })
     .getByRole('button', { name: 'Reorder Alpha (drag or use arrow keys)' });
+  await page.mouse.move(0, 0);
   await expect(handle).toHaveCSS('opacity', '0');
+  const box = await handle.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(24);
+  expect(box!.height).toBeGreaterThanOrEqual(24);
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+  const touchPage = await touch.newPage();
+  await touchPage.goto(new URL(`/${slug}`, page.url()).toString());
+  for (const name of ['Alpha', 'Bravo', 'Charlie']) {
+    await expect(touchPage.getByRole('button', { name: `Reorder ${name} (drag or use arrow keys)` })).toHaveCSS('opacity', '1');
+  }
+  await touch.close();
   await handle.focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
