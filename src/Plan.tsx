@@ -2908,7 +2908,7 @@ function Chart(props: {
                     <button
                       type="button"
                       onClick={() => props.duplicateIteration(iter.id)}
-                      title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
+                      title="Duplicate this iteration (copies its goal, week notes and assignments to a new iteration at the end)"
                       aria-label={`Duplicate iteration ${idx + 1}`}
                       className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                     >
@@ -4129,7 +4129,7 @@ function ChartTransposed(props: {
                   <button
                     type="button"
                     onClick={() => props.duplicateIteration(iter.id)}
-                    title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
+                    title="Duplicate this iteration (copies its goal, week notes and assignments to a new iteration at the end)"
                     aria-label={`Duplicate iteration ${iterIdx + 1}`}
                     className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                   >
@@ -4197,7 +4197,7 @@ function ChartTransposed(props: {
                 <button
                   type="button"
                   onClick={() => props.duplicateIteration(iter.id)}
-                  title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
+                  title="Duplicate this iteration (copies its goal, week notes and assignments to a new iteration at the end)"
                   aria-label={`Duplicate iteration ${iterIdx + 1}`}
                   className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                 >
