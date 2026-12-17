@@ -4629,6 +4629,31 @@ test('first responder work in a collapsed iteration uses the dark mode amber', a
   await expect(frSegment).toHaveCSS('background-color', 'rgb(59, 50, 34)');
 });
 
+for (const dark of [false, true]) {
+  test(`project pills in a collapsed iteration use the ${dark ? 'dark' : 'light'} project color in both orientations`, async ({ page, request }) => {
+    // A past iteration renders collapsed.
+    const state = {
+      title: 'Collapsed pills',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'pr1', name: 'Alpha', color: '#fecaca' }],
+      iterations: [{ id: 'i1', startDate: '2020-01-06' }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr1' }],
+    };
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    for (const transposed of [false, true]) {
+      const { slug } = await (await request.post('/api/plans', { data: { name: 'Collapsed pills', state } })).json();
+      await page.goto(`/${slug}`);
+      if (transposed) {
+        await page.getByRole('button', { name: 'More options' }).click();
+        await page.getByRole('button', { name: 'Weeks as rows' }).click();
+      }
+      const pill = page.locator('[data-collapsed-pill="pr1"]');
+      await expect(pill).toHaveCount(1);
+      await expect(pill).toHaveCSS('background-color', dark ? 'rgb(127, 29, 29)' : 'rgb(254, 202, 202)');
+    }
+  });
+}
+
 test('the extend preview of first responder work uses the dark mode amber', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
