@@ -3302,8 +3302,26 @@ function CollapsedIterationCell(props: {
   );
 }
 
-function TodayDot() {
-  return <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" title="This week" aria-hidden />;
+function TodayDot({ className = 'mr-1.5' }: { className?: string }) {
+  return <span className={className + ' inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle'} title="This week" aria-hidden />;
+}
+
+// The weeks-as-rows Week column is narrow on phones: keep each date whole and
+// allow a break only after the dash of a cross-month label ("Dec 28–" / "Jan 1").
+// The today dot tucks into the cell's left padding so a same-month label fits.
+function WeekColumnLabel({ label, today }: { label: string; today: boolean }) {
+  const dash = label.indexOf('–');
+  const head = label.slice(0, dash + 1);
+  const tail = label.slice(dash + 1);
+  const dot = today && <TodayDot className="-ml-1 mr-1" />;
+  if (dash < 0 || !tail.includes(' ')) return <span data-week-label className="whitespace-nowrap">{dot}{label}</span>;
+  return (
+    <span data-week-label>
+      <span className="whitespace-nowrap">{dot}{head}</span>
+      <wbr />
+      <span className="whitespace-nowrap">{tail}</span>
+    </span>
+  );
 }
 
 const RELEASE_TEXT: Record<TargetStatus, string> = {
@@ -4265,8 +4283,7 @@ function ChartTransposed(props: {
                       weekBg
                     }
                   >
-                    {w.id === props.currentWeekId && <TodayDot />}
-                    {w.label}
+                    <WeekColumnLabel label={w.label} today={w.id === props.currentWeekId} />
                     <WeekReleases releases={props.releasesByWeek[w.id]} when={w.label} maxWidth={WEEK_RELEASES_W} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {

@@ -6322,3 +6322,43 @@ test('capacity bar segments on a phone draw whole labels or none, and keep them 
   await expect.poll(async () => (await labels()).map(l => l.text)).toEqual(['Invoices2', 'Search1', 'Exports0.5', 'Exports0.5']);
   expect((await labels()).every(l => l.whole)).toBe(true);
 });
+
+test('weeks-as-rows week labels on a 375 px screen keep each date whole and break only after a cross-month dash', async ({ browser, request, baseURL }) => {
+  const iterations = Array.from({ length: 26 }, (_, i) => {
+    const d = new Date(2026, 11, 14 + i * 14);
+    return { id: `i${i}`, startDate: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+  });
+  const state = { title: 'Phone weeks', people: [{ id: 'p1', name: 'Ada' }], projects: [], iterations, assignments: [] };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone weeks', state } })).json();
+  const context = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
+  await page.goto(`${baseURL}/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const labels = page.locator('td [data-week-label]');
+  await expect(labels).toHaveCount(52);
+  await expect(page.locator('td[aria-current="date"] [data-week-label]')).toHaveText('Dec 14–18');
+
+  const layout = await labels.evaluateAll(els => els.map(el => {
+    const cell = el.closest('td')!;
+    const style = getComputedStyle(cell);
+    const content = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const parts = el.children.length ? [...el.querySelectorAll(':scope > span')] : [el];
+    return {
+      text: el.textContent,
+      cellWidth: cell.getBoundingClientRect().width,
+      lines: new Set(parts.map(p => Math.round(p.getBoundingClientRect().top))).size,
+      partLines: parts.map(p => p.getClientRects().length),
+      fits: parts.every(p => p.getBoundingClientRect().width <= content + 0.5),
+    };
+  }));
+  for (const l of layout) {
+    expect(l.partLines.every(n => n === 1), l.text!).toBe(true);
+    expect(l.fits, l.text!).toBe(true);
+    expect(l.cellWidth, l.text!).toBeLessThan(90);
+    if (!l.text!.slice(l.text!.indexOf('–') + 1).includes(' ')) expect(l.lines, l.text!).toBe(1);
+  }
+  expect(layout.find(l => l.text === 'Dec 28–Jan 1')).toBeTruthy();
+  await context.close();
+});
