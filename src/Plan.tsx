@@ -2533,8 +2533,15 @@ function useRunLayout(
   );
 }
 
+// Always shown on touch screens, including touch laptops that report `hover: hover`.
 const ITER_REVEAL =
-  'opacity-0 group-hover/iter:opacity-100 group-focus-within/iter:opacity-100 [@media(hover:none)]:opacity-100';
+  'opacity-0 group-hover/iter:opacity-100 group-focus-within/iter:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100';
+
+/** Iteration header controls: compact for a mouse, a 24 × 24 px tap target
+ *  that never shrinks to fit a narrow header on any touch screen, including
+ *  touch laptops whose mouse makes them report `hover: hover`. */
+const ITER_CONTROL_SIZE =
+  'h-4 w-4 [@media(hover:none)]:h-6 [@media(hover:none)]:w-6 [@media(hover:none)]:shrink-0 [@media(any-pointer:coarse)]:h-6 [@media(any-pointer:coarse)]:w-6 [@media(any-pointer:coarse)]:shrink-0';
 
 // The start-date input is invisible (stretched over the calendar icon), so its
 // label draws the keyboard focus ring.
@@ -2825,7 +2832,7 @@ function Chart(props: {
                       title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                       aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${idx + 1}`}
                       aria-expanded={!isCollapsed}
-                      className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
+                      className={'inline-flex items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_CONTROL_SIZE}
                     >
                       <Chevron open={!isCollapsed} />
                     </button>
@@ -2849,7 +2856,7 @@ function Chart(props: {
                       </span>
                     )}
                     <label
-                      className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
+                      className={'relative ml-0.5 inline-flex ' + ITER_CONTROL_SIZE + ' cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                       title={startDateTitle(iter.startDate)}
                     >
                       <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -2868,7 +2875,7 @@ function Chart(props: {
                       onClick={() => props.duplicateIteration(iter.id)}
                       title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
                       aria-label={`Duplicate iteration ${idx + 1}`}
-                      className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                      className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                     >
                       <DuplicateIcon />
                     </button>
@@ -2877,7 +2884,7 @@ function Chart(props: {
                       data-remove-iteration
                       title="Remove iteration"
                       aria-label={`Remove iteration ${idx + 1}`}
-                      className={'ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                      className={'ml-0.5 inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                     >
                       <span aria-hidden>×</span>
                     </button>
@@ -4029,7 +4036,7 @@ function ChartTransposed(props: {
                     title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                     aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
                     aria-expanded={!isCollapsed}
-                    className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
+                    className={'inline-flex items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_CONTROL_SIZE}
                   >
                     <Chevron open={!isCollapsed} />
                   </button>
@@ -4045,7 +4052,7 @@ function ChartTransposed(props: {
                 </div>
                 <div className="flex items-center gap-0.5">
                   <label
-                    className={'relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
+                    className={'relative inline-flex ' + ITER_CONTROL_SIZE + ' cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                     title={startDateTitle(iter.startDate)}
                   >
                     <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -4064,7 +4071,7 @@ function ChartTransposed(props: {
                     onClick={() => props.duplicateIteration(iter.id)}
                     title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
                     aria-label={`Duplicate iteration ${iterIdx + 1}`}
-                    className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                    className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                   >
                     <DuplicateIcon />
                   </button>
@@ -4073,7 +4080,7 @@ function ChartTransposed(props: {
                     data-remove-iteration
                     title="Remove iteration"
                     aria-label={`Remove iteration ${iterIdx + 1}`}
-                    className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                    className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                   >
                     <span aria-hidden>×</span>
                   </button>
@@ -4091,7 +4098,7 @@ function ChartTransposed(props: {
               </div>
             );
             const compactIterationControls = (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 [@media(hover:none)]:flex-wrap [@media(any-pointer:coarse)]:flex-wrap">
                 <button
                   type="button"
                   onClick={e => toggleIterationFromButton(iter.id, e)}
@@ -4099,7 +4106,7 @@ function ChartTransposed(props: {
                   title={isCollapsed ? 'Expand iteration' : 'Collapse iteration'}
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} iteration ${iterIdx + 1}`}
                   aria-expanded={!isCollapsed}
-                  className="inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50"
+                  className={'inline-flex items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_CONTROL_SIZE}
                 >
                   <Chevron open={!isCollapsed} />
                 </button>
@@ -4113,7 +4120,7 @@ function ChartTransposed(props: {
                   </span>
                 )}
                 <label
-                  className={'relative ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
+                  className={'relative ml-0.5 inline-flex ' + ITER_CONTROL_SIZE + ' cursor-pointer items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_DATE_FOCUS + ' ' + ITER_REVEAL}
                   title={startDateTitle(iter.startDate)}
                 >
                   <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -4132,7 +4139,7 @@ function ChartTransposed(props: {
                   onClick={() => props.duplicateIteration(iter.id)}
                   title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
                   aria-label={`Duplicate iteration ${iterIdx + 1}`}
-                  className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                  className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                 >
                   <DuplicateIcon />
                 </button>
@@ -4141,7 +4148,7 @@ function ChartTransposed(props: {
                   data-remove-iteration
                   title="Remove iteration"
                   aria-label={`Remove iteration ${iterIdx + 1}`}
-                  className={'inline-flex h-4 w-4 items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
+                  className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                 >
                   <span aria-hidden>×</span>
                 </button>

@@ -689,6 +689,127 @@ test('iteration header controls show at full opacity once the header is hovered,
   await touch.close();
 });
 
+test('iteration header controls are separate 24 × 24 px tap targets on a phone and stay 16 px for a mouse, in both orientations', async ({ page, request, browser }) => {
+  const state = {
+    title: 'Iteration targets',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2099-01-05' }, { id: 'i2', startDate: '2099-01-19' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Iteration targets', state } })).json();
+  const controls = (p: typeof page) => [
+    p.getByRole('button', { name: 'Collapse iteration 1', exact: true }),
+    p.getByLabel('Iteration 1 start date', { exact: true }).locator('xpath=ancestor::label[1]'),
+    p.getByRole('button', { name: 'Duplicate iteration 1', exact: true }),
+    p.getByRole('button', { name: 'Remove iteration 1', exact: true }),
+  ];
+  const toWeeks = async (p: typeof page) => {
+    await p.getByRole('button', { name: 'More options' }).click();
+    await p.getByRole('button', { name: 'Weeks as rows' }).click();
+  };
+
+  // A touch laptop with a mouse reports `hover: hover`, which Chromium can't
+  // emulate together with a coarse pointer, so check the CSS a coarse pointer
+  // gets: 24 px controls that don't shrink.
+  const coarsePointerStyles = (el: Element) => {
+    const styles: Record<string, string> = {};
+    const visit = (rules: CSSRuleList, coarse: boolean) => {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSMediaRule) visit(rule.cssRules, coarse || /any-pointer:\s*coarse/.test(rule.conditionText));
+        else if (rule instanceof CSSGroupingRule) visit(rule.cssRules, coarse);
+        else if (coarse && rule instanceof CSSStyleRule && el.matches(rule.selectorText)) {
+          for (const name of Array.from(rule.style)) styles[name] = rule.style.getPropertyValue(name);
+        }
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets)) {
+      if (!sheet.href || new URL(sheet.href).origin === location.origin) visit(sheet.cssRules, false);
+    }
+    return styles;
+  };
+  const expectCoarseTargets = async (targets: ReturnType<typeof page.locator>[]) => {
+    for (const control of targets) {
+      const styles = await control.evaluate(coarsePointerStyles);
+      expect(styles.width).toContain('* 6');
+      expect(styles.height).toContain('* 6');
+      expect(styles['flex-shrink']).toBe('0');
+    }
+  };
+  // Controls that appear on hover are always visible to a coarse pointer, so
+  // a tap never lands on an invisible Remove or Duplicate.
+  const expectCoarseVisible = async (targets: ReturnType<typeof page.locator>[]) => {
+    for (const control of targets) expect((await control.evaluate(coarsePointerStyles)).opacity).toBe('1');
+  };
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') await toWeeks(page);
+    for (const control of controls(page)) {
+      const box = (await control.boundingBox())!;
+      expect(box.width).toBe(16);
+      expect(box.height).toBe(16);
+    }
+    await expectCoarseTargets(controls(page));
+    await expectCoarseVisible(controls(page).slice(1));
+    await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
+    const expand = page.getByRole('button', { name: 'Expand iteration 1', exact: true });
+    await expectCoarseTargets([expand, ...controls(page).slice(1)]);
+    await expectCoarseVisible(controls(page).slice(1));
+    if (orientation === 'weeks') expect((await expand.locator('xpath=..').evaluate(coarsePointerStyles))['flex-wrap']).toBe('wrap');
+    await expand.click();
+  }
+
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } });
+  const phone = await touch.newPage();
+  await phone.goto(new URL(`/${slug}`, test.info().project.use.baseURL).toString());
+  const expectSeparateTargets = async (header: ReturnType<typeof page.locator>, targets: ReturnType<typeof page.locator>[]) => {
+    const cell = (await header.boundingBox())!;
+    const boxes = [];
+    for (const control of targets) {
+      const box = (await control.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(24);
+      expect(box.height).toBeGreaterThanOrEqual(24);
+      expect(box.x).toBeGreaterThanOrEqual(cell.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+      boxes.push(box);
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapX <= 0.5 || overlapY <= 0.5).toBe(true);
+      }
+    }
+  };
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') await toWeeks(phone);
+    const header = phone.locator('[data-iter-id="i1"]').first();
+    await expectSeparateTargets(header, controls(phone));
+
+    // The invisible date input fills the whole 24 px label, so a tap near its corner opens it.
+    const dateLabel = controls(phone)[1];
+    await dateLabel.tap({ position: { x: 2, y: 2 } });
+    await expect(phone.getByLabel('Iteration 1 start date', { exact: true })).toBeFocused();
+    await phone.getByLabel('Iteration 1 start date', { exact: true }).blur();
+
+    await phone.getByRole('button', { name: 'Duplicate iteration 1', exact: true }).tap();
+    await expect(phone.getByTestId('undo-toast')).toContainText('Duplicated iteration 1 as iteration 3');
+    await phone.getByRole('button', { name: 'Remove iteration 3', exact: true }).tap();
+    await expect(phone.getByTestId('undo-toast')).toContainText('Removed iteration 3');
+    await phone.getByRole('button', { name: 'Collapse iteration 1', exact: true }).tap();
+    const expand = phone.getByRole('button', { name: 'Expand iteration 1', exact: true });
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+
+    // A collapsed iteration's header keeps 24 px targets inside its column.
+    await expectSeparateTargets(header, [expand, ...controls(phone).slice(1)]);
+    await expand.tap();
+    await expect(phone.getByRole('button', { name: 'Collapse iteration 1', exact: true })).toBeVisible();
+  }
+  await touch.close();
+});
+
 test('person Move buttons are at least 24 × 24 px tap targets on a phone, in both orientations', async ({ request, browser }) => {
   const state = {
     title: 'Move targets',
