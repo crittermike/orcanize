@@ -17,6 +17,8 @@ const toISODate = (d: Date) =>
 export function describeRelease({ project, milestone, releaseDate, forecast }: ScheduledRelease, today: Date = new Date()) {
   const projectName = projectLabel(project);
   const name = milestone ? `${projectName} · ${milestoneLabel(milestone)}` : projectName;
+  // Visible text puts a milestone's own name first, so truncation cuts the project name instead.
+  const text = milestone ? `${milestoneLabel(milestone)} · ${projectName}` : projectName;
   const day = (iso: string) => parseISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   // "Mar 30–Apr 13", or "Mar 2–16" when both weeks are in the same month (like `finishCellText`).
   const rangeEnd = (from: string, to: string) =>
@@ -33,6 +35,8 @@ export function describeRelease({ project, milestone, releaseDate, forecast }: S
   const date = parseISODate(releaseDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   return {
     name,
+    /** Visible text in the week header and its "+N more" popover. */
+    text,
     finish: forecast?.finishWeek ? day(forecast.finishWeek) : null,
     date,
     kind,

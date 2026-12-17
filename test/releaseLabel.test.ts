@@ -73,3 +73,12 @@ test('tooltip gives the full milestone name, kind and date, then the forecast on
   );
   assert.equal(describeRelease({ key: 'p1', project, releaseDate: '2026-12-18' }, today).tooltip, 'Exports\nRelease Fri, Dec 18');
 });
+
+test('visible text puts a milestone name before its project, so truncation keeps it', () => {
+  const ms: ScheduledRelease = { key: 'p1:m1', project, milestone: { id: 'm1', name: 'Beta' }, releaseDate: '2026-12-18' };
+  assert.equal(describeRelease(ms, today).text, 'Beta · Exports');
+  assert.equal(describeRelease(ms, today).name, 'Exports · Beta');
+  assert.equal(describeRelease({ key: 'p1', project, releaseDate: '2026-12-18' }, today).text, 'Exports');
+  const blank: ScheduledRelease = { ...ms, milestone: { id: 'm1', name: ' ' } };
+  assert.equal(describeRelease(blank, today).text, 'Untitled milestone · Exports');
+});

@@ -4553,14 +4553,22 @@ test('week header releases name their kind and ship date in both orientations', 
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Releases', state } })).json();
   const releases = page.getByRole('list', { name: 'Releases' });
 
+  const release = releases.getByRole('button', { name: `Exports, Release ${shipDay}`, exact: true });
+  const milestone = releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true });
+  const checkMarks = async () => {
+    await expect(release).toHaveText('Exports');
+    await expect(release.locator('svg')).toHaveCount(1);
+    // A milestone shows the chips' ◆ and its own name first, so a truncated row still reads as the milestone.
+    await expect(milestone).toHaveText('◆Beta · Imports');
+    await expect(milestone.locator('svg')).toHaveCount(0);
+  };
+
   await page.goto(`/${slug}`);
-  await expect(releases.getByRole('button', { name: `Exports, Release ${shipDay}`, exact: true })).toBeVisible();
-  await expect(releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true })).toBeVisible();
+  await checkMarks();
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
-  await expect(releases.getByRole('button', { name: `Exports, Release ${shipDay}`, exact: true })).toBeVisible();
-  await expect(releases.getByRole('button', { name: `Imports · Beta, Milestone ships ${shipDay}`, exact: true })).toBeVisible();
+  await checkMarks();
 });
 
 test('a long release name truncates instead of widening its week cell', async ({ page, request }) => {

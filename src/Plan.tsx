@@ -3294,6 +3294,13 @@ function RocketIcon() {
   );
 }
 
+/** Marks a milestone ship date, like the ◆ on chart chips; project releases get the rocket. */
+function ReleaseIcon({ milestone }: { milestone: boolean }) {
+  return milestone
+    ? <span className="w-2.5 shrink-0 text-center leading-none opacity-70" aria-hidden>◆</span>
+    : <RocketIcon />;
+}
+
 /** A week's releases as plain text under its date, like events on a calendar.
  *  Past three, the rest fold into "+N more". */
 // Stacked release rows are 16 px tall; on touch screens each gets a 24 px tap target (WCAG 2.5.8).
@@ -3331,8 +3338,8 @@ function WeekReleases({ releases, when, center, maxWidth, onEdit }: {
                 (status ? RELEASE_TEXT[status] : 'text-ink-600')
               }
             >
-              <RocketIcon />
-              <span className="min-w-0 truncate">{d.name}</span>
+              <ReleaseIcon milestone={!!r.milestone} />
+              <span className="min-w-0 truncate">{d.text}</span>
               {status === 'late' && d.finish && <span className="shrink-0 tabular-nums">→ {d.finish}</span>}
             </button>
           </li>
@@ -3433,9 +3440,9 @@ function ReleasesPopover(props: {
             title={d.tooltip}
             className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-ink-100 focus-visible:bg-ink-100 focus-visible:outline-none"
           >
-            <span className={'mt-0.5 ' + (r.forecast ? RELEASE_TEXT[r.forecast.status] : 'text-ink-600')}><RocketIcon /></span>
+            <span className={'mt-0.5 ' + (r.forecast ? RELEASE_TEXT[r.forecast.status] : 'text-ink-600')}><ReleaseIcon milestone={!!r.milestone} /></span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12.5px] font-medium text-ink-800">{d.name}</span>
+              <span className="block truncate text-[12.5px] font-medium text-ink-800">{d.text}</span>
               <span className="block text-[11px] text-ink-500">
                 {d.date}{d.forecastText ? ` · ${d.forecastText}` : ''}
               </span>
