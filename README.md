@@ -25,7 +25,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Scope tracking for projects linked to GitHub issues: milestones, scope creep, and finish forecasts (optional; needs a GitHub token)
 - Per-week notes (with markdown) and a goal for each iteration
 - Undo (Ctrl/Cmd+Z) / redo (Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y) of this tab's own edits (not while typing in a field), keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone, iteration or Quarter setup buffer, duplicating an iteration, adding a past iteration, descoping or restoring a project, or clearing the chart
-- Copy markdown: a stakeholder summary of the plan (capacity, quarter setup, committed, milestones and descoped projects)
+- Copy markdown: a stakeholder summary of the plan (capacity, quarter setup, committed, milestones and descoped projects, each project with its DRI)
 - Download release calendar (.ics): project and milestone ship dates as all-day calendar events
 - Download allocation (.csv): who works on what each week as a spreadsheet, one row per person and one column per week
 - Start next quarter: a new plan with the same people, projects and quarter setup, an empty chart, and iterations starting the Monday after the current plan's last one ends
