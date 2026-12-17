@@ -2502,6 +2502,45 @@ for (const dark of [false, true]) {
   });
 }
 
+test('the empty capacity bars message stays inside its bar on a narrow screen', async ({ page, request }) => {
+  const state = {
+    title: 'Narrow empty bars',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', priority: 1 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow empty bars', state } })).json();
+  const messages = {
+    Estimate: 'Set up the quarter to see capacity, then estimate projects.',
+    Actual: 'Nothing planned yet. Drag projects onto the chart above.',
+  };
+  for (const dark of [false, true]) {
+    for (const width of [375, 768]) {
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto(`/${slug}`);
+      await page.evaluate((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+      await page.reload();
+      const boxes = [];
+      for (const [label, text] of Object.entries(messages)) {
+        const bar = page.locator(`[aria-label^="${label}:"]`);
+        const message = bar.getByText(text);
+        await expect(message).toBeVisible();
+        const size = await bar.evaluate(el => ({ client: el.clientHeight, scroll: el.scrollHeight }));
+        expect(size.scroll, `${label} bar at ${width}px`).toBeLessThanOrEqual(size.client);
+        if (width >= 640) expect(size.client).toBe(36);
+        const barBox = (await bar.boundingBox())!;
+        const textBox = (await message.boundingBox())!;
+        expect(textBox.y).toBeGreaterThanOrEqual(barBox.y);
+        expect(textBox.y + textBox.height).toBeLessThanOrEqual(barBox.y + barBox.height);
+        await expect(bar).toHaveAccessibleDescription(text);
+        boxes.push(barBox);
+      }
+      expect(boxes[0].y + boxes[0].height).toBeLessThanOrEqual(boxes[1].y);
+    }
+  }
+});
+
 for (const dark of [false, true]) {
   test(`over-capacity Estimate bar segments stay readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {

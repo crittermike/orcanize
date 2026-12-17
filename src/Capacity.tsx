@@ -125,7 +125,7 @@ function BarRow({
         tabIndex={onClick ? 0 : undefined}
         aria-label={barLabel}
         aria-describedby={breakdownId}
-        className={'relative h-9 flex-1 overflow-visible rounded-lg bg-ink-100' + (onClick ? ' cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600' : '')}
+        className={'relative min-h-9 flex-1 overflow-visible rounded-lg bg-ink-100' + (onClick ? ' cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600' : '')}
         onMouseLeave={handleBarLeave}
         onClick={onClick}
         onKeyDown={onClick ? e => {
@@ -208,7 +208,8 @@ function BarRow({
           </div>
         )}
         {segments.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-600">
+          // In flow, not absolute, so the bar grows when the message wraps on a narrow screen.
+          <div className="flex min-h-9 items-center justify-center px-2 py-1 text-center text-[11px] leading-tight text-ink-600">
             {emptyMessage}
           </div>
         )}
