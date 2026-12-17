@@ -221,6 +221,23 @@ test('adding or moving an assignment that changes nothing returns the same plan'
     [{ id: 'a1', personId: 'u2', weekId: 'w:1', projectId: 'p' }]);
 });
 
+test('an N/A person-week rejects a new project assignment but still accepts N/A', () => {
+  const s = {
+    title: 'T', people: [{ id: 'u1', name: 'A' }], iterations: [{ id: 'w', startDate: '2026-01-05' }],
+    projects: [{ id: 'p', name: 'P', color: 'blue', milestones: [{ id: 'm', name: 'M' }] }],
+    assignments: [
+      { id: 'a1', personId: 'u1', weekId: 'w:0', projectId: 'p' },
+      { id: 'na', personId: 'u1', weekId: 'w:1', projectId: '__unavailable__' },
+    ],
+  } as unknown as PlanState;
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: 'p', milestoneId: 'm' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: '__pto__' }, 'n'), s);
+  assert.equal(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:1', projectId: '__unavailable__' }, 'n'), s);
+  assert.deepEqual(withAssignmentAdded(s, { personId: 'u1', weekId: 'w:0', projectId: '__unavailable__' }, 'n').assignments[2],
+    { id: 'n', personId: 'u1', weekId: 'w:0', projectId: '__unavailable__' });
+});
+
 test('moving an assignment onto the same slot merges it', () => {
   const s = {
     title: 'T', people: [{ id: 'u1', name: 'A' }, { id: 'u2', name: 'B' }], iterations: [{ id: 'w', startDate: '2026-01-05' }], projects: [],
