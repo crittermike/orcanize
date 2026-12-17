@@ -192,8 +192,10 @@ body {
 .collapsed-pill {
   background: var(--cc, #888);
 }
+@media screen {
 .dark .collapsed-pill {
   background: var(--cc-dark, #334155);
+}
 }
 
 /* Diagonal-stripe patterns (PTO / unavailable / N/A) */
