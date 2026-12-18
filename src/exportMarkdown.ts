@@ -77,9 +77,9 @@ export function exportPlanMarkdown(
     lines.push('| # | Project | DRI | EM est | EM planned | Release date | Notes |');
     lines.push('|---|---------|-----|-------:|-----------:|--------------|-------|');
     activeInitiatives.forEach((p, i) => {
-      const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
+      const est = p.estimateEM != null ? fmtNum(p.estimateEM, 2) : '—';
       const plannedEMVal = plannedEMByProject[p.id] ?? 0;
-      const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal) : '0';
+      const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal, 2) : '0';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
       lines.push(`| ${i + 1} | ${projectName(p)} | ${driName(state, p)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
@@ -106,7 +106,7 @@ export function exportPlanMarkdown(
     lines.push('| # | Project | DRI | EM est | Release date | Notes |');
     lines.push('|---|---------|-----|-------:|--------------|-------|');
     descopedInitiatives.forEach((p, i) => {
-      const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
+      const est = p.estimateEM != null ? fmtNum(p.estimateEM, 2) : '—';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
       lines.push(`| ${i + 1} | ${projectName(p)} | ${driName(state, p)} | ${est} | ${releaseDate} | ${notes} |`);

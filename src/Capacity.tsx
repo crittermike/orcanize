@@ -931,22 +931,22 @@ function InitiativeRow({
   let emBadgeText = '—';
   let emBadgeTitle = 'Click to set estimate';
   if (est != null) {
-    emBadgeText = plannedEM > 0.01 ? `${fmtNum(plannedEM)} / ${fmtNum(est)}` : fmtNum(est);
+    emBadgeText = plannedEM > 0.01 ? `${fmtNum(plannedEM, 2)} / ${fmtNum(est, 2)}` : fmtNum(est, 2);
     emBadgeClass = 'border-ink-200 dark:border-ink-400 dark:hover:border-ink-500 bg-white text-ink-800 font-semibold';
     if (plannedEM > est + 0.01) emBadgeClass = 'border-rose-200 bg-rose-50 text-rose-700 font-semibold';
     else if (Math.abs(plannedEM - est) <= 0.01 && plannedEM > 0) emBadgeClass = 'border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold';
-    emBadgeTitle = `Estimated ${fmtNum(est)} EM · planned ${fmtNum(plannedEM)} EM — click to edit`;
+    emBadgeTitle = `Estimated ${fmtNum(est, 2)} EM · planned ${fmtNum(plannedEM, 2)} EM — click to edit`;
   } else if (plannedEM > 0.01) {
-    emBadgeText = `${fmtNum(plannedEM)} / —`;
+    emBadgeText = `${fmtNum(plannedEM, 2)} / —`;
     emBadgeClass = 'border-ink-200 dark:border-ink-400 dark:hover:border-ink-500 bg-white text-ink-600';
-    emBadgeTitle = `Planned ${fmtNum(plannedEM)} EM, no estimate — click to set`;
+    emBadgeTitle = `Planned ${fmtNum(plannedEM, 2)} EM, no estimate — click to set`;
   }
 
   const label = projectLabel(project);
   // Starts with the badge's visible text (WCAG 2.5.3 Label in Name), so speech input can target it.
   const emLabel =
-    `${emBadgeText} EM: ${est != null ? `estimate for ${label}, ${fmtNum(est)} EM` : `no estimate for ${label}`}` +
-    (plannedEM > 0.01 ? `, ${fmtNum(plannedEM)} EM planned` : '');
+    `${emBadgeText} EM: ${est != null ? `estimate for ${label}, ${fmtNum(est, 2)} EM` : `no estimate for ${label}`}` +
+    (plannedEM > 0.01 ? `, ${fmtNum(plannedEM, 2)} EM planned` : '');
 
   const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>) => {
     if (!e.dataTransfer.types.includes('application/x-reorder-project')) return;
@@ -1218,7 +1218,7 @@ export function DescopedDrawer({
               >
                 <span className="min-w-0 truncate text-[13px] text-ink-600 line-through">{projectLabel(p)}</span>
                 {p.estimateEM != null && (
-                  <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM)} EM</span>
+                  <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM, 2)} EM</span>
                 )}
               </button>
               <button

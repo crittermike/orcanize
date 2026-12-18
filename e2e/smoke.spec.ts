@@ -3462,7 +3462,7 @@ test("the Projects panel's estimate badge's accessible name starts with its visi
     projects: [
       { id: 'w', name: 'Exports', color: 'blue', priority: 1 },
       { id: 'x', name: 'Imports', color: 'green', priority: 2 },
-      { id: 'y', name: 'Search', color: 'red', priority: 3, estimateEM: 2 },
+      { id: 'y', name: 'Search', color: 'red', priority: 3, estimateEM: 0.25 },
       { id: 'z', name: 'Billing', color: 'amber', priority: 4, estimateEM: 2 },
     ],
     iterations: [{ id: 'i1', startDate: '2026-01-05' }],
@@ -3477,9 +3477,9 @@ test("the Projects panel's estimate badge's accessible name starts with its visi
   // No estimate, planned with no estimate, estimate only, planned / estimate.
   const expected: Array<[string, string]> = [
     ['Exports', '— EM: no estimate for Exports'],
-    ['Imports', '0.3 / — EM: no estimate for Imports, 0.3 EM planned'],
-    ['Search', '2 EM: estimate for Search, 2 EM'],
-    ['Billing', '0.3 / 2 EM: estimate for Billing, 2 EM, 0.3 EM planned'],
+    ['Imports', '0.25 / — EM: no estimate for Imports, 0.25 EM planned'],
+    ['Search', '0.25 EM: estimate for Search, 0.25 EM'],
+    ['Billing', '0.25 / 2 EM: estimate for Billing, 2 EM, 0.25 EM planned'],
   ];
   for (const [project, name] of expected) {
     const badge = page.locator('tr', { hasText: project }).getByRole('button', { name, exact: true });

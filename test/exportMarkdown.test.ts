@@ -158,6 +158,20 @@ test('committed rows use planned weeks / WEEKS_PER_EM, dash for missing estimate
   assert.ok(!md.includes('_None yet._'));
 });
 
+test('project estimates and planned EM keep two decimals, like the editor shows them', () => {
+  const a = project('a', { estimateEM: 0.25 });
+  const d = project('d', { estimateEM: 1.75, descoped: true });
+  const s = state({
+    projects: [a, d],
+    iterations: [{ id: 'it1', startDate: '2026-07-06' }],
+    assignments: [{ id: 'x1', personId: 'p1', weekId: 'it1:0', projectId: 'a' }],
+  });
+  const md = exportOf(s, [a], [d]);
+  assert.ok(md.includes('| 1 | Project a | — | 0.25 | 0.25 | — |  |'));
+  assert.ok(md.includes('| 1 | Project d | — | 1.75 | — |  |'));
+  assert.match(md, /\*\*Committed:\*\* 0\.3 EM/);
+});
+
 test('milestones and descoped sections appear only when they have rows', () => {
   const a = project('a', {
     milestones: [
