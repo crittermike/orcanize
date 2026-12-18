@@ -6155,6 +6155,29 @@ test("the undo toast's Undo keeps keyboard focus on the page", async ({ page, re
   await expect(toolbarUndo).toBeFocused();
 });
 
+test('toolbar Undo and Redo keep keyboard focus when their stack runs out', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Toolbar focus' } })).json();
+  await page.goto(`/${slug}`);
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  await expect(names.first()).toHaveValue('Person 1');
+  const count = await names.count();
+  const toolbarUndo = page.getByRole('banner').getByRole('button', { name: 'Undo', exact: true });
+  const toolbarRedo = page.getByRole('banner').getByRole('button', { name: 'Redo', exact: true });
+
+  await page.getByRole('button', { name: 'Add person' }).first().click();
+  await expect(names).toHaveCount(count + 1);
+  await toolbarUndo.focus();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(count);
+  await expect(toolbarUndo).toBeDisabled();
+  await expect(toolbarRedo).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(count + 1);
+  await expect(toolbarRedo).toBeDisabled();
+  await expect(toolbarUndo).toBeFocused();
+});
+
 test('first responder work in a collapsed iteration uses the dark mode amber', async ({ page, request }) => {
   // A past iteration renders collapsed.
   const state = {

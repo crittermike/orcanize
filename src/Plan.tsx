@@ -538,6 +538,16 @@ function PlanView({
   const redoStackRef = useRef<UndoEntry[]>([]);
   const [undoLen, setUndoLen] = useState(0);
   const [redoLen, setRedoLen] = useState(0);
+  const toolbarUndoRef = useRef<HTMLButtonElement>(null);
+  const toolbarRedoRef = useRef<HTMLButtonElement>(null);
+  // A focused toolbar Undo / Redo that empties its stack is disabled, which drops focus to the
+  // page; focus moves to the other button instead.
+  const toolbarFocusAfterRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const target = toolbarFocusAfterRef.current;
+    toolbarFocusAfterRef.current = null;
+    if (target?.isConnected && !target.disabled) target.focus();
+  }, [undoLen, redoLen]);
   // Undo reverts only this tab's edits: local updates are recorded into the open entry
   // (the one started this tick, else the focused text field's), and undo/redo merge the
   // entry's change onto the current plan, so collaborators' edits made since are kept.
@@ -591,6 +601,7 @@ function PlanView({
       Object.assign(redoEntry, { before: next, after: s });
       return next;
     });
+    if (stack.length === 0 && document.activeElement === toolbarUndoRef.current) toolbarFocusAfterRef.current = toolbarRedoRef.current;
     setUndoLen(stack.length);
     setRedoLen(redoStackRef.current.length);
   }, [setPlanState]);
@@ -606,6 +617,7 @@ function PlanView({
       Object.assign(undoEntry, { before: s, after: next });
       return next;
     });
+    if (stack.length === 0 && document.activeElement === toolbarRedoRef.current) toolbarFocusAfterRef.current = toolbarUndoRef.current;
     setUndoLen(undoStackRef.current.length);
     setRedoLen(stack.length);
   }, [setPlanState]);
@@ -641,8 +653,6 @@ function PlanView({
     setNoticeStatus(prev => offline ? repeatSafeStatus(prev, OFFLINE_MESSAGE) : clearedStatus(prev, OFFLINE_MESSAGE));
   }, [offline]);
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
-  const toolbarUndoRef = useRef<HTMLButtonElement>(null);
-  const toolbarRedoRef = useRef<HTMLButtonElement>(null);
   // Where focus goes once the toast, and its focused Undo button, unmount.
   const toastFocusReturnRef = useRef<{ from: HTMLElement | null } | null>(null);
   const undoFromToast = (focusReturn?: { from: HTMLElement | null }) => {
