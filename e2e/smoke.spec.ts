@@ -3521,11 +3521,11 @@ for (const dark of [false, true]) {
     };
 
     await page.goto(`/${slug}`);
-    await hoverRatio(page.getByRole('link', { name: 'Open link for Exports' }));
+    await hoverRatio(page.getByRole('link', { name: 'Open Exports link' }));
 
     await page.goto(`/${slug}/p/x`);
-    await hoverRatio(page.getByRole('link', { name: 'Open project URL' }));
-    await hoverRatio(page.getByRole('link', { name: 'Open Beta link' }));
+    await hoverRatio(page.getByRole('dialog').getByRole('link', { name: 'Open Exports link' }));
+    await hoverRatio(page.getByRole('dialog').getByRole('link', { name: 'Open Beta link' }));
   });
 }
 
@@ -4581,7 +4581,7 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
   await page.getByRole('button', { name: 'Milestoned', exact: true }).click();
   await expect(page.getByRole('dialog').locator('a[href="https://example.com/project"]')).toHaveCount(1);
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'URL', exact: true })).toHaveValue('https://example.com/project');
-  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open project URL', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open Milestoned link', exact: true })).toBeVisible();
   await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
 });
 
