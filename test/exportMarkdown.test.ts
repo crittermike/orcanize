@@ -66,6 +66,15 @@ test('configured quarter keeps the capacity and gap line', () => {
   assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 3 EM  ·  **Committed:** 6 EM  ·  **Gap:** -3 EM');
 });
 
+test('the Committed total keeps two decimals, like the rows it sums', () => {
+  const p = project('p1', { estimateEM: 0.25 });
+  const s = state({
+    projects: [p],
+    quarter: { engineers: 2, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] },
+  });
+  assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 6 EM  ·  **Committed:** 0.25 EM  ·  **Gap:** +5.8 EM');
+});
+
 test('a tiny non-zero gap exports as <0.1 with its sign, never 0 or +0', () => {
   const quarter = {
     engineers: 2,
@@ -169,7 +178,7 @@ test('project estimates and planned EM keep two decimals, like the editor shows 
   const md = exportOf(s, [a], [d]);
   assert.ok(md.includes('| 1 | Project a | — | 0.25 | 0.25 | — |  |'));
   assert.ok(md.includes('| 1 | Project d | — | 1.75 | — |  |'));
-  assert.match(md, /\*\*Committed:\*\* 0\.3 EM/);
+  assert.match(md, /\*\*Committed:\*\* 0\.25 EM/);
 });
 
 test('milestones and descoped sections appear only when they have rows', () => {

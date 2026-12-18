@@ -41,9 +41,9 @@ export function exportPlanMarkdown(
   // Without a quarter, capacity is unknown rather than zero, so there's no gap to report.
   lines.push(
     hasConfiguredQuarter
-      ? `**Capacity:** ${fmtNum(capacityEM, 1)} EM  ·  **Committed:** ${fmtNum(demandEM, 1)} EM  ·  ` +
+      ? `**Capacity:** ${fmtNum(capacityEM, 1)} EM  ·  **Committed:** ${fmtNum(demandEM, 2)} EM  ·  ` +
           `**Gap:** ${gap < 0 ? '-' : '+'}${fmtGap(gap)} EM`
-      : `**Capacity:** not set up  ·  **Committed:** ${fmtNum(demandEM, 1)} EM`,
+      : `**Capacity:** not set up  ·  **Committed:** ${fmtNum(demandEM, 2)} EM`,
   );
   lines.push('');
 

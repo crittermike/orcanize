@@ -121,7 +121,7 @@ function BarRow({
 
   const breakdownId = useId();
   const barLabel =
-    `${label}: ${fmtNum(total, 1)} EM` +
+    `${label}: ${fmtNum(total, 2)} EM` +
     (hasConfiguredQuarter ? ` of ${fmtNum(capacity, 1)} EM capacity` : '') +
     (onClick ? '. Edit the quarter' : '');
 
@@ -1194,7 +1194,7 @@ export function DescopedDrawer({
           {descoped.length}
         </span>
         {descopedEM > 0 && (
-          <span className="text-[12px] text-ink-500">≈ {fmtNum(descopedEM, 1)} EM cut</span>
+          <span className="text-[12px] text-ink-500">≈ {fmtNum(descopedEM, 2)} EM cut</span>
         )}
         <span className="flex-1" />
         <span className="text-[12px] text-ink-500">{open ? 'Hide' : 'Show'}</span>
