@@ -103,6 +103,13 @@ test('configured quarter lists setup, first-responder weeks only when > 0, and b
   assert.ok(!noFR.includes('- Buffers:'));
 });
 
+test('engineers keep quarter steps like 2.25 instead of rounding to one decimal', () => {
+  const quarter = { weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] };
+  assert.match(exportOf(state({ quarter: { ...quarter, engineers: 2.25 } })), /- Engineers: 2\.25\n/);
+  assert.match(exportOf(state({ quarter: { ...quarter, engineers: 2.5 } })), /- Engineers: 2\.5\n/);
+  assert.match(exportOf(state({ quarter: { ...quarter, engineers: 2 } })), /- Engineers: 2\n/);
+});
+
 test('buffers use the Quarter setup row names: blank labels fall back, padding is trimmed', () => {
   const quarter = {
     engineers: 4,
