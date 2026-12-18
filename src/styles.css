@@ -175,7 +175,8 @@ body {
 
 /* Project chip tinting — uses --cc (light bg) and --cc-dark (dark bg)
  * set per-chip via inline style. Each project color has a hand-picked
- * dark-mode equivalent so chips stay clearly distinct in both modes. */
+ * dark-mode equivalent so chips stay clearly distinct in both modes; a custom
+ * color keeps itself, with --cc-dark-ink (darkInkFor) as its readable text. */
 .chip-tint {
   background: color-mix(in srgb, var(--cc, #888) 55%, #ffffff);
   color: #1e293b;
@@ -183,7 +184,7 @@ body {
 }
 .dark .chip-tint {
   background: var(--cc-dark, #334155);
-  color: #f1f5f9;
+  color: var(--cc-dark-ink, #f1f5f9);
   border-color: color-mix(in srgb, var(--cc-dark, #334155) 70%, #f1f5f9);
 }
 

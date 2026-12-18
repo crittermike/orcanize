@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, colorName, darkBgFor, fillVars, inkFor, nextProjectColor } from '../src/palette.ts';
+import { COLORS, colorName, darkBgFor, darkInkFor, fillVars, inkFor, nextProjectColor } from '../src/palette.ts';
 
 test('inkFor and darkBgFor return the paired colors for a palette color', () => {
   assert.equal(inkFor('#fecaca'), '#7f1d1d');
@@ -57,4 +57,38 @@ test('fillVars keeps a custom color and its ink in dark mode', () => {
     '--cc-dark': '#ffeeaa',
     '--cc-dark-ink': '#1e293b',
   });
+});
+
+test('darkInkFor keeps light text on palette dark colors', () => {
+  for (const c of COLORS) assert.equal(darkInkFor(c.toUpperCase()), '#f1f5f9');
+});
+
+test('darkInkFor picks dark text on a light custom color and light text on a dark one', () => {
+  assert.equal(darkInkFor('#93c5fd'), '#1e293b');
+  assert.equal(darkInkFor('#FFF'), '#1e293b');
+  assert.equal(darkInkFor('#123456'), '#f1f5f9');
+  assert.equal(darkInkFor('#000'), '#f1f5f9');
+});
+
+test('darkInkFor reads #rgba, #rrggbbaa and rgb() colors', () => {
+  assert.equal(darkInkFor('#ffffffff'), '#1e293b');
+  assert.equal(darkInkFor('#000f'), '#f1f5f9');
+  assert.equal(darkInkFor('rgb(255, 255, 255)'), '#1e293b');
+  assert.equal(darkInkFor('rgba(100% 100% 100% / 0.5)'), '#1e293b');
+  assert.equal(darkInkFor('rgb(1, 2, 3)'), '#f1f5f9');
+});
+
+test('darkInkFor uses black or white on a mid-tone custom color', () => {
+  assert.equal(darkInkFor('#808080'), '#000000');
+  assert.equal(darkInkFor('#727272'), '#ffffff');
+  assert.equal(darkInkFor('#6f6f6f'), '#f1f5f9');
+});
+
+test('darkInkFor falls back to inkFor for a custom color it cannot parse', () => {
+  assert.equal(darkInkFor('white'), '#1e293b');
+  assert.equal(darkInkFor('rgb(nope)'), '#1e293b');
+});
+
+test('fillVars gives a dark custom color light ink in dark mode', () => {
+  assert.equal(fillVars('#123456')['--cc-dark-ink'], '#f1f5f9');
 });

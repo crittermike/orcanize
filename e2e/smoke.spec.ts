@@ -3397,6 +3397,37 @@ for (const dark of [false, true]) {
   });
 }
 
+test('chart chips for custom project colors keep readable text in dark mode', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Custom colors',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pl', name: 'Sky', color: '#93c5fd' },
+      { id: 'pd', name: 'Navy', color: '#123456' },
+      { id: 'pr', name: 'Rose', color: '#fecaca' },
+    ],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pl' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pd' },
+      { id: 'a3', personId: 'p1', weekId: 'i1:1', projectId: 'pr' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Custom colors', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  await page.goto(`/${slug}`);
+  const colors = { Sky: ['rgb(147, 197, 253)', 'rgb(30, 41, 59)'], Navy: ['rgb(18, 52, 86)', 'rgb(241, 245, 249)'], Rose: ['rgb(127, 29, 29)', 'rgb(241, 245, 249)'] };
+  for (const [name, [background, text]] of Object.entries(colors)) {
+    const chip = page.locator('.chip-tint', { hasText: name }).first();
+    await expect(chip).toHaveCSS('background-color', background);
+    await expect(chip).toHaveCSS('color', text);
+    expect((await chip.getByText(name, { exact: true }).evaluate(contrast)).ratio, name).toBeGreaterThan(4.5);
+  }
+});
+
 for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {

@@ -47,7 +47,7 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
 import { completeDateInput, currentWeekId as findCurrentWeekId, shiftedDay, startDateTitle, withIterationStart } from './weeks';
 import { useToday } from './useToday';
-import { darkBgFor, inkFor, nextProjectColor } from './palette';
+import { darkBgFor, darkInkFor, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { fmtReleaseDate } from './releaseDate';
@@ -4580,6 +4580,7 @@ function Cell(props: {
                 : ({
                     ['--cc' as string]: props.extendPreviewProject.color,
                     ['--cc-dark' as string]: darkBgFor(props.extendPreviewProject.color),
+                    ['--cc-dark-ink' as string]: darkInkFor(props.extendPreviewProject.color),
                     // .chip-tint sets its own border color; keep the preview's brand dashed border.
                     borderColor: 'color-mix(in srgb, var(--color-brand-500) 70%, transparent)',
                   } as React.CSSProperties)
@@ -4770,6 +4771,7 @@ function AssignChip(props: {
         ...runStyle,
         ['--cc' as string]: project.color,
         ['--cc-dark' as string]: darkBgFor(project.color),
+        ['--cc-dark-ink' as string]: darkInkFor(project.color),
       } as React.CSSProperties);
   const mutedStyle: React.CSSProperties = props.muted
     ? { ...chipStyle, filter: 'saturate(0.55)', opacity: 0.72 }
