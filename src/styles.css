@@ -140,6 +140,21 @@ body {
 }
 }
 
+/* Dark mode: ink-200 is nearly the field's own color, so form fields drawn
+ * with border-ink-200 (inputs, selects, textareas, and .form-field wrappers)
+ * get ink-400 (3:1 on the dark surface), and ink-500 on hover. In the
+ * utilities layer with low specificity, so focus:/! border classes still win. */
+@layer utilities {
+  :where(.dark) :where(input, select, textarea, .form-field).border-ink-200 {
+    border-color: var(--color-ink-400);
+  }
+  @media (hover: hover) {
+    :where(.dark) :where(input, select, textarea, .form-field).hover\:border-ink-300:hover:not(:focus, :focus-within) {
+      border-color: var(--color-ink-500);
+    }
+  }
+}
+
 ::selection { background: var(--color-brand-200); color: var(--color-ink-900); }
 
 /* Animations */
@@ -173,7 +188,8 @@ body {
 
 /* Project chip tinting — uses --cc (light bg) and --cc-dark (dark bg)
  * set per-chip via inline style. Each project color has a hand-picked
- * dark-mode equivalent so chips stay clearly distinct in both modes. */
+ * dark-mode equivalent so chips stay clearly distinct in both modes; a custom
+ * color keeps itself, with --cc-dark-ink (darkInkFor) as its readable text. */
 .chip-tint {
   background: color-mix(in srgb, var(--cc, #888) 55%, #ffffff);
   color: #1e293b;
@@ -182,7 +198,7 @@ body {
 @media screen {
 .dark .chip-tint {
   background: var(--cc-dark, #334155);
-  color: #f1f5f9;
+  color: var(--cc-dark-ink, #f1f5f9);
   border-color: color-mix(in srgb, var(--cc-dark, #334155) 70%, #f1f5f9);
 }
 }
@@ -196,6 +212,26 @@ body {
 .dark .collapsed-pill {
   background: var(--cc-dark, #334155);
 }
+}
+
+/* Solid project color fills (capacity bar segments, Projects table chips):
+ * the plain project color in light mode, the chart chips' dark color in dark
+ * mode. Vars come from fillVars() in src/palette.ts. */
+.palette-fill {
+  background-color: var(--cc, #888);
+  color: var(--cc-ink, #1e293b);
+}
+.dark .palette-fill {
+  background-color: var(--cc-dark, #334155);
+  color: var(--cc-dark-ink, #f1f5f9);
+}
+/* Over capacity: stripes on the background only, lighter in light mode and
+ * darker in dark mode, so the ink keeps its contrast. */
+.palette-fill-over {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.6) 0 4px, transparent 4px 8px);
+}
+.dark .palette-fill-over {
+  background-image: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.3) 0 4px, transparent 4px 8px);
 }
 
 /* Diagonal-stripe patterns (PTO / unavailable / N/A) */

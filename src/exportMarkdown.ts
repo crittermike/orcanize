@@ -1,5 +1,6 @@
-import { bufferRowNames, fmtNum, type CapacityInfo } from './capacityShared.ts';
+import { bufferRowNames, fmtGap, fmtNum, type CapacityInfo } from './capacityShared.ts';
 import { milestoneLabel } from './milestones.ts';
+import { personLabel } from './personLabel.ts';
 import { planLabel } from './planName.ts';
 import type { PlanState, Project } from './types.ts';
 
@@ -8,8 +9,20 @@ export function escapeMd(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, ' ');
 }
 
+/** Escape a name (project, milestone, buffer, plan title) so GitHub shows it as typed: Markdown inline
+ *  punctuation, HTML tag brackets and entity ampersands are backslash-escaped, line endings become spaces. */
+export function escapeMdText(s: string): string {
+  return s.replace(/[\\`*_[\]<>#~|&]/g, '\\$&').replace(/\r\n|\r|\n/g, ' ');
+}
+
 function projectName(p: Project): string {
-  return escapeMd(p.name.trim() ? p.name : 'Untitled project');
+  return escapeMdText(p.name.trim() ? p.name : 'Untitled project');
+}
+
+/** The project's DRI cell: the person's name, or — without a DRI (or one no longer in the plan). */
+function driName(state: PlanState, p: Project): string {
+  const dri = p.driId ? state.people.find((person) => person.id === p.driId) : undefined;
+  return dri ? escapeMdText(personLabel(dri)) : '—';
 }
 
 /** Render the plan as Markdown: capacity line, quarter setup, and the
@@ -22,14 +35,14 @@ export function exportPlanMarkdown(
 ): string {
   const { quarter, capacityEM, demandEM, gap, hasConfiguredQuarter, plannedEMByProject } = info;
   const lines: string[] = [];
-  const title = planLabel(state.title);
+  const title = escapeMdText(planLabel(state.title));
   lines.push(`# ${title}`);
   lines.push('');
   // Without a quarter, capacity is unknown rather than zero, so there's no gap to report.
   lines.push(
     hasConfiguredQuarter
       ? `**Capacity:** ${fmtNum(capacityEM, 1)} EM  ·  **Committed:** ${fmtNum(demandEM, 1)} EM  ·  ` +
-          `**Gap:** ${gap >= 0 ? '+' : ''}${fmtNum(gap, 1)} EM`
+          `**Gap:** ${gap < 0 ? '-' : '+'}${fmtGap(gap)} EM`
       : `**Capacity:** not set up  ·  **Committed:** ${fmtNum(demandEM, 1)} EM`,
   );
   lines.push('');
@@ -51,7 +64,7 @@ export function exportPlanMarkdown(
       const names = bufferRowNames(quarter.buffers);
       quarter.buffers.forEach((b, i) => {
         const note = b.note?.trim() ? ` — ${b.note.trim()}` : '';
-        lines.push(`  - ${names[i]}: ${fmtNum(b.pct)}%${note}`);
+        lines.push(`  - ${escapeMdText(names[i])}: ${fmtNum(b.pct)}%${note}`);
       });
     }
     lines.push('');
@@ -61,15 +74,15 @@ export function exportPlanMarkdown(
   if (activeInitiatives.length === 0) {
     lines.push('_None yet._');
   } else {
-    lines.push('| # | Project | EM est | EM planned | Release date | Notes |');
-    lines.push('|---|---------|-------:|-----------:|--------------|-------|');
+    lines.push('| # | Project | DRI | EM est | EM planned | Release date | Notes |');
+    lines.push('|---|---------|-----|-------:|-----------:|--------------|-------|');
     activeInitiatives.forEach((p, i) => {
       const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
       const plannedEMVal = plannedEMByProject[p.id] ?? 0;
       const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal) : '0';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
-      lines.push(`| ${i + 1} | ${projectName(p)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
+      lines.push(`| ${i + 1} | ${projectName(p)} | ${driName(state, p)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
     });
   }
   lines.push('');
@@ -83,20 +96,20 @@ export function exportPlanMarkdown(
     lines.push('|---------|-----------|-----------|');
     for (const { project, milestone } of milestoneRows) {
       const shipDate = milestone.releaseDate ? escapeMd(milestone.releaseDate) : '—';
-      lines.push(`| ${projectName(project)} | ${escapeMd(milestoneLabel(milestone))} | ${shipDate} |`);
+      lines.push(`| ${projectName(project)} | ${escapeMdText(milestoneLabel(milestone))} | ${shipDate} |`);
     }
     lines.push('');
   }
 
   if (descopedInitiatives.length > 0) {
     lines.push('## Descoped');
-    lines.push('| # | Project | EM est | Release date | Notes |');
-    lines.push('|---|---------|-------:|--------------|-------|');
+    lines.push('| # | Project | DRI | EM est | Release date | Notes |');
+    lines.push('|---|---------|-----|-------:|--------------|-------|');
     descopedInitiatives.forEach((p, i) => {
       const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
-      lines.push(`| ${i + 1} | ${projectName(p)} | ${est} | ${releaseDate} | ${notes} |`);
+      lines.push(`| ${i + 1} | ${projectName(p)} | ${driName(state, p)} | ${est} | ${releaseDate} | ${notes} |`);
     });
     lines.push('');
   }

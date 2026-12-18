@@ -62,3 +62,56 @@ export function findBareUrl(s: string): LinkMatch | null {
   }
   return null;
 }
+
+type PlainMatch = { start: number; end: number; text: string };
+
+// Mirrors the order and matching of the week notes' inline renderer in `src/Plan.tsx`, so ties resolve the same way.
+function plainInline(s: string, noLinks: boolean): string {
+  if (!s) return '';
+  const finders: ((s: string) => PlainMatch | null)[] = [
+    s => {
+      const m = /`([^`\n]+)`/.exec(s);
+      return m && { start: m.index, end: m.index + m[0].length, text: m[1] };
+    },
+    s => {
+      if (noLinks) return null;
+      const m = findMarkdownLink(s);
+      return m && { start: m.start, end: m.end, text: plainInline(m.label, true) };
+    },
+    s => {
+      const m = /\*\*([^*\n]+?)\*\*/.exec(s);
+      return m && { start: m.index, end: m.index + m[0].length, text: plainInline(m[1], noLinks) };
+    },
+    s => {
+      const m = /(?<!\*)\*([^*\n]+?)\*(?!\*)/.exec(s);
+      return m && { start: m.index, end: m.index + m[0].length, text: plainInline(m[1], noLinks) };
+    },
+    s => {
+      const m = /~~([^~\n]+?)~~/.exec(s);
+      return m && { start: m.index, end: m.index + m[0].length, text: plainInline(m[1], noLinks) };
+    },
+    s => {
+      if (noLinks) return null;
+      const m = findBareUrl(s);
+      return m && { start: m.start, end: m.end, text: m.label };
+    },
+  ];
+  let first: PlainMatch | null = null;
+  for (const find of finders) {
+    const m = find(s);
+    if (m && (!first || m.start < first.start)) first = m;
+  }
+  if (!first) return s;
+  return s.slice(0, first.start) + first.text + plainInline(s.slice(first.end), noLinks);
+}
+
+/** A week note as the plain text its rendered Markdown shows: links become their labels, emphasis, strike and code markers are dropped, and bullets read "• ". */
+export function plainNoteText(text: string): string {
+  return text
+    .split('\n')
+    .map(line => {
+      const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+      return bullet ? `• ${plainInline(bullet[1], false)}` : plainInline(line, false);
+    })
+    .join('\n');
+}

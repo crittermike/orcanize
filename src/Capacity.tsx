@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
-import { inkFor } from './palette';
+import { fillVars } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
@@ -100,6 +100,23 @@ function BarRow({
     };
   }, [hovered]);
 
+  // The bar's width, so segment labels are drawn only when they fit (see segmentLabelParts).
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [barWidth, setBarWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const measure = () => setBarWidth(el.getBoundingClientRect().width);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const breakdownId = useId();
   const barLabel =
     `${label}: ${fmtNum(total, 1)} EM` +
@@ -121,6 +138,7 @@ function BarRow({
         {label}
       </div>
       <div
+        ref={barRef}
         role={onClick ? 'button' : 'img'}
         tabIndex={onClick ? 0 : undefined}
         aria-label={barLabel}
@@ -150,34 +168,32 @@ function BarRow({
             : labelOnRight
               ? { marginLeft: `calc(${split * 100}% + 2px)`, width: `calc(${(1 - split) * 100}% - 2px)` }
               : { maxWidth: `calc(${split * 100}% - 8px)` };
+          const numberText = fmtNum(seg.em, 1);
+          const show = segmentLabelParts(roomPct, barWidth, numberText, split == null ? 0 : 8);
           return (
             <div
               key={seg.id}
               ref={el => { segRefs.current[seg.id] = el; }}
               onMouseEnter={() => handleSegmentEnter(seg.id)}
               className={
-                'absolute top-0 flex h-full items-center overflow-hidden px-1.5 text-[10px] font-semibold tabular-nums transition-[transform,box-shadow,opacity] duration-100 ' +
+                'palette-fill absolute top-0 flex h-full items-center overflow-hidden px-1.5 text-[10px] font-semibold tabular-nums transition-[transform,box-shadow,opacity] duration-100 ' +
+                (seg.overCapacity ? 'palette-fill-over ' : '') +
                 (isHovered ? 'z-10 -translate-y-px shadow-md ring-2 ring-ink-900 ring-offset-1 ring-offset-white' : '')
               }
               style={{
                 left: `${seg.startPct}%`,
                 width: `${seg.pct}%`,
-                backgroundColor: seg.color,
-                // Over capacity: lighter stripes on the background only, so the dark ink keeps its contrast.
-                backgroundImage: seg.overCapacity
-                  ? 'repeating-linear-gradient(135deg, rgb(255 255 255 / 0.6) 0 4px, transparent 4px 8px)'
-                  : undefined,
-                color: inkFor(seg.color),
+                ...fillVars(seg.color),
                 opacity: isDimmed ? 0.35 : 1,
-                justifyContent: roomPct > 10 || split != null ? 'flex-start' : 'center',
+                justifyContent: show.name || split != null ? 'flex-start' : 'center',
               }}
             >
-              {roomPct > 6 && (
+              {show.number && (
                 <span className="flex w-full min-w-0 items-baseline gap-1.5" style={labelStyle}>
-                  {roomPct > 10 && (
+                  {show.name && (
                     <span className="min-w-0 flex-1 truncate font-medium opacity-90">{seg.name}</span>
                   )}
-                  <span className="shrink-0">{fmtNum(seg.em, 1)}</span>
+                  <span className="shrink-0">{numberText}</span>
                 </span>
               )}
             </div>
@@ -258,9 +274,9 @@ function BarRow({
               'inline-flex items-baseline gap-1 rounded-md px-2 py-1 text-[12px] font-semibold tabular-nums ' +
               (over ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700')
             }
-            title={over ? `Over capacity by ${fmtNum(deltaAbs, 1)} EM` : `${fmtNum(deltaAbs, 1)} EM of capacity unplanned`}
+            title={over ? `Over capacity by ${fmtGap(deltaAbs)} EM` : `${fmtGap(deltaAbs)} EM of capacity unplanned`}
           >
-            <span>{fmtNum(deltaAbs, 1)}</span>
+            <span>{fmtGap(deltaAbs)}</span>
             <span className="text-[10px] font-normal">EM {over ? 'over' : 'unplanned'}</span>
           </div>
         )}
@@ -324,7 +340,7 @@ export function CapacityBars({
         capacityEM={capacityEM}
         capacityPct={capacityPct}
         hasConfiguredQuarter={hasConfiguredQuarter}
-        emptyMessage="Nothing planned yet. Drag projects onto the chart above."
+        emptyMessage="Nothing planned yet. Click a chart cell above to add a project, or drag one in."
         total={totalPlanned}
         capacity={capacityEM}
         highlightedProjectId={highlightedProjectId}
@@ -351,6 +367,7 @@ export function QuarterModal({
   editBufferText,
   removeBuffer,
   installDefaultBuffers,
+  saveDefaultQuarter,
   onTextFocus,
   onTextBlur,
   onNumberFocus,
@@ -367,6 +384,8 @@ export function QuarterModal({
   editBufferText: (id: ID, patch: Partial<Pick<Buffer, 'label' | 'note'>>) => void;
   removeBuffer: (id: ID) => void;
   installDefaultBuffers: () => void;
+  /** Saves the shown defaults as the plan's quarter (Done while it is unset). */
+  saveDefaultQuarter: () => void;
   onTextFocus: () => void;
   onTextBlur: () => void;
   /** Number fields: updateQuarter / updateBuffer record one undo step per focused edit. */
@@ -431,7 +450,7 @@ export function QuarterModal({
 
   if (!open) return null;
 
-  const { quarter, minusFR, bufferPctSum, remainingPct, capacityEM, hasConfiguredQuarter } = info;
+  const { quarter, minusFR, bufferPctSum, remainingPct, quarterEM, hasConfiguredQuarter } = info;
   const bufferNames = bufferRowNames(quarter.buffers);
   const warnings = quarterInputWarnings(info);
   const frMismatch = info.frWeeksInPlan > 0 && info.frWeeksInPlan !== quarter.firstResponderWeeks;
@@ -569,7 +588,7 @@ export function QuarterModal({
                   <thead>
                     <tr className="bg-ink-50 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">
                       <th className="px-3 py-1.5 text-left">Label</th>
-                      <th className="w-[80px] px-3 py-1.5 text-right">%</th>
+                      <th className="w-[96px] px-3 py-1.5 text-right">%</th>
                       <th className="px-3 py-1.5 text-left">Note</th>
                       <th className="w-[40px] px-3 py-1.5">
                         <span className="sr-only">Remove</span>
@@ -592,7 +611,7 @@ export function QuarterModal({
                             className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink-900 outline-none transition hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
-                        <td className="px-3 py-1.5 text-right">
+                        <td className="whitespace-nowrap px-3 py-1.5 text-right">
                           <BufferPctInput
                             label={`Percent for ${rowName}`}
                             value={b.pct}
@@ -667,9 +686,12 @@ export function QuarterModal({
               </div>
               <div className="text-right">
                 <div className="text-[32px] font-bold leading-none tabular-nums text-ink-900">
-                  {fmtNum(capacityEM, 1)}
+                  {fmtNum(quarterEM, 1)}
                 </div>
                 <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-ink-500">EM</div>
+                {!hasConfiguredQuarter && (
+                  <div className="mt-1 text-[11px] text-amber-700">Not saved yet — Done saves it</div>
+                )}
               </div>
             </div>
           </div>
@@ -677,7 +699,10 @@ export function QuarterModal({
           <div className="mt-5 flex justify-end">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                if (!hasConfiguredQuarter) saveDefaultQuarter();
+                onClose();
+              }}
               className="inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-[#fff] shadow-sm transition hover:bg-[#6d28d9] active:scale-[0.98]"
             >
               Done
@@ -1001,8 +1026,8 @@ function InitiativeRow({
             className="inline-flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left"
           >
             <span
-              className="inline-flex h-5 shrink-0 cursor-grab items-center rounded-full border border-black/5 px-2 text-[11px] font-semibold tracking-tight active:cursor-grabbing"
-              style={{ background: project.color, color: inkFor(project.color) }}
+              className="palette-fill inline-flex h-5 shrink-0 cursor-grab items-center rounded-full border border-black/5 px-2 text-[11px] font-semibold tracking-tight active:cursor-grabbing"
+              style={fillVars(project.color)}
               draggable
               onDragStart={e => {
                 e.stopPropagation();
@@ -1044,7 +1069,7 @@ function InitiativeRow({
             title={emBadgeTitle}
             aria-label={emLabel}
             className={
-              'inline-flex h-7 items-center justify-end gap-1 rounded-full border px-3 text-[12.5px] tabular-nums transition hover:border-ink-300 ' +
+              'inline-flex h-7 items-center justify-end gap-1 whitespace-nowrap rounded-full border px-3 text-[12.5px] tabular-nums transition hover:border-ink-300 ' +
               emBadgeClass
             }
           >
@@ -1184,7 +1209,7 @@ export function DescopedDrawer({
                 onClick={() => restoreInitiative(p.id)}
                 data-restore-descoped
                 aria-label={`Restore ${projectLabel(p)}`}
-                className="print:hidden inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                className="print:hidden inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 dark:hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
               >
                 ↩ Restore
               </button>

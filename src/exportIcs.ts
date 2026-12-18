@@ -1,7 +1,8 @@
 import { addCalendarDays, milestoneLabel, projectLabel, scheduledReleases } from './milestones.ts';
+import { personLabel } from './personLabel.ts';
 import { planLabel } from './planName.ts';
 import { safeHref } from './safeHref.ts';
-import type { Project } from './types.ts';
+import type { Person, Project } from './types.ts';
 
 /* iCalendar (RFC 5545) export of the plan's project and milestone ship dates:
  * one all-day event per release from scheduledReleases. UIDs are stable per
@@ -52,6 +53,8 @@ export function exportReleasesIcs(opts: {
   slug: string;
   planUrl: string;
   projects: Project[];
+  /** Plan people, to name each release's project DRI. */
+  people?: Person[];
   now?: Date;
 }): string | null {
   const releases = scheduledReleases(opts.projects);
@@ -69,7 +72,12 @@ export function exportReleasesIcs(opts: {
     const name = projectLabel(r.project);
     const summary = r.milestone ? `${name} · ${milestoneLabel(r.milestone)} ships` : `${name} ships`;
     const link = safeHref(r.milestone?.url) ?? safeHref(r.project.url);
-    const description = [`Plan: ${opts.planUrl}`, ...(link ? [`Link: ${link}`] : [])].join('\n');
+    const dri = r.project.driId ? opts.people?.find(p => p.id === r.project.driId) : undefined;
+    const description = [
+      `Plan: ${opts.planUrl}`,
+      ...(dri ? [`DRI: ${personLabel(dri)}`] : []),
+      ...(link ? [`Link: ${link}`] : []),
+    ].join('\n');
     const end = addCalendarDays(r.releaseDate, 1);
     const id = r.milestone ? `${uidPart(r.project.id)}-${uidPart(r.milestone.id)}` : uidPart(r.project.id);
     lines.push(

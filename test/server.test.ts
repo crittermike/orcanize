@@ -8,6 +8,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { WebSocket as WsClient } from 'ws';
 import { JSON_BODY_LIMIT_BYTES } from '../server/limits.js';
+import { previewSlug } from '../src/slugPreview.ts';
 
 const SERVER = path.resolve(import.meta.dirname, '..', 'server', 'index.js');
 const dataDir = mkdtempSync(path.join(tmpdir(), 'planner-test-'));
@@ -337,6 +338,28 @@ test('keeps suffixed slugs for long duplicate names within 80 characters', async
   }
   assert.equal(slugs[0], 'x'.repeat(77) + '-yy');
   assert.equal(slugs[1], 'x'.repeat(77) + '-2');
+});
+
+test('gives new plans the slug the Home URL preview shows', async () => {
+  const db = new Database(path.join(dataDir, 'gantt.db'), { readonly: true });
+  const slugs = db.prepare('SELECT slug FROM plans');
+  try {
+    const names = [
+      'Café Roadmap', 'Øresund launch', 'Straße ŒUVRE Łódź', 'İstanbul ıħŧ', 'Đorđe þing ðæ', '𝐐𝟒 𝐑𝐨𝐚𝐝𝐦𝐚𝐩',
+      '🚀🚀🚀', '  --Q4!!  ', 'API', 'ws', 'slug parity '.repeat(6) + 'ending past eighty',
+      'z'.repeat(78) + ' tail',
+    ];
+    // Each name twice, so the second one exercises the "-2", "-3", … suffixes too.
+    for (const name of [...names, ...names]) {
+      const taken = new Set(slugs.pluck().all() as string[]);
+      const expected = previewSlug(name, taken);
+      const { status, body } = await api('POST', '/api/plans', { name });
+      assert.equal(status, 200, name);
+      assert.equal(body.slug, expected, `server and preview disagree for ${JSON.stringify(name)}`);
+    }
+  } finally {
+    db.close();
+  }
 });
 
 test('caps plan names at 200 characters on create', async () => {

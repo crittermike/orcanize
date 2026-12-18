@@ -188,7 +188,7 @@ export function Home() {
             </form>
             {slugPreview && (
               <div className="mt-2.5 text-[12px] text-ink-500">
-                URL preview: <span className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-ink-700">/{slugPreview}</span>
+                URL preview: <span className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-ink-700 [overflow-wrap:anywhere] box-decoration-clone">/{slugPreview}</span>
               </div>
             )}
             {error && (

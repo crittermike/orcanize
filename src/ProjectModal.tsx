@@ -13,20 +13,12 @@ import { commitCustomEm, customEmText } from './emCustom';
 import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { isImeEnter } from './ime';
-import { localMidnight } from './scope';
+import { fmtReleaseDate } from './releaseDate';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 
 const fmtWk = (n: number): string => `${Math.round(n * 10) / 10}`;
-
-const fmtReleaseDate = (iso: string): string => {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = localMidnight(y, m - 1, d);
-  if (Number.isNaN(date.getTime())) return iso;
-  const sameYear = y === new Date().getFullYear();
-  return date.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
-};
 
 export function ReleaseDatePicker({ value, name, onChange, title = "The date you've communicated this project will ship", compact }: {
   value: string | undefined;
@@ -50,7 +42,7 @@ export function ReleaseDatePicker({ value, name, onChange, title = "The date you
     }
   };
   return (
-    <div className={(compact ? 'w-full ' : 'w-full min-w-[120px] max-w-[160px] ') + 'relative flex h-8 items-center rounded-md border border-ink-200 bg-white transition-colors hover:border-ink-300 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-200'}>
+    <div className={(compact ? 'w-full ' : 'w-full min-w-[120px] max-w-[160px] ') + 'form-field relative flex h-8 items-center rounded-md border border-ink-200 bg-white transition-colors hover:border-ink-300 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-200'}>
       <input
         ref={inputRef}
         type="date"
@@ -334,7 +326,7 @@ function MilestonesSection(props: {
             const weeksText = `${weeks} assignment-week${weeks === 1 ? '' : 's'} planned on`;
             const href = safeHref(m.url);
             return (
-              <li key={m.id} className="flex items-center gap-2">
+              <li key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
                 <span
                   className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
                   style={{ background: project.color }}
@@ -348,13 +340,13 @@ function MilestonesSection(props: {
                   onBlur={props.onTextBlur}
                   readOnly={m.github && !m.goneFromGitHub}
                   title={m.goneFromGitHub
-                    ? 'Not on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.'
+                    ? `${label}\nNot on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.`
                     : m.github ? `${m.name} (synced from GitHub)` : m.name || undefined}
                   placeholder="Milestone name"
                   aria-label={`Name of milestone ${i + 1}`}
-                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
+                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
                 />
-                <div className="w-[124px] shrink-0">
+                <div className="ml-4 w-[124px] shrink-0 sm:ml-0">
                   <ReleaseDatePicker
                     compact
                     value={m.releaseDate}
@@ -452,7 +444,18 @@ export function ProjectEditModal(props: {
   const [colorOpen, setColorOpen] = useState(false);
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   useModalFocus(dialogRef);
+  // Focus the name with the caret at its start, so a long name reads from
+  // its first word instead of opening scrolled to its end. A passive effect
+  // after useModalFocus, so the focus trap records the opener to return to.
+  useEffect(() => {
+    const input = nameRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(0, 0);
+    input.scrollLeft = 0;
+  }, []);
   const estimateLabelId = useId();
   const urlInputId = useId();
   const scopeConfig = useScopeConfig();
@@ -572,14 +575,20 @@ export function ProjectEditModal(props: {
             <label className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Name</span>
               <input
-                autoFocus
+                ref={nameRef}
                 className="h-9 w-full rounded-md border border-ink-200 bg-white px-3 text-[14px] font-semibold text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                 value={project.name}
                 onChange={e => props.onUpdate({ name: e.target.value })}
                 onFocus={props.onTextFocus}
                 onBlur={props.onTextBlur}
                 placeholder="Untitled project"
-                onKeyDown={e => { if (e.key === 'Enter' && !isImeEnter(e)) props.onClose(); }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !isImeEnter(e)) {
+                    // Keep this Enter from also clicking the opener that gets focus back.
+                    e.preventDefault();
+                    props.onClose();
+                  }
+                }}
               />
             </label>
           </div>
@@ -650,7 +659,13 @@ export function ProjectEditModal(props: {
                 onFocus={props.onTextFocus}
                 onBlur={props.onTextBlur}
                 className="h-9 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-3 text-[13px] outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
-                onKeyDown={e => { if (e.key === 'Enter' && !isImeEnter(e)) props.onClose(); }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !isImeEnter(e)) {
+                    // Keep this Enter from also clicking the opener that gets focus back.
+                    e.preventDefault();
+                    props.onClose();
+                  }
+                }}
               />
               {safeHref(project.url) && (
                 <a
