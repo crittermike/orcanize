@@ -2709,6 +2709,33 @@ for (const transposed of [false, true]) {
   });
 }
 
+test('the "+ person" spacer column shows its row dividers in dark mode (weeks as rows)', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark spacer lines' } })).json();
+  await page.addInitScript(() => {
+    localStorage.setItem('gantt-maker-dark-v1', '1');
+    localStorage.setItem('gantt-maker-transposed-v1', '1');
+  });
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Collapse iteration 2', exact: true }).click();
+  await expect(page.locator('td.group\\/collapsed').first()).toBeVisible();
+  const spacers = await page.evaluate(() =>
+    [...document.querySelectorAll('tbody tr')]
+      .map(tr => tr.lastElementChild?.previousElementSibling)
+      .filter((td): td is HTMLTableCellElement => td instanceof HTMLTableCellElement && td.childElementCount === 0 && !td.className.includes('bg-'))
+      .map(td => ({
+        collapsed: !!td.nextElementSibling?.classList.contains('group/collapsed'),
+        bottom: getComputedStyle(td).borderBottomColor,
+        right: getComputedStyle(td).borderRightColor,
+      })),
+  );
+  expect(spacers.some(s => s.collapsed)).toBe(true);
+  expect(spacers.some(s => !s.collapsed)).toBe(true);
+  for (const s of spacers) {
+    expect(s.bottom).toBe('rgb(51, 65, 85)');
+    expect(s.right).toBe('rgb(51, 65, 85)');
+  }
+});
+
 test('a collapsed iteration shows its notes as plain text, in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', {
     data: {
