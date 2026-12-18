@@ -1,5 +1,9 @@
 export const MAX_SLUG_LENGTH = 80;
 
+/** The slug rule as **Change URL** states it in its prompt and when it rejects a slug. */
+export const SLUG_RULE_MESSAGE =
+  `Use lowercase letters and numbers, with single hyphens between words (not at the start or end), up to ${MAX_SLUG_LENGTH} characters.`;
+
 // Reads a typed or pasted slug: surrounding whitespace is dropped and letters lowercased.
 // Returns null when the result still isn't a valid slug.
 export function parseSlugInput(raw: string): string | null {

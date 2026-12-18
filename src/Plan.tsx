@@ -59,7 +59,7 @@ import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { NEXT_QUARTER_TOO_LATE_MESSAGE, nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
-import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage } from './slugInput';
+import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
@@ -1404,7 +1404,7 @@ function PlanView({
     let suggested = slug;
     for (;;) {
       const input = window.prompt(
-        "Change this plan's URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):",
+        `Change this plan's URL slug. ${SLUG_RULE_MESSAGE}`,
         suggested,
       );
       if (input === null) return;
@@ -1412,7 +1412,7 @@ function PlanView({
       if (suggested === slug) return;
       const newSlug = parseSlugInput(input);
       if (newSlug === null) {
-        window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+        window.alert(SLUG_RULE_MESSAGE);
         continue;
       }
       const reserved = reservedSlugMessage(newSlug);
@@ -1426,7 +1426,7 @@ function PlanView({
         if (result.error === 'missing') return;
         if (result.error === 'slug_exists' || result.error === 'invalid_slug') {
           window.alert(result.error === 'slug_exists' ? 'That URL is already in use.'
-            : 'Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+            : SLUG_RULE_MESSAGE);
           continue;
         }
         window.alert(
