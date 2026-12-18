@@ -340,7 +340,7 @@ function MilestonesSection(props: {
                   onBlur={props.onTextBlur}
                   readOnly={m.github && !m.goneFromGitHub}
                   title={m.goneFromGitHub
-                    ? 'Not on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.'
+                    ? `${label}\nNot on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.`
                     : m.github ? `${m.name} (synced from GitHub)` : m.name || undefined}
                   placeholder="Milestone name"
                   aria-label={`Name of milestone ${i + 1}`}
