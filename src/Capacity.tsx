@@ -170,7 +170,7 @@ function BarRow({
             : labelOnRight
               ? { marginLeft: `calc(${split * 100}% + 2px)`, width: `calc(${(1 - split) * 100}% - 2px)` }
               : { maxWidth: `calc(${split * 100}% - 8px)` };
-          const numberText = fmtNum(seg.em, 1);
+          const numberText = fmtNum(seg.em, 2);
           const show = segmentLabelParts(roomPct, barWidth, numberText, split == null ? 0 : 8);
           return (
             <div
