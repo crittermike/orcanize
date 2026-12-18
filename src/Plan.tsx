@@ -1879,6 +1879,19 @@ function PlanView({
             </div>
           )}
         </div>
+        {/* One bottom-center stack, so the undo toast sits above the offline banner instead of covering it.
+            Inside <main> so landmark navigation reaches the toast's Undo; it's fixed, so layout is unchanged. */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
+          {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
+            <UndoToast
+              id={undoToast.id}
+              message={undoToast.message}
+              onUndo={undoFromToast}
+              onDismiss={dismissUndoToast}
+            />
+          )}
+          <OfflineBanner offline={offline} />
+        </div>
       </main>
     </div>
     {quarterModalOpen && (
@@ -1943,18 +1956,6 @@ function PlanView({
     {markdownToCopy !== null && (
       <CopyMarkdownDialog markdown={markdownToCopy} onClose={closeCopyMarkdown} />
     )}
-    {/* One bottom-center stack, so the undo toast sits above the offline banner instead of covering it. */}
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
-      {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
-        <UndoToast
-          id={undoToast.id}
-          message={undoToast.message}
-          onUndo={undoFromToast}
-          onDismiss={dismissUndoToast}
-        />
-      )}
-      <OfflineBanner offline={offline} />
-    </div>
     </>
   );
 }

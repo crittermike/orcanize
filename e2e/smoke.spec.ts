@@ -6088,6 +6088,9 @@ test('undo toast stacks above the offline banner instead of covering it', async 
   expect(t!.y + t!.height, 'toast sits above the banner').toBeLessThanOrEqual(b!.y);
   const atBanner = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid="offline-banner"]')?.textContent, [b!.x + b!.width / 2, b!.y + b!.height / 2]);
   expect(atBanner).toContain('Offline');
+  // Both sit inside the plan's <main>, so landmark navigation reaches them (no axe `region` violation).
+  await expect(page.getByRole('main').getByTestId('undo-toast')).toBeVisible();
+  await expect(page.getByRole('main').getByTestId('offline-banner')).toBeVisible();
 });
 
 test('status region clears the offline text on reconnect and re-announces a toast whose Undo returns', async ({ page, request }) => {
