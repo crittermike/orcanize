@@ -12,9 +12,41 @@ test('palette lookups ignore case', () => {
   assert.equal(darkBgFor('#FECACA'), '#7f1d1d');
 });
 
-test('unknown colors fall back to slate ink and their own background', () => {
-  assert.equal(inkFor('#123456'), '#1e293b');
+test('unknown colors keep their own background in dark mode', () => {
   assert.equal(darkBgFor('#123456'), '#123456');
+});
+
+test('inkFor picks light text on a dark custom color and dark text on a light one', () => {
+  assert.equal(inkFor('#123456'), '#f1f5f9');
+  assert.equal(inkFor('#1E40AF'), '#f1f5f9');
+  assert.equal(inkFor('rgb(15, 118, 110)'), '#f1f5f9');
+  assert.equal(inkFor('#fde68a'), '#1e293b');
+});
+
+test('inkFor uses black on a mid-tone custom color where neither ink reaches 4.5:1', () => {
+  assert.equal(inkFor('#ef4444'), '#000000');
+});
+
+test('inkFor composites a translucent custom color on the white surface', () => {
+  assert.equal(inkFor('rgba(0,0,0,0.1)'), '#1e293b');
+  assert.equal(inkFor('#0000001a'), '#1e293b');
+  assert.equal(inkFor('rgba(0, 0, 0, 0.9)'), '#f1f5f9');
+});
+
+test('darkInkFor composites a translucent custom color on the dark surface', () => {
+  assert.equal(darkInkFor('rgba(255,255,255,0.1)'), '#f1f5f9');
+  assert.equal(darkInkFor('rgba(0,0,0,0.1)'), '#f1f5f9');
+});
+
+test('fillVars darkens over-capacity stripes under light ink', () => {
+  const vars = fillVars('#1e40af');
+  assert.equal(vars['--cc-ink'], '#f1f5f9');
+  assert.equal(vars['--cc-stripe'], 'rgb(0 0 0 / 0.3)');
+  assert.equal(vars['--cc-dark-stripe'], 'rgb(0 0 0 / 0.3)');
+});
+
+test('inkFor keeps dark text on a custom color it cannot parse', () => {
+  assert.equal(inkFor('navy'), '#1e293b');
 });
 
 test('colorName names palette colors for screen readers, ignoring case', () => {
@@ -47,6 +79,8 @@ test('fillVars pairs a palette color with its dark chart color and light ink', (
     '--cc-ink': '#7f1d1d',
     '--cc-dark': '#7f1d1d',
     '--cc-dark-ink': '#f1f5f9',
+    '--cc-stripe': 'rgb(255 255 255 / 0.6)',
+    '--cc-dark-stripe': 'rgb(0 0 0 / 0.3)',
   });
 });
 
@@ -56,6 +90,8 @@ test('fillVars keeps a custom color and its ink in dark mode', () => {
     '--cc-ink': '#1e293b',
     '--cc-dark': '#ffeeaa',
     '--cc-dark-ink': '#1e293b',
+    '--cc-stripe': 'rgb(255 255 255 / 0.6)',
+    '--cc-dark-stripe': 'rgb(255 255 255 / 0.6)',
   });
 });
 
@@ -76,6 +112,13 @@ test('darkInkFor reads #rgba, #rrggbbaa and rgb() colors', () => {
   assert.equal(darkInkFor('rgb(255, 255, 255)'), '#1e293b');
   assert.equal(darkInkFor('rgba(100% 100% 100% / 0.5)'), '#1e293b');
   assert.equal(darkInkFor('rgb(1, 2, 3)'), '#f1f5f9');
+});
+
+test('ink helpers read rgb() and rgba() with spaces before the closing parenthesis', () => {
+  assert.equal(inkFor('rgb(15, 118, 110 )'), '#f1f5f9');
+  assert.equal(darkInkFor('rgb(15, 118, 110 )'), '#f1f5f9');
+  assert.equal(inkFor('rgba( 0, 0, 0, 0.1 )'), '#1e293b');
+  assert.equal(darkInkFor('rgba(0 0 0 / 0.1  )'), '#f1f5f9');
 });
 
 test('darkInkFor uses black or white on a mid-tone custom color', () => {

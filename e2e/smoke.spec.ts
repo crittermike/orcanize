@@ -3607,14 +3607,14 @@ test('the empty capacity bars message stays inside its bar on a narrow screen', 
   }
 });
 
-for (const dark of [false, true]) {
-  test(`over-capacity Estimate bar segments stay readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+for (const [dark, betaColor] of [[false, '#bfdbfe'], [true, '#bfdbfe'], [false, '#1e40af'], [true, '#1e40af']] as const) {
+  test(`over-capacity Estimate bar segments stay readable in ${dark ? 'dark' : 'light'} mode on ${betaColor}`, async ({ page, request }) => {
     const state = {
       title: 'Over capacity contrast',
       people: [{ id: 'p1', name: 'Ada' }],
       projects: [
         { id: 'pa', name: 'Alpha', color: '#bfdbfe', estimateEM: 2, priority: 0 },
-        { id: 'pb', name: 'Beta', color: '#bfdbfe', estimateEM: 9, priority: 1 },
+        { id: 'pb', name: 'Beta', color: betaColor, estimateEM: 9, priority: 1 },
       ],
       iterations: [{ id: 'i1', startDate: '2026-09-14' }],
       assignments: [],
@@ -3636,6 +3636,27 @@ for (const dark of [false, true]) {
       await expect(el).toBeVisible();
       await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
     }
+    // The text must also stay readable over the stripes themselves.
+    const onStripe = await segment('Beta').evaluate(el => {
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const rgba = (c: string) => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = c;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        return [r / 255, g / 255, b / 255, a / 255];
+      };
+      const lum = ([r, g, b]: number[]) => [r, g, b]
+        .map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0);
+      const style = getComputedStyle(el);
+      const stripe = rgba(/rgba?\([^)]*\)/.exec(style.backgroundImage)![0]);
+      const base = rgba(style.backgroundColor);
+      const striped = base.slice(0, 3).map((c, i) => stripe[i] * stripe[3] + c * (1 - stripe[3]));
+      const [hi, lo] = [lum(rgba(style.color)), lum(striped)].sort((a, b) => b - a);
+      return (hi + 0.05) / (lo + 0.05);
+    });
+    expect(onStripe).toBeGreaterThan(4.5);
   });
 }
 
