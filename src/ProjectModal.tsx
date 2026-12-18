@@ -19,6 +19,7 @@ import { fmtNum } from './capacityShared';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
+const SYNCED_MILESTONE_REMOVE_TITLE = 'Synced from GitHub: remove it from the epic on GitHub';
 
 const fmtWk = (n: number): string => `${Math.round(n * 10) / 10}`;
 
@@ -314,7 +315,7 @@ function MilestonesSection(props: {
     if (removedAt.current !== null) {
       const i = removedAt.current;
       removedAt.current = null;
-      focusAfterRemoval(listRef.current, 'button[data-remove-milestone]', i, addRef.current);
+      focusAfterRemoval(listRef.current, 'button[data-remove-milestone]:not([aria-disabled="true"])', i, addRef.current);
     }
     if (!focusNew.current) return;
     focusNew.current = false;
@@ -335,6 +336,8 @@ function MilestonesSection(props: {
             const weeks = props.assignedByMilestone[m.id] ?? 0;
             const weeksText = `${weeks} assignment-week${weeks === 1 ? '' : 's'} planned on`;
             const href = safeHref(m.url);
+            // A milestone still on the GitHub epic would come back on the next sync, without its ship date.
+            const onGitHub = !!m.github && !m.goneFromGitHub;
             return (
               <li key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
                 <span
@@ -390,13 +393,17 @@ function MilestonesSection(props: {
                 <button
                   type="button"
                   data-remove-milestone
+                  aria-disabled={onGitHub || undefined}
                   onClick={() => {
-                    removedAt.current = i;
+                    if (onGitHub) return;
+                    removedAt.current = milestones.slice(0, i).filter(o => !o.github || o.goneFromGitHub).length;
                     props.onRemove(m.id);
                   }}
-                  title="Remove milestone"
+                  title={onGitHub ? SYNCED_MILESTONE_REMOVE_TITLE : 'Remove milestone'}
                   aria-label={`Remove milestone ${label}`}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
+                  className={'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition ' + (onGitHub
+                    ? 'cursor-not-allowed text-ink-300'
+                    : 'text-ink-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400')}
                 >
                   ×
                 </button>

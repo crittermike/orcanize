@@ -2059,6 +2059,42 @@ for (const dark of [false, true]) {
   });
 }
 
+test("a milestone still on GitHub can't be removed, while manual and gone ones can", async ({ page, request }) => {
+  const state = {
+    title: 'Synced removal',
+    people: [],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue',
+      milestones: [
+        { id: 'm1', name: 'Manual' },
+        { id: 'm2', name: 'Synced', github: true, releaseDate: '2027-03-01' },
+        { id: 'm3', name: 'Gone', github: true, goneFromGitHub: true },
+      ],
+    }],
+    iterations: [],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Synced removal', state } })).json();
+  await page.goto(`/${slug}/p/x`);
+
+  const dialog = page.getByRole('dialog');
+  const remove = (name: string) => dialog.getByRole('button', { name: `Remove milestone ${name}`, exact: true });
+  await expect(remove('Synced')).toHaveAttribute('aria-disabled', 'true');
+  await expect(remove('Synced')).toHaveAccessibleDescription('Synced from GitHub: remove it from the epic on GitHub');
+  await remove('Synced').click({ force: true });
+  await expect(dialog.getByRole('textbox', { name: 'Name of milestone 2' })).toHaveValue('Synced');
+  await expect(remove('Manual')).not.toHaveAttribute('aria-disabled');
+  await expect(remove('Gone')).not.toHaveAttribute('aria-disabled');
+
+  // Focus skips the synced row's button and lands on the next removable one.
+  await remove('Manual').focus();
+  await page.keyboard.press('Enter');
+  await expect(remove('Gone')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('textbox', { name: /^Name of milestone/ })).toHaveCount(1);
+  await expect(dialog.getByRole('textbox', { name: 'Name of milestone 1' })).toHaveValue('Synced');
+});
+
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));

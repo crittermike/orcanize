@@ -166,6 +166,8 @@ epic's Batch sub-issues are added as milestones automatically when the editor lo
 the epic's scope, and kept in sync: new ones are added, and names, URLs, and order
 follow GitHub. Ship dates and assignments stay. A synced milestone that is no longer
 on the epic is kept and shown crossed out so nothing is lost; remove it by hand.
+A synced milestone still on the epic can't be removed in the editor; remove it from
+the epic on GitHub.
 Manually added milestones are never changed.
 In the chart's picker, a project's milestones are listed under it; choose the
 project itself for work that isn't tied to one milestone. Typing in the picker's
