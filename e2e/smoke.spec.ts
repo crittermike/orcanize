@@ -2741,6 +2741,19 @@ test('the tab title names an untitled plan, the unlock screen and Plan not found
   await expect(page).toHaveTitle('Plan not found — Orcanize');
 });
 
+test('a long unbroken plan name wraps inside the unlock card on a phone', async ({ page, request }) => {
+  const name = 'Supercalifragilisticexpialidocious_Quarterly_Allocation_Planning_2027';
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } });
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto(`/${slug}`);
+  const heading = page.getByRole('heading', { level: 1, name });
+  await expect(heading).toBeVisible();
+  const box = await heading.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Flaky' } })).json();
 
