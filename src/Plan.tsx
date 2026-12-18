@@ -40,7 +40,7 @@ import type { Assignment, Milestone, PlanState, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { CopyMarkdownDialog } from './CopyMarkdownDialog';
-import { addedPastIterationMessage, canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
+import { addedPastIterationMessage, canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, removedMilestoneMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
@@ -871,7 +871,7 @@ function PlanView({
     const milestone = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
     if (!milestone) return;
     pushUndo();
-    showUndoToast(`Removed ${milestoneLabel(milestone)}`);
+    showUndoToast(removedMilestoneMessage(milestone.name));
     setState(s => removeMilestoneFromState(s, projectId, milestoneId));
   };
   const setAssignmentMilestone = (assignmentId: ID, milestoneId: ID | undefined) => {
