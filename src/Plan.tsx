@@ -5190,6 +5190,7 @@ function ProjectPicker(props: {
                 }`}
                 onClick={() => props.onPick(p.id, m.id)}
                 title={`${projectLabel(p)} · ${milestoneLabel(m)}`}
+                aria-label={`${projectLabel(p)} · ${milestoneLabel(m)}${m.releaseDate ? `, ships ${fmtReleaseDate(m.releaseDate)}` : ''}`}
               >
                 <span
                   className="palette-dot inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
@@ -5217,6 +5218,7 @@ function ProjectPicker(props: {
             }`}
             onClick={() => props.onPick(opt.id)}
             title={opt.title}
+            aria-label={opt.name}
           >
             {opt.swatch}
             {opt.label}
@@ -5227,16 +5229,18 @@ function ProjectPicker(props: {
   );
 }
 
-const SENTINEL_PICKS: { id: ID; label: string; title: string; swatch: React.ReactNode }[] = [
+const SENTINEL_PICKS: { id: ID; label: string; name: string; title: string; swatch: React.ReactNode }[] = [
   {
     id: PTO_ID,
     label: 'PTO',
+    name: 'PTO (time off)',
     title: 'Mark this week as PTO (not a project)',
     swatch: <span className="inline-block h-3 w-3 rounded-full border border-ink-300/70 pattern-stripe-dense" aria-hidden />,
   },
   {
     id: FR_ID,
     label: 'FR',
+    name: 'First responder (FR)',
     title: 'Mark this week as first-responder (on-call) duty',
     swatch: (
       <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-amber-400/80 bg-amber-100 text-[7px] text-amber-700" aria-hidden>
@@ -5247,6 +5251,7 @@ const SENTINEL_PICKS: { id: ID; label: string; title: string; swatch: React.Reac
   {
     id: UNAVAILABLE_ID,
     label: 'N/A',
+    name: 'Not available (N/A)',
     title: 'Mark this person as not available this week',
     swatch: <span className="inline-block h-3 w-3 rounded-full border border-ink-400/70 bg-ink-300" aria-hidden />,
   },

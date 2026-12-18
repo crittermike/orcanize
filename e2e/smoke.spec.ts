@@ -1815,6 +1815,41 @@ test('the project picker and chip milestone menu show a ship date in another yea
   await check();
 });
 
+test('the project picker names milestone rows with their project and the PTO / FR / N/A buttons in full, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const year = new Date().getFullYear();
+  const state = {
+    title: 'Picker names',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'a', name: 'Alpha', color: 'blue', milestones: [{ id: 'm1', name: 'M1', releaseDate: `${year}-12-23` }] },
+      { id: 'b', name: 'Beta', color: 'green', milestones: [{ id: 'm2', name: 'M1', releaseDate: `${year}-12-23` }, { id: 'm3', name: 'M2' }] },
+    ],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Picker names', state } })).json();
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(filter).toBeVisible();
+    for (const name of ['Alpha · M1, ships Dec 23', 'Beta · M1, ships Dec 23', 'Beta · M2', 'PTO (time off)', 'First responder (FR)', 'Not available (N/A)']) {
+      await expect(picker.getByRole('button', { name, exact: true })).toHaveCount(1);
+    }
+    await expect(picker.getByRole('button', { name: 'Alpha · M1, ships Dec 23', exact: true })).toHaveText(/^M1Dec 23$/);
+    await expect(picker.getByRole('button', { name: 'First responder (FR)', exact: true })).toHaveText(/FR$/);
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeHidden();
+  }
+});
+
 for (const dark of [false, true]) {
   test(`project color dots and milestone marks use the chips' ${dark ? 'dark' : 'light'} mode color`, async ({ page, request }) => {
     const monday = new Date();
