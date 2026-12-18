@@ -870,6 +870,31 @@ test('setting a password revokes a socket still closing after a rename', { timeo
   ws.close();
 });
 
+test('drops sockets that stop answering pings and tells the room the new count', { timeout: 10000 }, async () => {
+  const at = await freePort();
+  const dir = mkdtempSync(path.join(tmpdir(), 'planner-heartbeat-'));
+  const child = await launch(at, dir, { WS_HEARTBEAT_MS: '150' });
+  try {
+    const slug = (await api('POST', '/api/plans', { name: 'Heartbeat' }, undefined, at)).body.slug as string;
+    const live = await connect(slug, undefined, at);
+    // A connection that died without a TCP close never answers pings.
+    const silent = new WsClient(`ws://127.0.0.1:${at}/ws/${slug}`, { autoPong: false });
+    const closed = new Promise<void>(resolve => silent.once('close', () => resolve()));
+    assert.deepEqual(await live.next(), { type: 'peers', peers: 2 });
+
+    await closed;
+    assert.deepEqual(await live.next(), { type: 'peers', peers: 1 });
+
+    // A client that answers stays connected across several intervals.
+    await new Promise(r => setTimeout(r, 750));
+    assert.equal(live.ws.readyState, WebSocket.OPEN);
+    live.ws.close();
+  } finally {
+    await kill(child);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('plans and unlock tokens survive a restart', async () => {
   const slug = await createPlan('Durable');
   const { ws, hello } = await connect(slug);

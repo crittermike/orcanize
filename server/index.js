@@ -471,6 +471,24 @@ app.use((err, req, res, next) => {
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
+// Heartbeat: a connection that died without a TCP close (lid closed, Wi-Fi dropped) would
+// otherwise stay in its room for hours and keep counting toward `peers`. Each interval,
+// sockets that didn't answer the previous ping are terminated (firing 'close', which leaves
+// the room and broadcasts the new count) and the rest are pinged. Browsers answer pings
+// automatically. WS_HEARTBEAT_MS overrides the interval (tests lower it).
+const WS_HEARTBEAT_MS = Number(process.env.WS_HEARTBEAT_MS) > 0 ? Number(process.env.WS_HEARTBEAT_MS) : 30_000;
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws._alive) {
+      ws.terminate();
+      continue;
+    }
+    ws._alive = false;
+    ws.ping();
+  }
+}, WS_HEARTBEAT_MS);
+server.on('close', () => clearInterval(heartbeat));
+
 /** Map<slug, Set<WebSocket>> */
 const rooms = new Map();
 
@@ -630,6 +648,8 @@ server.on('upgrade', (req, socket, head) => {
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
     ws._slug = slug;
+    ws._alive = true;
+    ws.on('pong', () => { ws._alive = true; });
     join(slug, ws);
     // Send hello with current state + presence count
     const set = rooms.get(slug);
