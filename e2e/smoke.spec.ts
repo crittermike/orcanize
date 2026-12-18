@@ -1985,6 +1985,41 @@ test('a milestone gone from GitHub keeps its name in its tooltip', async ({ page
   expect(await title(3)).toBe('Synced (synced from GitHub)');
 });
 
+for (const dark of [false, true]) {
+  test(`a synced milestone's read-only name looks muted, unlike editable ones (${dark ? 'dark' : 'light'} mode)`, async ({ page, request }) => {
+    const state = {
+      title: 'Synced milestones',
+      people: [],
+      projects: [{
+        id: 'x', name: 'Exports', color: 'blue',
+        milestones: [
+          { id: 'm1', name: 'Synced', github: true },
+          { id: 'm2', name: 'Manual' },
+          { id: 'm3', name: 'Gone', github: true, goneFromGitHub: true },
+        ],
+      }],
+      iterations: [],
+      assignments: [],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Synced milestones', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    await page.goto(`/${slug}/p/x`);
+
+    const name = (n: number) => page.getByRole('textbox', { name: `Name of milestone ${n}` });
+    await expect(name(1)).toHaveAttribute('readonly', '');
+    // ink-50 vs. white; both flip in dark mode.
+    await expect(name(1)).toHaveCSS('background-color', dark ? 'rgb(11, 18, 32)' : 'rgb(248, 250, 252)');
+    await expect(name(2)).toHaveCSS('background-color', dark ? 'rgb(30, 41, 59)' : 'rgb(255, 255, 255)');
+    await expect(name(3)).not.toHaveAttribute('readonly', '');
+    const goneBg = await name(3).evaluate(el => getComputedStyle(el).backgroundColor);
+    expect(goneBg).not.toBe(await name(1).evaluate(el => getComputedStyle(el).backgroundColor));
+
+    const border = await name(1).evaluate(el => getComputedStyle(el).borderColor);
+    await name(1).hover();
+    await expect(name(1)).toHaveCSS('border-color', border);
+  });
+}
+
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
