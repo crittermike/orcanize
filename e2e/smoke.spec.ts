@@ -3168,6 +3168,12 @@ for (const dark of [false, true]) {
       })).toBe(1);
       await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
     }
+    if (dark) {
+      // The hover border uses the softened dark emerald, not light mode's bright mint.
+      const restore = row.getByRole('button', { name: 'Restore Imports' });
+      await restore.hover();
+      await expect(restore).toHaveCSS('border-top-color', 'rgb(22, 101, 52)');
+    }
   });
 }
 

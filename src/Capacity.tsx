@@ -1205,7 +1205,7 @@ export function DescopedDrawer({
                 onClick={() => restoreInitiative(p.id)}
                 data-restore-descoped
                 aria-label={`Restore ${projectLabel(p)}`}
-                className="inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                className="inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 dark:hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
               >
                 ↩ Restore
               </button>
