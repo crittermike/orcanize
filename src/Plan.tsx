@@ -49,6 +49,7 @@ import { completeDateInput, currentWeekId as findCurrentWeekId, shiftedDay, star
 import { useToday } from './useToday';
 import { darkBgFor, darkInkFor, fillVars, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
+import { openLinkLabel, openLinkTitle } from './openLink';
 import { describeRelease } from './releaseLabel';
 import { fmtReleaseDate } from './releaseDate';
 import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
@@ -4810,10 +4811,25 @@ function AssignChip(props: {
           : unavail
           ? 'border border-ink-400/60 bg-ink-300 uppercase tracking-[0.06em]'
           : 'chip-tint border shadow-[0_1px_2px_rgba(15,23,42,0.04)]') +
-        (chipUrl && !isSentinelChip ? ' cursor-pointer' : '')
+        (chipUrl && !isSentinelChip
+          ? ' cursor-pointer has-[.chip-link:focus-visible]:outline has-[.chip-link:focus-visible]:outline-2 has-[.chip-link:focus-visible]:outline-offset-1 has-[.chip-link:focus-visible]:outline-brand-500'
+          : '')
       }
       style={mutedStyle}
     >
+      {chipUrl && !isSentinelChip && (
+        // Keyboard and screen-reader way to the link a mouse click on the chip opens; the chip shows its focus ring.
+        <a
+          href={chipUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="chip-link sr-only"
+          aria-label={openLinkLabel(chipLabel, chipUrl)}
+          title={openLinkTitle(chipUrl)}
+          draggable={false}
+          onClick={e => e.stopPropagation()}
+        />
+      )}
       <span
         className={
           'run-label flex min-w-0 items-center gap-1' +

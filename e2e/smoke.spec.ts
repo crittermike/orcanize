@@ -995,6 +995,65 @@ test('assignment chip Remove and milestone buttons stay hidden for a mouse until
   await touch.close();
 });
 
+test("a chart chip's link is reachable with Tab and opens once with Enter, and the chip still drags, in both orientations", async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const url = 'https://github.com/o/r/issues/1';
+  const state = {
+    title: 'Chip link',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pr1', name: 'Alpha', color: '#fde68a', url }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Chip link', state } })).json();
+  await page.route('https://github.com/**', route => route.fulfill({ body: 'ok' }));
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const cells = page.locator('td[data-cell][data-pid="p1"]');
+    const first = cells.first();
+    await expect(first).toContainText('Alpha');
+    // Only a project chip with a link gets one; PTO doesn't.
+    await expect(cells.getByRole('link')).toHaveCount(1);
+
+    await first.focus();
+    await page.keyboard.press('Tab');
+    const link = first.getByRole('link', { name: 'Open Alpha on GitHub' });
+    await expect(link).toBeFocused();
+    await expect(link).toHaveAttribute('href', url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(first.locator('[draggable="true"]')).toHaveCSS('outline-style', 'solid');
+
+    const opened: string[] = [];
+    const onPage = (p: typeof page) => opened.push(p.url());
+    page.context().on('page', onPage);
+    const popup = page.context().waitForEvent('page');
+    await page.keyboard.press('Enter');
+    await (await popup).close();
+    await page.waitForTimeout(300);
+    page.context().off('page', onPage);
+    expect(opened).toHaveLength(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Dragging the chip still moves it.
+    const second = cells.nth(1);
+    await first.locator('[draggable="true"]').first().dragTo(second);
+    await expect(second).toContainText('Alpha');
+    await expect(first).not.toContainText('Alpha');
+    await second.locator('[draggable="true"]', { hasText: 'Alpha' }).dragTo(first);
+    await expect(first).toContainText('Alpha');
+  }
+});
+
 test('assignment chip Remove and milestone buttons have separate 24 × 24 px tap targets on a phone, in both orientations', async ({ request, browser }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
