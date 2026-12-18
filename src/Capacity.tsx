@@ -930,13 +930,13 @@ function InitiativeRow({
   let emBadgeTitle = 'Click to set estimate';
   if (est != null) {
     emBadgeText = plannedEM > 0.01 ? `${fmtNum(plannedEM)} / ${fmtNum(est)}` : fmtNum(est);
-    emBadgeClass = 'border-ink-200 bg-white text-ink-800 font-semibold';
+    emBadgeClass = 'border-ink-200 dark:border-ink-400 dark:hover:border-ink-500 bg-white text-ink-800 font-semibold';
     if (plannedEM > est + 0.01) emBadgeClass = 'border-rose-200 bg-rose-50 text-rose-700 font-semibold';
     else if (Math.abs(plannedEM - est) <= 0.01 && plannedEM > 0) emBadgeClass = 'border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold';
     emBadgeTitle = `Estimated ${fmtNum(est)} EM · planned ${fmtNum(plannedEM)} EM — click to edit`;
   } else if (plannedEM > 0.01) {
     emBadgeText = `${fmtNum(plannedEM)} / —`;
-    emBadgeClass = 'border-ink-200 bg-white text-ink-600';
+    emBadgeClass = 'border-ink-200 dark:border-ink-400 dark:hover:border-ink-500 bg-white text-ink-600';
     emBadgeTitle = `Planned ${fmtNum(plannedEM)} EM, no estimate — click to set`;
   }
 
@@ -1218,7 +1218,7 @@ export function DescopedDrawer({
                 onClick={() => restoreInitiative(p.id)}
                 data-restore-descoped
                 aria-label={`Restore ${projectLabel(p)}`}
-                className="inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 dark:hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                className="inline-flex h-6 items-center rounded border border-ink-200 dark:border-ink-400 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 dark:hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
               >
                 ↩ Restore
               </button>

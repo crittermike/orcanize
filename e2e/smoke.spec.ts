@@ -3171,6 +3171,52 @@ test('form field borders are visible in dark mode', async ({ page, request }) =>
   await expect.poll(async () => (await name.evaluate(borderContrast)).ratio).toBeGreaterThanOrEqual(3);
 });
 
+test('the neutral estimate badges and the Restore button show their outline in dark mode', async ({ page, request }) => {
+  const state = {
+    title: 'Badge borders',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'est', name: 'Estimated', color: 'blue', estimateEM: 2 },
+      { id: 'planned', name: 'Planned', color: 'green' },
+      { id: 'gone', name: 'Gone', color: 'red', descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'planned' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Badge borders', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  const borderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const lum = (c: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const s = getComputedStyle(el);
+    const [hi, lo] = [lum(s.borderTopColor), lum(s.backgroundColor)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  await page.goto(`/${slug}`);
+  const estimated = page.getByRole('button', { name: /EM: estimate for Estimated,/ });
+  const plannedOnly = page.getByRole('button', { name: /EM: no estimate for Planned,/ });
+  const restore = page.getByRole('button', { name: 'Restore Gone' });
+  for (const el of [estimated, plannedOnly]) {
+    await expect(el).toBeVisible();
+    await expect.poll(() => el.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
+    await el.hover();
+    await expect.poll(() => el.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
+  }
+  if (!(await restore.isVisible())) await page.getByRole('button', { name: /Descoped/ }).first().click();
+  await expect(restore).toBeVisible();
+  await expect.poll(() => restore.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
+});
+
 for (const dark of [false, true]) {
   test(`the project editor's Planned badge is readable without an estimate in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
