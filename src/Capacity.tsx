@@ -682,7 +682,7 @@ export function QuarterModal({
                   {quarter.firstResponderWeeks > 0 && (
                     <> − <span className="tabular-nums">{quarter.firstResponderWeeks}</span> FR</>
                   )}{' '}
-                  = <span className={`tabular-nums${warnings.firstResponder ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(minusFR)}</span> person-wk
+                  = <span className={`tabular-nums${warnings.firstResponder ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(minusFR, 2)}</span> person-wk
                   {bufferPctSum > 0 && (
                     <> × <span className={`tabular-nums${warnings.buffers ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(remainingPct)}%</span></>
                   )}{' '}

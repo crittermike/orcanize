@@ -181,7 +181,7 @@ export function quarterInputWarnings(info: CapacityInfo): { buffers: string | nu
   return {
     buffers: info.bufferPctSum > 100 ? 'Buffers add up to more than 100%, so capacity is 0' : null,
     firstResponder: fr > info.teamWeeks
-      ? `More than the team's ${fmtNum(info.teamWeeks)} person-weeks, so capacity is 0`
+      ? `More than the team's ${fmtNum(info.teamWeeks, 2)} person-weeks, so capacity is 0`
       : null,
   };
 }

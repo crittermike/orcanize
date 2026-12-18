@@ -440,6 +440,13 @@ test('quarterInputWarnings flags buffers over 100% and first-responder weeks ove
   });
 
   assert.equal(quarterInputWarnings(deriveCapacity(state({ quarter: { ...quarter, firstResponderWeeks: 39 } }))).firstResponder, null);
+
+  // Quarter-step engineers keep both decimals of their person-weeks (2.25 × 13 = 29.25).
+  const quarterStep = { ...quarter, engineers: 2.25, firstResponderWeeks: 30 };
+  assert.equal(
+    quarterInputWarnings(deriveCapacity(state({ quarter: quarterStep }))).firstResponder,
+    "More than the team's 29.25 person-weeks, so capacity is 0",
+  );
 });
 
 test('segment labels show only the parts that fit the segment in pixels', () => {
