@@ -7070,6 +7070,26 @@ test('with dark mode off, Home stays light after leaving a plan', async ({ page,
   await expect(html).not.toHaveClass(/\bdark\b/);
 });
 
+test('capacity bar totals and the descoped total keep two decimals', async ({ page, request }) => {
+  const state = {
+    title: 'Fractions',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'a', name: 'Alpha', color: 'blue', driId: null, estimateEM: 0.25, priority: 1 },
+      { id: 'd', name: 'Delta', color: 'green', driId: null, estimateEM: 1.25, priority: 2, descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [{ id: 'as1', personId: 'p1', weekId: 'i1:0', projectId: 'a' }],
+    quarter: { engineers: 2, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Fractions', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('button', { name: /^Estimate: 0\.25 EM of [\d.]+ EM capacity\. Edit the quarter$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Actual: 0\.25 EM of [\d.]+ EM capacity\. Edit the quarter$/ })).toBeVisible();
+  await expect(page.locator('[data-descoped-drawer] > button')).toContainText('≈ 1.25 EM cut');
+});
+
 test('capacity bars open Quarter setup from the keyboard and name every segment', async ({ page, request }) => {
   const state = {
     title: 'Bars',
