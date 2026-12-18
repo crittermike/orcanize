@@ -2730,6 +2730,8 @@ test('a collapsed iteration shows its notes as plain text, in both orientations'
       await page.getByRole('button', { name: 'More options' }).click();
       await page.getByRole('button', { name: 'Weeks as rows' }).click();
     }
+    await expect(page.locator('button[title="Holiday docs week"]')).toHaveCount(1);
+    await expect(page.locator('button[title="Add a note for this week"]')).toHaveCount(1);
     await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
     const notes = page.locator('td.group\\/collapsed[title*="Click to expand"]').filter({ hasText: 'Holiday' });
     await expect(notes).toHaveText('Holiday docs week');
