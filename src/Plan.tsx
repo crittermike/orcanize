@@ -2665,11 +2665,26 @@ function movePersonKeepingFocus(
 /**
  * Removes an iteration from its header's Remove button and, once it's gone,
  * moves focus to the Remove button that took its place, else the previous one,
- * else Add iteration, so keyboard users aren't dropped to the page.
+ * else Add iteration, so keyboard users aren't dropped to the page. After Add
+ * iteration, scrolls the new iteration's header and the Add button into view.
  */
-function useIterationRemovalFocus(iterationCount: number, remove: (id: ID) => void) {
+function useIterationRemovalFocus(iterationCount: number, remove: (id: ID) => void, add: () => void) {
   const addIterationRef = useRef<HTMLButtonElement>(null);
   const removedAt = useRef<number | null>(null);
+  // The iteration count when Add iteration was pressed, so only the render
+  // showing that add scrolls (not a later remote or undo change).
+  const addedFrom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const from = addedFrom.current;
+    addedFrom.current = null;
+    if (from === null || iterationCount <= from) return;
+    const button = addIterationRef.current;
+    const headers = button?.closest('table')?.querySelectorAll('button[data-remove-iteration]');
+    const header = headers?.[headers.length - 1]?.closest('th, td');
+    const nearest = { block: 'nearest', inline: 'nearest' } as const;
+    header?.scrollIntoView(nearest);
+    button?.scrollIntoView(nearest);
+  }, [iterationCount]);
   useEffect(() => {
     if (removedAt.current === null) return;
     const i = removedAt.current;
@@ -2681,7 +2696,11 @@ function useIterationRemovalFocus(iterationCount: number, remove: (id: ID) => vo
     removedAt.current = index;
     remove(id);
   };
-  return { addIterationRef, removeIteration };
+  const addIteration = () => {
+    addedFrom.current = iterationCount;
+    add();
+  };
+  return { addIterationRef, removeIteration, addIteration };
 }
 
 /**
@@ -2736,7 +2755,7 @@ function Chart(props: {
   const { state, allWeeks, projectsById } = props;
   const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
-  const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
+  const { addIterationRef, removeIteration, addIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration, props.addIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const pickerCellGone = !!picker && !isChartCell(state, picker.personId, picker.weekId);
   useEffect(() => {
@@ -2962,7 +2981,7 @@ function Chart(props: {
               <button
                 type="button"
                 ref={addIterationRef}
-                onClick={props.addIteration}
+                onClick={addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
@@ -3887,7 +3906,7 @@ function ChartTransposed(props: {
   const { state, allWeeks, projectsById } = props;
   const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
-  const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
+  const { addIterationRef, removeIteration, addIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration, props.addIteration);
   // Collapsed and expanded iterations render different header trees, so the
   // chevron remounts on toggle; move focus to the new one, as `Chart` keeps it.
   const refocusIterationToggle = useRef<ID | null>(null);
@@ -4388,7 +4407,7 @@ function ChartTransposed(props: {
               <button
                 type="button"
                 ref={addIterationRef}
-                onClick={props.addIteration}
+                onClick={addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
