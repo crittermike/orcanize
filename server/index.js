@@ -9,7 +9,7 @@ import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
 import { initialIterationDates, startDay } from './dates.js';
 import { createRateLimiter } from './rateLimit.js';
-import { JSON_BODY_LIMIT_BYTES } from './limits.js';
+import { JSON_BODY_LIMIT_BYTES, WS_MAX_PAYLOAD_BYTES } from './limits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Local secrets such as GITHUB_TOKEN. Real environment variables take precedence.
@@ -469,7 +469,7 @@ app.use((err, req, res, next) => {
 /* ------------ WebSocket ------------ */
 
 const server = createServer(app);
-const wss = new WebSocketServer({ noServer: true, maxPayload: JSON_BODY_LIMIT_BYTES });
+const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
 /** Map<slug, Set<WebSocket>> */
 const rooms = new Map();
@@ -640,15 +640,23 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('message', (raw) => {
       let msg;
       if (ws._revoked) return;
-      try { msg = JSON.parse(String(raw)); } catch { return; }
-      if (!isRecord(msg) || msg.type !== 'update') return;
-      const state = withoutMalformedIterations(msg.state);
+      const size = Array.isArray(raw)
+        ? raw.reduce((n, b) => n + b.length, 0)
+        : raw.byteLength;
+      // An oversized message is treated as a rejected update rather than closing the socket:
+      // the client would keep it, reconnect and resend it forever.
+      const tooLarge = size > JSON_BODY_LIMIT_BYTES;
+      if (!tooLarge) {
+        try { msg = JSON.parse(String(raw)); } catch { return; }
+        if (!isRecord(msg) || msg.type !== 'update') return;
+      }
+      const state = tooLarge ? null : withoutMalformedIterations(msg.state);
       const target = ws._slug;
       // Every update gets one ack, in order with the broadcasts: a `state` the sender receives
       // before the ack was saved before its update, which replaced it, so the sender ignores
       // it (see unackedRef in src/usePlan.ts). The ack carries the saved state when it differs
       // from what the sender sent.
-      if (!isPlanState(state)) {
+      if (tooLarge || !isPlanState(state)) {
         const row = target ? getPlan(target) : null;
         if (!row) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
@@ -670,7 +678,7 @@ server.on('upgrade', (req, socket, head) => {
       ws.send(JSON.stringify(state === msg.state ? { type: 'ack' } : { type: 'ack', state }));
     });
 
-    // ws closes the socket itself (e.g. 1009 for a message over maxPayload);
+    // ws closes the socket itself (e.g. 1009 for a message over WS_MAX_PAYLOAD_BYTES);
     // without a listener the 'error' event would crash the server.
     ws.on('error', () => {});
 
