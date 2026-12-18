@@ -4123,7 +4123,7 @@ function ChartTransposed(props: {
                   >
                     <Chevron open={!isCollapsed} />
                   </button>
-                  <span>Iter {iterIdx + 1}</span>
+                  <span className="shrink-0 whitespace-nowrap">Iter {iterIdx + 1}</span>
                   {isCurrent && (
                     <span
                       className="rounded-full bg-[#b45309] px-1.5 py-px text-[8px] font-bold uppercase tracking-[0.08em] text-[#fff]"
@@ -4193,7 +4193,7 @@ function ChartTransposed(props: {
                 >
                   <Chevron open={!isCollapsed} />
                 </button>
-                <span>Iter {iterIdx + 1}</span>
+                <span className="shrink-0 whitespace-nowrap">Iter {iterIdx + 1}</span>
                 {isCurrent && (
                   <span
                     className="rounded-full bg-[#b45309] px-1.5 py-px text-[8px] font-bold uppercase tracking-[0.08em] text-[#fff]"
