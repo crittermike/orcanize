@@ -806,8 +806,9 @@ function PlanView({
   };
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
+    if (!person) return;
     pushUndo();
-    showUndoToast(`Removed ${person ? personLabel(person) : 'person'}`);
+    showUndoToast(`Removed ${personLabel(person)}`);
     setState(s => ({
       ...s,
       people: s.people.filter(p => p.id !== id),
@@ -828,8 +829,9 @@ function PlanView({
   };
   const removeProject = (id: ID) => {
     const project = stateRef.current.projects.find(p => p.id === id);
+    if (!project) return;
     pushUndo();
-    showUndoToast(`Deleted ${toastName(project?.name, 'Untitled project')}`);
+    showUndoToast(`Deleted ${toastName(project.name, 'Untitled project')}`);
     setState(s => ({
       ...s,
       projects: s.projects.filter(p => p.id !== id),
@@ -866,8 +868,9 @@ function PlanView({
   }, [setPlanState]);
   const removeMilestone = (projectId: ID, milestoneId: ID) => {
     const milestone = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
+    if (!milestone) return;
     pushUndo();
-    showUndoToast(`Removed ${milestone ? milestoneLabel(milestone) : 'milestone'}`);
+    showUndoToast(`Removed ${milestoneLabel(milestone)}`);
     setState(s => removeMilestoneFromState(s, projectId, milestoneId));
   };
   const setAssignmentMilestone = (assignmentId: ID, milestoneId: ID | undefined) => {
@@ -876,8 +879,8 @@ function PlanView({
     setState(s => setAssignmentMilestoneInState(s, assignmentId, milestoneId));
   };
   const descopeProject = (id: ID) => {
-    const proj = state.projects.find(p => p.id === id);
-    if (!proj) return;
+    const proj = stateRef.current.projects.find(p => p.id === id);
+    if (!proj || proj.descoped) return;
     pushUndo();
     showUndoToast(`Descoped ${toastName(proj.name, 'Untitled project')}`);
     setState(s => ({
@@ -887,8 +890,9 @@ function PlanView({
   };
   const restoreProject = (id: ID) => {
     const proj = stateRef.current.projects.find(p => p.id === id);
+    if (!proj?.descoped) return;
     pushUndo();
-    showUndoToast(`Restored ${toastName(proj?.name, 'Untitled project')}`);
+    showUndoToast(`Restored ${toastName(proj.name, 'Untitled project')}`);
     setState(s => ({ ...s, projects: restoreProjectInList(s.projects, id) }));
   };
   const moveProjectToIndex = (id: ID, targetIndex: number) => {
