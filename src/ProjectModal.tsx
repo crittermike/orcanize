@@ -444,7 +444,18 @@ export function ProjectEditModal(props: {
   const [colorOpen, setColorOpen] = useState(false);
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   useModalFocus(dialogRef);
+  // Focus the name with the caret at its start, so a long name reads from
+  // its first word instead of opening scrolled to its end. A passive effect
+  // after useModalFocus, so the focus trap records the opener to return to.
+  useEffect(() => {
+    const input = nameRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(0, 0);
+    input.scrollLeft = 0;
+  }, []);
   const estimateLabelId = useId();
   const urlInputId = useId();
   const scopeConfig = useScopeConfig();
@@ -564,14 +575,20 @@ export function ProjectEditModal(props: {
             <label className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Name</span>
               <input
-                autoFocus
+                ref={nameRef}
                 className="h-9 w-full rounded-md border border-ink-200 bg-white px-3 text-[14px] font-semibold text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                 value={project.name}
                 onChange={e => props.onUpdate({ name: e.target.value })}
                 onFocus={props.onTextFocus}
                 onBlur={props.onTextBlur}
                 placeholder="Untitled project"
-                onKeyDown={e => { if (e.key === 'Enter' && !isImeEnter(e)) props.onClose(); }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !isImeEnter(e)) {
+                    // Keep this Enter from also clicking the opener that gets focus back.
+                    e.preventDefault();
+                    props.onClose();
+                  }
+                }}
               />
             </label>
           </div>
@@ -642,7 +659,13 @@ export function ProjectEditModal(props: {
                 onFocus={props.onTextFocus}
                 onBlur={props.onTextBlur}
                 className="h-9 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-3 text-[13px] outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
-                onKeyDown={e => { if (e.key === 'Enter' && !isImeEnter(e)) props.onClose(); }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !isImeEnter(e)) {
+                    // Keep this Enter from also clicking the opener that gets focus back.
+                    e.preventDefault();
+                    props.onClose();
+                  }
+                }}
               />
               {safeHref(project.url) && (
                 <a
