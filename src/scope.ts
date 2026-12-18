@@ -7,7 +7,7 @@
 
 export type GitHubIssueRef = { owner: string; repo: string; number: number; url: string };
 
-const ISSUE_URL = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)\/?(?:[?#].*)?$/i;
+const ISSUE_URL = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)\/?(?:[?#].*)?$/i;
 
 /** Only GitHub issue URLs are tracked; repos, PRs, and other links are ignored. */
 export function parseGitHubIssueUrl(url: string | undefined): GitHubIssueRef | null {
