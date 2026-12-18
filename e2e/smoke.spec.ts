@@ -1011,7 +1011,7 @@ test("a chart chip's link is reachable with Tab and opens once with Enter, and t
     ],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Chip link', state } })).json();
-  await page.route('https://github.com/**', route => route.fulfill({ body: 'ok' }));
+  await page.context().route('https://github.com/**', route => route.fulfill({ body: 'ok' }));
 
   await page.goto(`/${slug}`);
   for (const orientation of ['people', 'weeks']) {
@@ -1042,6 +1042,8 @@ test("a chart chip's link is reachable with Tab and opens once with Enter, and t
     await page.waitForTimeout(300);
     page.context().off('page', onPage);
     expect(opened).toHaveLength(1);
+    // Enter on the link must not also open the cell's project picker.
+    await expect(page.getByRole('textbox', { name: 'Filter projects' })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     // Dragging the chip still moves it.
