@@ -22,10 +22,13 @@ export function colorName(bg: string): string {
   return m ? m.name : 'custom';
 }
 
-/** Find a sensible ink (text) color for a given chip bg. */
+/** Text color on a project color in light mode: the palette's paired ink for
+ *  a palette color; for a custom hex or rgb() color, whichever of dark or light
+ *  ink contrasts more (`contrastInk`); `#1e293b` for anything else (e.g. color
+ *  names). */
 export function inkFor(bg: string): string {
   const m = PALETTE.find(p => p.bg.toLowerCase() === bg.toLowerCase());
-  return m ? m.ink : DARK_TEXT;
+  return m ? m.ink : (contrastInk(bg) ?? DARK_TEXT);
 }
 
 /** Look up the dark-mode equivalent for a chip color; falls back to the
@@ -70,20 +73,25 @@ function contrast(a: number, b: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-/** Text color on a project color's dark-mode background (`darkBgFor`): light
- *  for palette colors; for a custom hex or rgb() color (alpha ignored),
- *  whichever of the light or dark ink contrasts more with it, so a light custom
- *  color gets dark text, or black or white when neither reaches 4.5:1. Other
- *  custom values (e.g. color names) get `inkFor`'s dark text, as in light mode. */
-export function darkInkFor(bg: string): string {
-  if (PALETTE.some(p => p.bg.toLowerCase() === bg.toLowerCase())) return DARK_INK;
+/** For a custom hex or rgb() color (alpha ignored): whichever of the dark or
+ *  light ink contrasts more with it, or black or white when neither reaches
+ *  4.5:1; `null` when the color can't be parsed. */
+function contrastInk(bg: string): string | null {
   const l = luminance(bg);
-  if (l === null) return inkFor(bg);
+  if (l === null) return null;
   const dark = contrast(l, luminance(DARK_TEXT)!);
   const light = contrast(l, luminance(DARK_INK)!);
   if (Math.max(dark, light) >= 4.5) return dark > light ? DARK_TEXT : DARK_INK;
   // Mid-tones (e.g. #808080) reach 4.5:1 only with pure black or white.
   return contrast(l, 0) > contrast(l, 1) ? '#000000' : '#ffffff';
+}
+
+/** Text color on a project color's dark-mode background (`darkBgFor`): light
+ *  for palette colors; a custom color keeps itself in dark mode, so it gets the
+ *  same ink as in light mode (`inkFor`). */
+export function darkInkFor(bg: string): string {
+  if (PALETTE.some(p => p.bg.toLowerCase() === bg.toLowerCase())) return DARK_INK;
+  return inkFor(bg);
 }
 
 /** CSS variables for `.palette-fill`: a project color's background and ink in

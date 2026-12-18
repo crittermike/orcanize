@@ -12,9 +12,23 @@ test('palette lookups ignore case', () => {
   assert.equal(darkBgFor('#FECACA'), '#7f1d1d');
 });
 
-test('unknown colors fall back to slate ink and their own background', () => {
-  assert.equal(inkFor('#123456'), '#1e293b');
+test('unknown colors keep their own background in dark mode', () => {
   assert.equal(darkBgFor('#123456'), '#123456');
+});
+
+test('inkFor picks light text on a dark custom color and dark text on a light one', () => {
+  assert.equal(inkFor('#123456'), '#f1f5f9');
+  assert.equal(inkFor('#1E40AF'), '#f1f5f9');
+  assert.equal(inkFor('rgb(15, 118, 110)'), '#f1f5f9');
+  assert.equal(inkFor('#fde68a'), '#1e293b');
+});
+
+test('inkFor uses black on a mid-tone custom color where neither ink reaches 4.5:1', () => {
+  assert.equal(inkFor('#ef4444'), '#000000');
+});
+
+test('inkFor keeps dark text on a custom color it cannot parse', () => {
+  assert.equal(inkFor('navy'), '#1e293b');
 });
 
 test('colorName names palette colors for screen readers, ignoring case', () => {
