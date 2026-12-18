@@ -7430,3 +7430,59 @@ test('on a phone the people-as-rows iteration header starts on screen and stays 
   const label = (await collapse.locator('..').boundingBox())!;
   expect(Math.abs(label.x + label.width / 2 - (box.x + box.width / 2))).toBeLessThan(4);
 });
+
+test('quarter setup buffers stay readable on a phone, with ellipsis and tooltips', async ({ page, request }) => {
+  const state = {
+    title: 'Phone buffers',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+    quarter: {
+      engineers: 5,
+      weeksInQuarter: 13,
+      firstResponderWeeks: 0,
+      weeksPerEM: 4,
+      buffers: [
+        { id: 'b1', label: 'Meetings', pct: 12.5 },
+        { id: 'b2', label: 'Hiring & onboarding buffer', pct: 5, note: 'Interrupts from two open reqs this quarter' },
+      ],
+    },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone buffers', state } })).json();
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+
+  const label1 = dialog.getByLabel('Label for buffer 1');
+  const label2 = dialog.getByLabel('Label for buffer 2');
+  const note1 = dialog.getByLabel('Note for Meetings');
+  const note2 = dialog.getByLabel('Note for Hiring & onboarding buffer');
+  const fits = (el: HTMLInputElement) => {
+    const style = getComputedStyle(el);
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const text = el.value || el.placeholder;
+    const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return ctx.measureText(text).width <= room;
+  };
+
+  // A short label and the note placeholder fit whole.
+  expect(await label1.evaluate(fits)).toBe(true);
+  expect(await note1.evaluate(fits)).toBe(true);
+  await expect(label1).toHaveAttribute('title', 'Meetings');
+  await expect(note1).not.toHaveAttribute('title');
+
+  // Text too long for the cell ends in "…" and shows the full text as a tooltip.
+  await expect(label2).toHaveAttribute('title', 'Hiring & onboarding buffer');
+  await expect(note2).toHaveAttribute('title', 'Interrupts from two open reqs this quarter');
+  for (const input of [label2, note2]) {
+    expect(await input.evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
+  }
+
+  // The table fits the dialog instead of scrolling sideways.
+  expect(await dialog.locator('table').evaluate(t => t.scrollWidth <= t.parentElement!.clientWidth)).toBe(true);
+});

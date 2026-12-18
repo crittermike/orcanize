@@ -589,10 +589,10 @@ export function QuarterModal({
                 <table className="w-full">
                   <thead>
                     <tr className="bg-ink-50 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">
-                      <th className="px-3 py-1.5 text-left">Label</th>
-                      <th className="w-[96px] px-3 py-1.5 text-right">%</th>
-                      <th className="px-3 py-1.5 text-left">Note</th>
-                      <th className="w-[40px] px-3 py-1.5">
+                      <th className="px-1 py-1.5 sm:px-3 text-left">Label</th>
+                      <th className="w-[64px] sm:w-[96px] px-1 py-1.5 sm:px-3 text-right">%</th>
+                      <th className="w-[110px] sm:w-auto px-1 py-1.5 sm:px-3 text-left">Note</th>
+                      <th className="w-[32px] sm:w-[40px] px-1 py-1.5 sm:px-3">
                         <span className="sr-only">Remove</span>
                       </th>
                     </tr>
@@ -602,7 +602,7 @@ export function QuarterModal({
                       const rowName = bufferNames[i];
                       return (
                       <tr key={b.id}>
-                        <td className="px-3 py-1.5">
+                        <td className="px-1 py-1.5 sm:px-3">
                           <input
                             aria-label={`Label for buffer ${i + 1}`}
                             data-buffer-label
@@ -611,10 +611,11 @@ export function QuarterModal({
                             onFocus={onTextFocus}
                             onBlur={onTextBlur}
                             placeholder={`Buffer ${i + 1}`}
-                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                            title={b.label || undefined}
+                            className="w-full text-ellipsis rounded-md border border-transparent bg-transparent px-1 py-1 sm:px-1.5 text-[13px] text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
-                        <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                        <td className="whitespace-nowrap px-1 py-1.5 sm:px-3 text-right">
                           <BufferPctInput
                             label={`Percent for ${rowName}`}
                             value={b.pct}
@@ -624,7 +625,7 @@ export function QuarterModal({
                           />
                           <span className="ml-0.5 text-[11px] text-ink-500">%</span>
                         </td>
-                        <td className="px-3 py-1.5">
+                        <td className="px-1 py-1.5 sm:px-3">
                           <input
                             aria-label={`Note for ${rowName}`}
                             value={b.note ?? ''}
@@ -632,10 +633,11 @@ export function QuarterModal({
                             onFocus={onTextFocus}
                             onBlur={onTextBlur}
                             placeholder="optional note"
-                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                            title={b.note || undefined}
+                            className="w-full text-ellipsis rounded-md border border-transparent bg-transparent px-1 py-1 sm:px-1.5 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
-                        <td className="px-3 py-1.5">
+                        <td className="px-1 py-1.5 sm:px-3">
                           <button
                             type="button"
                             data-remove-buffer
@@ -654,9 +656,9 @@ export function QuarterModal({
                       );
                     })}
                     <tr className="bg-ink-50/60 text-[12px]">
-                      <td className="px-3 py-1.5 text-right font-semibold text-ink-600">Subtotal remaining</td>
-                      <td className={`px-3 py-1.5 text-right font-semibold tabular-nums ${warnings.buffers ? 'text-amber-700' : 'text-ink-900'}`}>{fmtNum(remainingPct)}%</td>
-                      <td className={`px-3 py-1.5 text-[11px] ${warnings.buffers ? 'text-amber-700' : 'text-ink-500'}`}>
+                      <td className="px-1 py-1.5 sm:px-3 text-right font-semibold text-ink-600">Subtotal remaining</td>
+                      <td className={`px-1 py-1.5 sm:px-3 text-right font-semibold tabular-nums ${warnings.buffers ? 'text-amber-700' : 'text-ink-900'}`}>{fmtNum(remainingPct)}%</td>
+                      <td className={`px-1 py-1.5 sm:px-3 text-[11px] ${warnings.buffers ? 'text-amber-700' : 'text-ink-500'}`}>
                         {fmtNum(bufferPctSum)}% subtracted
                         {warnings.buffers && <span className="block font-medium">{warnings.buffers}</span>}
                       </td>
@@ -1317,7 +1319,7 @@ function BufferPctInput({
       aria-label={label}
       {...field}
       onFocus={onFocus}
-      className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+      className="w-[44px] sm:w-[60px] rounded-md border border-ink-200 bg-white px-1 sm:px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
     />
   );
 }
