@@ -122,7 +122,7 @@ function BarRow({
   const breakdownId = useId();
   const barLabel =
     `${label}: ${fmtNum(total, 2)} EM` +
-    (hasConfiguredQuarter ? ` of ${fmtNum(capacity, 1)} EM capacity` : '') +
+    (hasConfiguredQuarter ? ` of ${fmtNum(capacity, 2)} EM capacity` : '') +
     (onClick ? '. Edit the quarter' : '');
 
   const handleSegmentEnter = (id: ID) => {
@@ -212,7 +212,7 @@ function BarRow({
                   : '-top-1 -bottom-1')
             }
             style={{ left: `calc(${capacityPct}% - 1px)` }}
-            title={`Capacity: ${fmtNum(capacityEM, 1)} EM`}
+            title={`Capacity: ${fmtNum(capacityEM, 2)} EM`}
           >
             {markerVariant !== 'bottom' && (
               <div
@@ -220,7 +220,7 @@ function BarRow({
                 style={capacityPct > 90 ? { right: 0 } : { left: '50%', transform: 'translateX(-50%)' }}
                 title={onClick ? 'Quarter setup' : undefined}
               >
-                {fmtNum(capacityEM, 1)} EM
+                {fmtNum(capacityEM, 2)} EM
               </div>
             )}
           </div>
@@ -691,7 +691,7 @@ export function QuarterModal({
               </div>
               <div className="text-right">
                 <div className="text-[32px] font-bold leading-none tabular-nums text-ink-900">
-                  {fmtNum(quarterEM, 1)}
+                  {fmtNum(quarterEM, 2)}
                 </div>
                 <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-ink-500">EM</div>
                 {!hasConfiguredQuarter && (
