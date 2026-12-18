@@ -6767,7 +6767,7 @@ test('a collapsed iteration cell tells screen readers whose it is and which proj
   // A past iteration renders collapsed.
   const state = {
     title: 'Collapsed screen reader',
-    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }, { id: 'p3', name: 'Cy' }],
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }, { id: 'p3', name: 'Cy' }, { id: 'p4', name: 'Di' }],
     projects: [{ id: 'b', name: 'Billing', color: 'blue', milestones: [{ id: 'm1', name: 'M1' }] }],
     iterations: [{ id: 'i0', startDate: '2020-01-06' }],
     assignments: [
@@ -6775,6 +6775,8 @@ test('a collapsed iteration cell tells screen readers whose it is and which proj
       { id: 'a2', personId: 'p1', weekId: 'i0:1', projectId: 'b', milestoneId: 'm1' },
       { id: 'a3', personId: 'p1', weekId: 'i0:1', projectId: '__pto__' },
       { id: 'a4', personId: 'p2', weekId: 'i0:0', projectId: '__fr__' },
+      { id: 'a5', personId: 'p4', weekId: 'i0:0', projectId: '__unavailable__' },
+      { id: 'a6', personId: 'p4', weekId: 'i0:1', projectId: '__unavailable__' },
     ],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Collapsed screen reader', state } })).json();
@@ -6786,8 +6788,10 @@ test('a collapsed iteration cell tells screen readers whose it is and which proj
       await page.getByRole('button', { name: 'Weeks as rows' }).click();
     }
     await expect(page.locator('td[title^="Ada: "]')).toHaveText('Ada: iteration collapsed with Billing (M1), 2 weeks; PTO, 1 week');
-    await expect(page.locator('td[title^="Bo: "]')).toHaveText('Bo: iteration collapsed with First responder, 1 week');
-    await expect(page.locator('td[title^="Bo: "]')).toHaveAttribute('title', /^Bo: First responder · 1 wk/);
+    await expect(page.locator('td[title^="Bo: "]')).toHaveText('Bo: iteration collapsed with First responder duty, 1 week');
+    await expect(page.locator('td[title^="Bo: "]')).toHaveAttribute('title', /^Bo: First responder duty · 1 wk/);
+    await expect(page.locator('td[title^="Di: "]')).toHaveText('Di: iteration collapsed with Not available, 2 weeks');
+    await expect(page.locator('td[title^="Di: "]')).toHaveAttribute('title', /^Di: Not available · 2 wks/);
     await expect(page.locator('td[title^="Cy: "]')).toHaveText('Cy: iteration collapsed, no assignments');
     await expect(page.locator('td[title^="Cy: "]')).toHaveAttribute('title', 'Cy: iteration is collapsed. Click to expand.');
   }
