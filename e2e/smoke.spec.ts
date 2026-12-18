@@ -3995,6 +3995,69 @@ test('the projects table numbers active projects by position after a descope', a
   await expect(bravo.getByRole('button', { name: 'Delete Bravo', exact: true })).toBeVisible();
 });
 
+test('projects table cells open the editor focused on their field', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Cell focus' } })).json();
+  const { state } = await (await request.get(`/api/plans/${slug}`)).json();
+  const project = (id: string, name: string, extra: object) => ({ id, name, color: 'blue', driId: null, ...extra });
+  const next = {
+    ...state,
+    projects: [
+      project('a', 'Alpha', { priority: 1 }),
+      project('b', 'Bravo', { priority: 2, estimateEM: 2 }),
+      project('c', 'Charlie', { priority: 3, estimateEM: 7.5 }),
+    ],
+  };
+
+  await page.goto('/');
+  await page.evaluate(
+    ({ slug, next }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws/${slug}`);
+        ws.onmessage = e => {
+          if (JSON.parse(e.data).type !== 'hello') return;
+          ws.send(JSON.stringify({ type: 'update', state: next }));
+          ws.close();
+          resolve();
+        };
+        ws.onerror = () => reject(new Error('ws error'));
+      }),
+    { slug, next },
+  );
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.projects.length)
+    .toBe(3);
+
+  await page.goto(`/${slug}`);
+  const dialog = page.getByRole('dialog');
+  const opensFocused = async (cell: Locator, field: Locator, key?: boolean) => {
+    if (key) {
+      await cell.focus();
+      await page.keyboard.press('Enter');
+    } else {
+      await cell.click();
+    }
+    await expect(field).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(cell).toBeFocused();
+  };
+
+  const alpha = page.locator('tr', { hasText: 'Alpha' });
+  await opensFocused(alpha.getByRole('button', { name: 'DRI for Alpha: none', exact: true }), dialog.getByRole('combobox', { name: 'DRI' }));
+  await opensFocused(alpha.getByRole('button', { name: 'DRI for Alpha: none', exact: true }), dialog.getByRole('combobox', { name: 'DRI' }), true);
+  await opensFocused(alpha.getByRole('button', { name: 'Notes for Alpha: none', exact: true }), dialog.getByRole('textbox', { name: 'Notes' }), true);
+  // No estimate: the first chip.
+  await opensFocused(alpha.getByRole('button', { name: /^— EM: no estimate for Alpha/ }), dialog.getByRole('button', { name: '0.5 EM', exact: true }));
+  // A chip estimate: that chip.
+  const bravo = page.locator('tr', { hasText: 'Bravo' });
+  await opensFocused(bravo.getByRole('button', { name: /EM: estimate for Bravo/ }), dialog.getByRole('button', { name: '2 EM', exact: true }), true);
+  // A custom estimate: the custom box.
+  const charlie = page.locator('tr', { hasText: 'Charlie' });
+  await opensFocused(charlie.getByRole('button', { name: /EM: estimate for Charlie/ }), dialog.getByRole('spinbutton', { name: 'Custom estimate in EM' }));
+  // The name still focuses Name.
+  await opensFocused(charlie.getByRole('button', { name: 'Charlie', exact: true }), dialog.locator('input[placeholder="Untitled project"]'));
+});
+
 test('restoring or deleting a descoped project keeps keyboard focus', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped focus' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();

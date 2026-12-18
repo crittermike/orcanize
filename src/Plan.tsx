@@ -15,7 +15,7 @@ import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, DEFAULT_QUARTER, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
-import { ProjectEditModal } from './ProjectModal';
+import { ProjectEditModal, type ProjectEditField } from './ProjectModal';
 import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
 import { presenceLabel } from './offline';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -1264,8 +1264,14 @@ function PlanView({
     return () => clearTimeout(timer);
   }, [renamedTo]);
 
-  const editProject = (id: ID) => {
+  // The field the editor opens focused on, when a projects table cell opened it.
+  const [editingField, setEditingField] = useState<ProjectEditField | undefined>(undefined);
+  useEffect(() => {
+    if (!editingProjectId) setEditingField(undefined);
+  }, [editingProjectId]);
+  const editProject = (id: ID, field?: ProjectEditField) => {
     setIsAddingProject(false);
+    setEditingField(field);
     setEditingProjectId(id);
   };
 
@@ -1903,6 +1909,7 @@ function PlanView({
     {editingProject && (
       <ProjectEditModal
         project={editingProject}
+        initialField={editingField}
         people={state.people}
         plannedEM={cap.plannedEMByProject[editingProject.id] ?? 0}
         onUpdate={patch => updateProject(editingProject.id, patch)}

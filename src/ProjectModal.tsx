@@ -199,10 +199,12 @@ function EmPicker({
   value,
   onChange,
   labelledBy,
+  groupRef,
 }: {
   value: number | undefined;
   onChange: (n: number | undefined) => void;
   labelledBy?: string;
+  groupRef?: React.Ref<HTMLDivElement>;
 }) {
   const [customStr, setCustomStr] = useState<string>(() => customEmText(value, EM_CHIPS));
   const customRef = useRef<HTMLInputElement>(null);
@@ -225,7 +227,7 @@ function EmPicker({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div role="group" aria-labelledby={labelledBy} className="flex flex-wrap items-center gap-1">
+      <div ref={groupRef} role="group" aria-labelledby={labelledBy} className="flex flex-wrap items-center gap-1">
         {EM_CHIPS.map(v => (
           <button
             key={v}
@@ -422,8 +424,13 @@ function MilestonesSection(props: {
 /* ProjectEditModal                                              */
 /* ============================================================ */
 
+/** A field the editor can open focused on, instead of the name. */
+export type ProjectEditField = 'dri' | 'estimate' | 'notes';
+
 export function ProjectEditModal(props: {
   project: Project;
+  /** Focus this field on open (e.g. the projects table cell that opened it); the name otherwise. */
+  initialField?: ProjectEditField;
   people: Person[];
   /** Planned engineering-months, from `deriveCapacity`'s `plannedEMByProject`. */
   plannedEM: number;
@@ -452,11 +459,28 @@ export function ProjectEditModal(props: {
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const estimateRef = useRef<HTMLDivElement>(null);
+  const driRef = useRef<HTMLSelectElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
   useModalFocus(dialogRef);
   // Focus the name with the caret at its start, so a long name reads from
   // its first word instead of opening scrolled to its end. A passive effect
   // after useModalFocus, so the focus trap records the opener to return to.
   useEffect(() => {
+    const field = props.initialField;
+    if (field) {
+      const group = estimateRef.current;
+      const target: HTMLElement | null | undefined =
+        field === 'dri' ? driRef.current
+        : field === 'notes' ? notesRef.current
+        : group?.querySelector<HTMLElement>('button[aria-pressed="true"]')
+          ?? (project.estimateEM != null ? group?.querySelector<HTMLElement>('input') : null)
+          ?? group?.querySelector<HTMLElement>('button');
+      if (target) {
+        target.focus();
+        return;
+      }
+    }
     const input = nameRef.current;
     if (!input) return;
     input.focus();
@@ -618,12 +642,14 @@ export function ProjectEditModal(props: {
               value={project.estimateEM}
               onChange={n => props.onUpdate({ estimateEM: n })}
               labelledBy={estimateLabelId}
+              groupRef={estimateRef}
             />
           </div>
 
           <label className="flex flex-col gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">DRI</span>
             <select
+              ref={driRef}
               className="h-9 rounded-md border border-ink-200 bg-white px-2 text-[13px] outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
               value={project.driId ?? ''}
               onChange={e => props.onUpdate({ driId: e.target.value || null })}
@@ -692,6 +718,7 @@ export function ProjectEditModal(props: {
           <label className="flex flex-col gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Notes</span>
             <textarea
+              ref={notesRef}
               value={project.notes ?? ''}
               onChange={e => props.onUpdate({ notes: e.target.value || undefined })}
               onFocus={props.onTextFocus}
