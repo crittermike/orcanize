@@ -2,8 +2,10 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Chan
 import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
+import { isPlainEscape } from './ime';
 import { fillVars } from './palette';
 import { safeHref } from './safeHref';
+import { openLinkLabel, openLinkTitle } from './openLink';
 import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
 import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
@@ -408,7 +410,7 @@ export function QuarterModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (isPlainEscape(e)) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -608,7 +610,8 @@ export function QuarterModal({
                             onChange={e => editBufferText(b.id, { label: e.target.value })}
                             onFocus={onTextFocus}
                             onBlur={onTextBlur}
-                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink-900 outline-none transition hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                            placeholder={`Buffer ${i + 1}`}
+                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
                         <td className="whitespace-nowrap px-3 py-1.5 text-right">
@@ -1104,8 +1107,8 @@ function InitiativeRow({
                 href={safeHref(project.url)}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={`Open link: ${project.url}`}
-                aria-label={`Open link for ${label}`}
+                title={openLinkTitle(project.url ?? '')}
+                aria-label={openLinkLabel(label, project.url ?? '')}
                 className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 onClick={e => e.stopPropagation()}
               >
@@ -1194,8 +1197,8 @@ export function DescopedDrawer({
           {descoped.map(p => (
             <li key={p.id} className="flex items-center gap-2 px-5 py-2">
               <span
-                className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5"
-                style={{ background: p.color }}
+                className="palette-dot inline-block h-3 w-3 shrink-0 rounded-full border border-black/5"
+                style={fillVars(p.color)}
                 aria-hidden
               />
               <span className="flex min-w-0 flex-1 items-baseline gap-2" title={descopedTitle(p)}>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useModalFocus } from './useModalFocus';
+import { isPlainEscape } from './ime';
 import { browserPlatform, copyShortcut, isApplePlatform } from './shortcuts';
 
 const COPY_SHORTCUT = copyShortcut(isApplePlatform(browserPlatform()));
@@ -20,7 +21,7 @@ export function CopyMarkdownDialog({ markdown, onClose }: { markdown: string; on
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);

@@ -214,6 +214,9 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
   await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).fill('');
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 2' })).toHaveAttribute('placeholder', 'Buffer 2');
+  expect(await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).evaluate(el => getComputedStyle(el, '::placeholder').color))
+    .toBe(await dialog.getByRole('textbox', { name: 'Note for buffer 2', exact: true }).evaluate(el => getComputedStyle(el, '::placeholder').color));
   await expect(dialog.getByRole('columnheader')).toHaveText(['Label', '%', 'Note', 'Remove']);
   for (const row of ['On-call', 'buffer 2']) {
     await expect(dialog.getByRole('spinbutton', { name: `Percent for ${row}`, exact: true })).toBeVisible();
@@ -224,6 +227,7 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Note for On-call', exact: true }).fill('rotation');
   await dialog.getByRole('button', { name: 'Remove buffer On-call', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('');
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveAttribute('placeholder', 'Buffer 1');
   await expect(dialog.getByRole('button', { name: 'Remove buffer buffer 1', exact: true })).toBeVisible();
 
   const toast = page.getByTestId('undo-toast');
@@ -991,6 +995,67 @@ test('assignment chip Remove and milestone buttons stay hidden for a mouse until
   await touch.close();
 });
 
+test("a chart chip's link is reachable with Tab and opens once with Enter, and the chip still drags, in both orientations", async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const url = 'https://github.com/o/r/issues/1';
+  const state = {
+    title: 'Chip link',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pr1', name: 'Alpha', color: '#fde68a', url }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Chip link', state } })).json();
+  await page.context().route('https://github.com/**', route => route.fulfill({ body: 'ok' }));
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const cells = page.locator('td[data-cell][data-pid="p1"]');
+    const first = cells.first();
+    await expect(first).toContainText('Alpha');
+    // Only a project chip with a link gets one; PTO doesn't.
+    await expect(cells.getByRole('link')).toHaveCount(1);
+
+    await first.focus();
+    await page.keyboard.press('Tab');
+    const link = first.getByRole('link', { name: 'Open Alpha on GitHub' });
+    await expect(link).toBeFocused();
+    await expect(link).toHaveAttribute('href', url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(first.locator('[draggable="true"]')).toHaveCSS('outline-style', 'solid');
+
+    const opened: string[] = [];
+    const onPage = (p: typeof page) => opened.push(p.url());
+    page.context().on('page', onPage);
+    const popup = page.context().waitForEvent('page');
+    await page.keyboard.press('Enter');
+    await (await popup).close();
+    await page.waitForTimeout(300);
+    page.context().off('page', onPage);
+    expect(opened).toHaveLength(1);
+    // Enter on the link must not also open the cell's project picker.
+    await expect(page.getByRole('textbox', { name: 'Filter projects' })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Dragging the chip still moves it.
+    const second = cells.nth(1);
+    await first.locator('[draggable="true"]').first().dragTo(second);
+    await expect(second).toContainText('Alpha');
+    await expect(first).not.toContainText('Alpha');
+    await second.locator('[draggable="true"]', { hasText: 'Alpha' }).dragTo(first);
+    await expect(first).toContainText('Alpha');
+  }
+});
+
 test('assignment chip Remove and milestone buttons have separate 24 × 24 px tap targets on a phone, in both orientations', async ({ request, browser }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -1636,9 +1701,12 @@ test('assignment chips can be removed from the keyboard in both orientations', a
 
   await page.goto(`/${slug}`);
   // Each chip's buttons name the person and week they change.
-  await expect(page.getByRole('button', { name: /^Remove Exports – Beta for / })).toHaveCount(2);
-  const removeChip = page.getByRole('button', { name: /^Remove Exports – Beta for Ada, week of \w+ \d+–/ });
+  await expect(page.getByRole('button', { name: /^Remove Exports · Beta for / })).toHaveCount(2);
+  const removeChip = page.getByRole('button', { name: /^Remove Exports · Beta for Ada, week of \w+ \d+–/ });
   await expect(removeChip).toHaveCount(1);
+  // The × and the chip name the pair the same way.
+  await expect(removeChip).toHaveAttribute('title', 'Remove Exports · Beta');
+  await expect(removeChip.locator('xpath=..')).toHaveAttribute('title', /^Exports · Beta/);
   await expect(removeChip).toHaveCSS('opacity', '0');
   await removeChip.focus();
   await expect(removeChip).toHaveCSS('opacity', '1');
@@ -1788,6 +1856,48 @@ test('the project picker and chip milestone menu show a ship date in another yea
   await check();
 });
 
+for (const dark of [false, true]) {
+  test(`project color dots and milestone marks use the chips' ${dark ? 'dark' : 'light'} mode color`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Dot colors',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'x', name: 'Exports', color: '#bfdbfe', priority: 1, milestones: [{ id: 'm1', name: 'Beta' }] },
+        { id: 'y', name: 'Imports', color: '#bfdbfe', priority: 2, descoped: true },
+      ],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Dot colors', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    // Blue's plain color in light mode, the chart chips' dark blue in dark mode.
+    const color = dark ? 'rgb(30, 64, 175)' : 'rgb(191, 219, 254)';
+    await page.goto(`/${slug}`);
+    if (dark) await expect(page.locator('.chip-tint', { hasText: 'Exports' }).first()).toHaveCSS('background-color', color);
+
+    await page.getByRole('cell', { name: /^Add a project for Ada, week of / }).first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeVisible();
+    await expect(page.getByTitle('Exports (no specific milestone)').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await expect(page.getByTitle('Exports · Beta').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /^Pick a milestone for Exports for Ada, week of / }).click();
+    await expect(page.getByRole('menu').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+
+    await page.locator('[data-descoped-drawer] > button').click();
+    await expect(page.locator('[data-descoped-drawer] li').filter({ hasText: 'Imports' }).locator('.palette-dot')).toHaveCSS('background-color', color);
+
+    await page.goto(`/${slug}/p/x`);
+    await expect(page.getByRole('dialog').locator('li').filter({ has: page.locator('[data-milestone-name]') }).locator('.palette-dot')).toHaveCSS('background-color', color);
+  });
+}
+
 test('a milestone gone from GitHub keeps its name in its tooltip', async ({ page, request }) => {
   const longName = '[3232 M4] Export invoices to the accounting system in bulk';
   const state = {
@@ -1856,7 +1966,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
   await page.keyboard.press('Enter');
-  const change = page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – Beta${forAda}`) });
+  const change = page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · Beta${forAda}`) });
   await expect(change).toBeFocused();
   await expect(change).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(savedMilestone).toBe('m1');
@@ -1871,7 +1981,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('menu')).toBeHidden();
-  const imports = page.getByRole('button', { name: new RegExp(`^Change milestone of Imports – Step 13${forAda}`) });
+  const imports = page.getByRole('button', { name: new RegExp(`^Change milestone of Imports · Step 13${forAda}`) });
   await imports.focus();
   await page.keyboard.press('Enter');
   const lastStep = page.getByRole('menuitemradio', { name: 'Step 13' });
@@ -1889,7 +1999,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitemradio', { name: 'GA' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – GA${forAda}`) })).toBeFocused();
+  await expect(page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · GA${forAda}`) })).toBeFocused();
   await expect.poll(savedMilestone).toBe('m2');
 });
 
@@ -1910,7 +2020,7 @@ test('re-choosing a chip’s current milestone records no undo step in either or
 
   await page.goto(`/${slug}`);
   const undo = page.getByRole('button', { name: 'Undo' });
-  const change = (name: string) => page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – ${name} for Ada, `) });
+  const change = (name: string) => page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · ${name} for Ada, `) });
   const choose = async (current: string, next: string) => {
     await change(current).focus();
     await page.keyboard.press('Enter');
@@ -2389,6 +2499,33 @@ test('other open tabs follow a renamed plan to its new URL', async ({ page, cont
   expect(storedSlugs).not.toContain(slug);
   await expect(other.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { sawMissing?: boolean }).sawMissing ?? false)).toBe(false);
+});
+
+test('a collaborator edit does not rewrite the collapsed iterations entry in other tabs', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Quiet collapse' } })).json();
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    const counter = window as unknown as { collapsedWrites: number };
+    counter.collapsedWrites = 0;
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'gantt-maker-collapsed-iterations-v1') counter.collapsedWrites++;
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.goto(`/${slug}`);
+  await other.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  const writes = () => other.evaluate(() => (window as unknown as { collapsedWrites: number }).collapsedWrites);
+  await other.evaluate(() => { (window as unknown as { collapsedWrites: number }).collapsedWrites = 0; });
+
+  await page.locator('input[value="Person 1"]').fill('Ada');
+  await expect(other.locator('input[value="Ada"]')).toBeVisible();
+  expect(await writes()).toBe(0);
+
+  await other.getByRole('button', { name: 'Collapse iteration 2', exact: true }).first().click();
+  await expect(other.getByRole('button', { name: 'Expand iteration 2', exact: true }).first()).toBeVisible();
+  expect(await writes()).toBeGreaterThan(0);
 });
 
 test('an edit still waiting to send when another tab renames the plan is kept', async ({ page, context, request }) => {
@@ -3528,11 +3665,11 @@ for (const dark of [false, true]) {
     };
 
     await page.goto(`/${slug}`);
-    await hoverRatio(page.getByRole('link', { name: 'Open link for Exports' }));
+    await hoverRatio(page.getByRole('link', { name: 'Open Exports link' }));
 
     await page.goto(`/${slug}/p/x`);
-    await hoverRatio(page.getByRole('link', { name: 'Open project URL' }));
-    await hoverRatio(page.getByRole('link', { name: 'Open Beta link' }));
+    await hoverRatio(page.getByRole('dialog').getByRole('link', { name: 'Open Exports link' }));
+    await hoverRatio(page.getByRole('dialog').getByRole('link', { name: 'Open Beta link' }));
   });
 }
 
@@ -4588,7 +4725,7 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
   await page.getByRole('button', { name: 'Milestoned', exact: true }).click();
   await expect(page.getByRole('dialog').locator('a[href="https://example.com/project"]')).toHaveCount(1);
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'URL', exact: true })).toHaveValue('https://example.com/project');
-  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open project URL', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open Milestoned link', exact: true })).toBeVisible();
   await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
 });
 
@@ -5335,6 +5472,41 @@ test('printing lists every release of a week instead of +N more', async ({ page,
   await page.emulateMedia({ media: 'print' });
   for (const n of ['A', 'B', 'C', 'D']) await expect(list.getByText(`Project ${n}`)).toBeVisible();
   await expect(more).toBeHidden();
+});
+
+test('closing the project editor opened from +N more returns focus to +N more, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Editor from more',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['A', 'B', 'C', 'D'].map((n, i) => ({ id: `x${i}`, name: `Project ${n}`, color: 'blue', releaseDate: friday })),
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Editor from more', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const more = page.getByRole('button', { name: `2 more releases, ${weekOf(monday)}`, exact: true });
+  const popover = page.getByRole('dialog', { name: `Releases, ${weekOf(monday)}`, exact: true });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(popover.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(popover).toBeHidden();
+    const editor = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Delete project' }) });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    await expect(more).toBeFocused();
+  }
 });
 
 test('chart popovers close when the chart scrolls, but not when their own list scrolls, in both orientations', async ({ page, request }) => {
@@ -6754,6 +6926,29 @@ for (const transposed of [false, true]) {
     expect(overlays).toEqual([]);
   });
 }
+
+test('an Escape that cancels an IME composition keeps the project editor open', async ({ page, request }) => {
+  const state = {
+    title: 'IME Escape',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'IME Escape', state } })).json();
+  const dialog = page.getByRole('dialog');
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /Alpha/ }).and(page.getByTitle('Alpha — click to edit')).click();
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('かいはつ');
+  await name.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await name.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true });
+  await expect(dialog).toHaveCount(1);
+
+  await name.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
 
 test('an empty week note’s Notes… hint and editor placeholder have readable contrast in both themes and orientations', async ({ page, request }) => {
   const state = {

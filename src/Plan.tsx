@@ -47,8 +47,9 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
 import { completeDateInput, currentWeekId as findCurrentWeekId, shiftedDay, startDateTitle, withIterationStart } from './weeks';
 import { useToday } from './useToday';
-import { darkBgFor, darkInkFor, inkFor, nextProjectColor } from './palette';
+import { darkBgFor, darkInkFor, fillVars, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
+import { openLinkLabel, openLinkTitle } from './openLink';
 import { describeRelease } from './releaseLabel';
 import { fmtReleaseDate } from './releaseDate';
 import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
@@ -64,7 +65,7 @@ import { personLabel } from './personLabel';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { passwordSavedMessage, type PasswordDialogMode } from './passwordSaved';
 import { placePopover } from './popoverPosition';
-import { isImeEnter } from './ime';
+import { isImeEnter, isPlainEscape } from './ime';
 import { matchSentinelPick } from './sentinelPick';
 import { useCloseOnScroll } from './useCloseOnScroll';
 import { findBareUrl, findMarkdownLink, plainNoteText } from './noteLinks';
@@ -1150,24 +1151,30 @@ function PlanView({
     }
   }, [slug, state.iterations]);
 
+  // Keyed on the iteration ids, not the array: every remote update brings a new
+  // `state.iterations` array, and the save below rewrites localStorage.
+  const iterationIdsKey = JSON.stringify(state.iterations.map(iter => iter.id));
+  const validIterationIds = useMemo(
+    () => new Set<ID>(JSON.parse(iterationIdsKey) as ID[]),
+    [iterationIdsKey],
+  );
+
   useEffect(() => {
-    const validIds = new Set(state.iterations.map(iter => iter.id));
     setCollapsedIterationIds(prev => {
       let changed = false;
       const next = new Set<ID>();
       for (const id of prev) {
-        if (validIds.has(id)) next.add(id);
+        if (validIterationIds.has(id)) next.add(id);
         else changed = true;
       }
       return changed ? next : prev;
     });
-  }, [state.iterations]);
+  }, [validIterationIds]);
 
   useEffect(() => {
-    const validIds = new Set(state.iterations.map(iter => iter.id));
-    const ids = [...collapsedIterationIds].filter(id => validIds.has(id));
+    const ids = [...collapsedIterationIds].filter(id => validIterationIds.has(id));
     writeCollapsedIterationIds(slug, ids);
-  }, [slug, collapsedIterationIds, state.iterations]);
+  }, [slug, collapsedIterationIds, validIterationIds]);
 
   const toggleIterationCollapsed = (id: ID) => {
     lastScrolledIterRef.current = null;
@@ -2101,7 +2108,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (!isPlainEscape(e)) return;
       if (popRef.current?.contains(document.activeElement)) btnRef.current?.focus();
       setOpen(false);
     };
@@ -2226,7 +2233,7 @@ function PasswordDialog(props: {
 
   // Esc to close.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !submitting) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e) && !submitting) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, submitting]);
@@ -2479,7 +2486,7 @@ function IterationGoal(props: {
             refocusButton.current = true;
             (e.currentTarget as HTMLInputElement).blur();
           }
-          if (e.key === 'Escape') {
+          if (isPlainEscape(e)) {
             cancelledRef.current = true;
             refocusButton.current = true;
             (e.currentTarget as HTMLInputElement).blur();
@@ -2608,7 +2615,7 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
       value={draft ?? props.startDate}
       onKeyDown={e => {
         if (e.key === 'Enter') commit(draft);
-        else if (e.key === 'Escape') {
+        else if (isPlainEscape(e)) {
           typing.current = false;
           setDraft(null);
         } else if (e.key === 'F4' || e.key === ' ' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) {
@@ -3425,7 +3432,7 @@ function WeekReleases({ releases, when, center, maxWidth, onEdit }: {
               trigger={moreRef}
               releases={releases}
               name={name}
-              onEdit={id => { setRect(null); onEdit(id); }}
+              onEdit={id => { moreRef.current?.focus({ preventScroll: true }); setRect(null); onEdit(id); }}
               onClose={refocus => { setRect(null); if (refocus) moreRef.current?.focus({ preventScroll: true }); }}
             />
           )}
@@ -3461,7 +3468,7 @@ function ReleasesPopover(props: {
       if (ref.current?.contains(t) || trigger.current?.contains(t)) return;
       onClose(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(true); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) onClose(true); };
     // Keyboard focus moving elsewhere closes the popover and stays where it went.
     const onFocusIn = (e: FocusEvent) => {
       const t = e.target as Node;
@@ -3631,7 +3638,7 @@ function WeekNoteTextarea(props: {
           props.onBlur?.();
         }}
         onKeyDown={e => {
-          if (e.key !== 'Escape') return;
+          if (!isPlainEscape(e)) return;
           e.preventDefault();
           e.stopPropagation();
           refocusButton.current = true;
@@ -4749,7 +4756,7 @@ function AssignChip(props: {
     ? 'First responder duty'
     : unavail
     ? 'Not available'
-    : projectLabel(project) + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
+    : projectLabel(project) + (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '');
   // Joined segments reach past the cell padding so a run reads as one bar; within an
   // iteration they also cover the previous cell's border (1 px right, or 2 px bottom when vertical).
   const prevReach = props.coverPrevBorder ? (vertical ? 2 : 1) : 0;
@@ -4812,10 +4819,25 @@ function AssignChip(props: {
           : unavail
           ? 'border border-ink-400/60 bg-ink-300 uppercase tracking-[0.06em]'
           : 'chip-tint border shadow-[0_1px_2px_rgba(15,23,42,0.04)]') +
-        (chipUrl && !isSentinelChip ? ' cursor-pointer' : '')
+        (chipUrl && !isSentinelChip
+          ? ' cursor-pointer has-[.chip-link:focus-visible]:outline has-[.chip-link:focus-visible]:outline-2 has-[.chip-link:focus-visible]:outline-offset-1 has-[.chip-link:focus-visible]:outline-brand-500'
+          : '')
       }
       style={mutedStyle}
     >
+      {chipUrl && !isSentinelChip && (
+        // Keyboard and screen-reader way to the link a mouse click on the chip opens; the chip shows its focus ring.
+        <a
+          href={chipUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="chip-link sr-only"
+          aria-label={openLinkLabel(chipLabel, chipUrl)}
+          title={openLinkTitle(chipUrl)}
+          draggable={false}
+          onClick={e => e.stopPropagation()}
+        />
+      )}
       <span
         className={
           'run-label flex min-w-0 items-center gap-1' +
@@ -4977,7 +4999,7 @@ function MilestoneMenu(props: {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) onClose(); };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -5027,7 +5049,7 @@ function MilestoneMenu(props: {
       style={{ top, left, width, maxHeight }}
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
-        <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
+        <span className="palette-dot inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={fillVars(props.project.color)} />
         <span title={projectLabel(props.project)} className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{projectLabel(props.project)}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
@@ -5080,7 +5102,7 @@ function ProjectPicker(props: {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) props.onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) props.onClose(); };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -5162,8 +5184,8 @@ function ProjectPicker(props: {
               title={milestones.length ? `${projectLabel(p)} (no specific milestone)` : projectLabel(p)}
             >
               <span
-                className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/5"
-                style={{ background: p.color }}
+                className="palette-dot inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/5"
+                style={fillVars(p.color)}
               />
               <span className="truncate">{projectLabel(p)}</span>
             </button>
@@ -5177,8 +5199,8 @@ function ProjectPicker(props: {
                 title={`${projectLabel(p)} · ${milestoneLabel(m)}`}
               >
                 <span
-                  className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
-                  style={{ background: p.color }}
+                  className="palette-dot inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
+                  style={fillVars(p.color)}
                   aria-hidden
                 />
                 <span className="truncate">{milestoneLabel(m)}</span>

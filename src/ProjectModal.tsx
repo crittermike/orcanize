@@ -6,13 +6,14 @@ import { scopeSourceFor, useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
 import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
-import { PALETTE, colorName, inkFor } from './palette';
+import { PALETTE, colorName, fillVars, inkFor } from './palette';
 import { safeHref } from './safeHref';
+import { openLinkLabel, openLinkTitle } from './openLink';
 import { personLabel } from './personLabel';
 import { commitCustomEm, customEmText } from './emCustom';
 import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
-import { isImeEnter } from './ime';
+import { isImeEnter, isPlainEscape } from './ime';
 import { fmtReleaseDate } from './releaseDate';
 
 /** Chip-style EM values offered in the picker. */
@@ -118,7 +119,7 @@ export function ColorPopover(props: {
     };
     // Capture on window so Escape closes only the popover, not the project modal behind it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (!isPlainEscape(e)) return;
       e.stopPropagation();
       props.onClose();
     };
@@ -290,14 +291,6 @@ function EmPicker({
 /* Milestones                                                    */
 /* ============================================================ */
 
-function isGitHubUrl(href: string): boolean {
-  try {
-    return new URL(href).hostname === 'github.com';
-  } catch {
-    return false;
-  }
-}
-
 function MilestonesSection(props: {
   project: Project;
   assignedByMilestone: Record<string, number>;
@@ -342,8 +335,8 @@ function MilestonesSection(props: {
             return (
               <li key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
                 <span
-                  className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
-                  style={{ background: project.color }}
+                  className="palette-dot inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
+                  style={fillVars(project.color)}
                   aria-hidden
                 />
                 <input
@@ -382,8 +375,8 @@ function MilestonesSection(props: {
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={`Open ${m.url}`}
-                    aria-label={isGitHubUrl(href) ? `Open ${label} on GitHub` : `Open ${label} link`}
+                    title={openLinkTitle(m.url ?? href)}
+                    aria-label={openLinkLabel(label, href)}
                     className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                   >
                     <span aria-hidden>↗</span>
@@ -496,7 +489,7 @@ export function ProjectEditModal(props: {
   );
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) props.onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [props]);
@@ -686,8 +679,8 @@ export function ProjectEditModal(props: {
                   href={safeHref(project.url)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={`Open ${project.url}`}
-                  aria-label="Open project URL"
+                  title={openLinkTitle(project.url ?? '')}
+                  aria-label={openLinkLabel(projectLabel(project), project.url ?? '')}
                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-ink-200 bg-white text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 >
                   ↗
