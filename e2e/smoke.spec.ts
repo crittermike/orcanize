@@ -2350,6 +2350,33 @@ test('other open tabs follow a renamed plan to its new URL', async ({ page, cont
   expect(await page.evaluate(() => (window as unknown as { sawMissing?: boolean }).sawMissing ?? false)).toBe(false);
 });
 
+test('a collaborator edit does not rewrite the collapsed iterations entry in other tabs', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Quiet collapse' } })).json();
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    const counter = window as unknown as { collapsedWrites: number };
+    counter.collapsedWrites = 0;
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'gantt-maker-collapsed-iterations-v1') counter.collapsedWrites++;
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.goto(`/${slug}`);
+  await other.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  const writes = () => other.evaluate(() => (window as unknown as { collapsedWrites: number }).collapsedWrites);
+  await other.evaluate(() => { (window as unknown as { collapsedWrites: number }).collapsedWrites = 0; });
+
+  await page.locator('input[value="Person 1"]').fill('Ada');
+  await expect(other.locator('input[value="Ada"]')).toBeVisible();
+  expect(await writes()).toBe(0);
+
+  await other.getByRole('button', { name: 'Collapse iteration 2', exact: true }).first().click();
+  await expect(other.getByRole('button', { name: 'Expand iteration 2', exact: true }).first()).toBeVisible();
+  expect(await writes()).toBeGreaterThan(0);
+});
+
 test('an edit still waiting to send when another tab renames the plan is kept', async ({ page, context, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Pending rename' } })).json();
   const other = await context.newPage();

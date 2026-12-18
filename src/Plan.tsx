@@ -1147,24 +1147,30 @@ function PlanView({
     }
   }, [slug, state.iterations]);
 
+  // Keyed on the iteration ids, not the array: every remote update brings a new
+  // `state.iterations` array, and the save below rewrites localStorage.
+  const iterationIdsKey = JSON.stringify(state.iterations.map(iter => iter.id));
+  const validIterationIds = useMemo(
+    () => new Set<ID>(JSON.parse(iterationIdsKey) as ID[]),
+    [iterationIdsKey],
+  );
+
   useEffect(() => {
-    const validIds = new Set(state.iterations.map(iter => iter.id));
     setCollapsedIterationIds(prev => {
       let changed = false;
       const next = new Set<ID>();
       for (const id of prev) {
-        if (validIds.has(id)) next.add(id);
+        if (validIterationIds.has(id)) next.add(id);
         else changed = true;
       }
       return changed ? next : prev;
     });
-  }, [state.iterations]);
+  }, [validIterationIds]);
 
   useEffect(() => {
-    const validIds = new Set(state.iterations.map(iter => iter.id));
-    const ids = [...collapsedIterationIds].filter(id => validIds.has(id));
+    const ids = [...collapsedIterationIds].filter(id => validIterationIds.has(id));
     writeCollapsedIterationIds(slug, ids);
-  }, [slug, collapsedIterationIds, state.iterations]);
+  }, [slug, collapsedIterationIds, validIterationIds]);
 
   const toggleIterationCollapsed = (id: ID) => {
     lastScrolledIterRef.current = null;
