@@ -353,7 +353,7 @@ function MilestonesSection(props: {
                     : m.github ? `${m.name} (synced from GitHub)` : m.name || undefined}
                   placeholder="Milestone name"
                   aria-label={`Name of milestone ${i + 1}`}
-                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
+                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'cursor-default bg-ink-50 ' : 'bg-white hover:border-ink-300 ') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 px-2.5 text-[12.5px] text-ink-800 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
                 />
                 <div className="ml-4 w-[124px] shrink-0 sm:ml-0">
                   <ReleaseDatePicker
