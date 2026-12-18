@@ -285,6 +285,32 @@ test('the project editor opens a long name scrolled to its start, ready to type'
   await expect(input).toHaveValue(`New ${name}`);
 });
 
+test('closing the project editor returns focus to the project that opened it', async ({ page, request }) => {
+  const state = {
+    title: 'Editor focus',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pr1', name: 'Alpha', color: 'blue', driId: null }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Editor focus', state } })).json();
+  await page.goto(`/${slug}`);
+  const opener = page.locator('[data-edit-project]').first();
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // Enter in the name closes it too, without the same Enter reopening it from the opener.
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
 test("Couldn't load this plan explains itself and links back to the plans list", async ({ page }) => {
   await page.route(/\/api\/plans\/load-error-plan$/, route => route.fulfill({ status: 500, json: { error: 'server_error' } }));
   await page.goto('/load-error-plan');
