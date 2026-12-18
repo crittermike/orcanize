@@ -113,6 +113,11 @@ test('configured quarter lists setup, first-responder weeks only when > 0, and b
   assert.match(withFR, /## Quarter setup\n- Engineers: 4\n- Weeks in quarter: 12\n- First responder weeks: 3\n- Weeks per EM: 4\n/);
   assert.match(withFR, /- Buffers:\n {2}- Meetings: 10%\n {2}- Support: 5% — On-call\n/);
 
+  const fractional = exportOf(state({
+    quarter: { ...base, firstResponderWeeks: 0, buffers: [{ id: 'b1', label: 'Meetings', pct: 33.33 }, { id: 'b2', label: 'Support', pct: 12.5 }] },
+  }));
+  assert.match(fractional, /- Buffers:\n {2}- Meetings: 33.33%\n {2}- Support: 12.5%\n/);
+
   const noFR = exportOf(state({ quarter: { ...base, firstResponderWeeks: 0, buffers: [] } }));
   assert.ok(noFR.includes('## Quarter setup'));
   assert.ok(!noFR.includes('First responder weeks'));

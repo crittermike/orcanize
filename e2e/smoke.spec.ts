@@ -7562,6 +7562,11 @@ test('quarter setup warns when buffers top 100% or first-responder weeks exceed 
   await pcts.nth(1).fill('40');
   await expect(dialog.getByText('100% subtracted')).toBeVisible();
   await expect(bufferWarning).toHaveCount(0);
+  await pcts.nth(0).fill('33.33');
+  await pcts.nth(1).fill('12.5');
+  await expect(dialog.getByText('45.83% subtracted')).toBeVisible();
+  await expect(dialog.getByRole('cell', { name: '54.17%', exact: true })).toBeVisible();
+  await pcts.nth(0).fill('60');
   await pcts.nth(1).fill('90');
   await expect(bufferWarning).toBeVisible();
   await pcts.nth(1).fill('10');
