@@ -457,6 +457,8 @@ test('a long project note is cut inside the Notes column and keeps every row’s
 
   const noteButton = page.getByRole('button', { name: `Notes for Apple: ${note}`, exact: true });
   await expect(noteButton).toHaveAttribute('title', note);
+  expect(await noteButton.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await noteButton.evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
   const visibleRight = await noteButton.evaluate(el => {
     let node: HTMLElement | null = el.parentElement;
     let right = document.documentElement.clientWidth;
