@@ -400,7 +400,7 @@ test('bufferRowNames keeps names unique when a label matches a generated name', 
 
 test('descopedTitle shows the full name and the estimate when set', () => {
   assert.equal(descopedTitle({ name: 'Customer billing export overhaul', estimateEM: 3 }), 'Customer billing export overhaul — 3 EM');
-  assert.equal(descopedTitle({ name: 'Search', estimateEM: 1.25 }), 'Search — 1.3 EM');
+  assert.equal(descopedTitle({ name: 'Search', estimateEM: 1.25 }), 'Search — 1.25 EM');
   assert.equal(descopedTitle({ name: 'Search' }), 'Search');
   assert.equal(descopedTitle({ name: '  ' }), 'Untitled project');
 });

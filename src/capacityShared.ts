@@ -209,7 +209,7 @@ export function fmtGap(n: number): string {
 /** Hover text for a descoped project's row: its full name, plus its estimate when set. */
 export function descopedTitle(p: Pick<Project, 'name' | 'estimateEM'>): string {
   const name = projectLabel(p);
-  return p.estimateEM != null ? `${name} — ${fmtNum(p.estimateEM)} EM` : name;
+  return p.estimateEM != null ? `${name} — ${fmtNum(p.estimateEM, 2)} EM` : name;
 }
 
 export function estimateEmptyMessage(hasConfiguredQuarter: boolean, hasActiveProjects: boolean): string {
