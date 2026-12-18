@@ -3480,6 +3480,13 @@ for (const dark of [false, true]) {
       })).toBe(1);
       await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
     }
+    // Delete uses the active rows' trash icon, not a bare ×, and Restore explains itself.
+    const del = row.getByRole('button', { name: 'Delete Imports' });
+    await expect(del).toHaveText('');
+    expect(await del.locator('svg path').evaluateAll(ps => ps.map(p => p.getAttribute('d')))).toEqual(
+      await page.locator('[data-delete-project]').first().locator('svg path').evaluateAll(ps => ps.map(p => p.getAttribute('d'))),
+    );
+    await expect(row.getByRole('button', { name: 'Restore Imports' })).toHaveAttribute('title', 'Restore (shows on chart again)');
     if (dark) {
       // The hover border uses the softened dark emerald, not light mode's bright mint.
       const restore = row.getByRole('button', { name: 'Restore Imports' });
