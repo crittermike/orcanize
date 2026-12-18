@@ -387,6 +387,8 @@ test('removing a milestone or buffer by keyboard keeps focus in its list', async
   await editor.getByRole('button', { name: 'Remove milestone Beta', exact: true }).focus();
   await page.keyboard.press('Enter');
   await focused('Remove milestone Gamma');
+  await expect(page.getByTestId('undo-toast')).toContainText('Removed milestone "Beta"');
+  await expect(page.getByTestId('notice-status')).toHaveText('Removed milestone "Beta". Undo available.');
   await page.keyboard.press('Enter');
   await focused('Remove milestone Alpha');
   await page.keyboard.press('Enter');

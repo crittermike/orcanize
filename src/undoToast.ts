@@ -22,6 +22,12 @@ export function removedBufferMessage(label: string | undefined): string {
   return name ? `Removed buffer "${name}"` : 'Removed buffer';
 }
 
+// Toast for a removed project milestone; says "milestone" so "Removed M1" isn't read as a person or project.
+export function removedMilestoneMessage(name: string | undefined): string {
+  const label = toastName(name, '');
+  return label ? `Removed milestone "${label}"` : 'Removed milestone';
+}
+
 // Toast for a removed iteration, numbered like its Remove button (1-based position before removal).
 export function removedIterationMessage(iterations: readonly { id: string }[], iterationId: string): string {
   const idx = iterations.findIndex(it => it.id === iterationId);
