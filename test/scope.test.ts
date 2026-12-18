@@ -99,12 +99,17 @@ test('parseIssueUrl accepts only GitHub issue URLs', () => {
     '  https://github.com/owner/repo/issues/123\n',
     'http://github.com/owner/repo/issues/123',
     'https://GitHub.COM/owner/repo/issues/123',
+    'https://www.github.com/owner/repo/issues/123',
+    'https://WWW.GitHub.com/owner/repo/issues/123',
   ]) assert.deepEqual(parseIssueUrl(url), { owner: 'owner', repo: 'repo', number: 123 }, url);
   for (const url of [
     'https://github.com/owner/repo/pull/1',
     'https://github.com/owner/repo/issues/1/foo',
     'https://example.com/owner/repo/issues/1',
     'https://github.com.evil.com/owner/repo/issues/1',
+    'https://gist.github.com/owner/repo/issues/1',
+    'https://notgithub.com/owner/repo/issues/1',
+    'https://wwwgithub.com/owner/repo/issues/1',
     'https://github.com/owner/repo/issues/abc',
     undefined,
     null,
@@ -292,6 +297,15 @@ test('parseGitHubIssueUrl accepts issue URLs and canonicalizes them', () => {
   assert.deepEqual(parseGitHubIssueUrl(url), ref);
   assert.deepEqual(parseGitHubIssueUrl(`  ${url}/#issuecomment-1 `), ref);
   assert.deepEqual(parseGitHubIssueUrl(`${url}?x=1`), ref);
+});
+
+test('parseGitHubIssueUrl accepts a www.github.com issue URL as the same issue', () => {
+  const ref = { owner: 'Acme', repo: 'Repo', number: 12, url: 'https://github.com/Acme/Repo/issues/12' };
+  assert.deepEqual(parseGitHubIssueUrl('https://www.github.com/Acme/Repo/issues/12'), ref);
+  assert.deepEqual(parseGitHubIssueUrl('https://WWW.GitHub.com/Acme/Repo/issues/12/'), ref);
+  for (const url of ['https://gist.github.com/Acme/Repo/issues/12', 'https://notgithub.com/Acme/Repo/issues/12']) {
+    assert.equal(parseGitHubIssueUrl(url), null, url);
+  }
 });
 
 test('parseGitHubIssueUrl rejects pull requests, scheme-less links and empty input', () => {

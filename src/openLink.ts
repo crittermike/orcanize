@@ -1,6 +1,7 @@
 export function isGitHubUrl(href: string): boolean {
   try {
-    return new URL(href).hostname === 'github.com';
+    const host = new URL(href).hostname;
+    return host === 'github.com' || host === 'www.github.com';
   } catch {
     return false;
   }
