@@ -550,8 +550,10 @@ function MilestoneTable({ analysis, names, selectedId, onSelect, targetFor }: {
 }) {
   return (
     <div>
-      <div className="overflow-hidden rounded-lg border border-ink-200">
-        <table className="w-full table-fixed text-[12.5px]">
+      {/* The name column keeps at least 140 px beside the 408 px of fixed
+          columns; a narrower scope column scrolls sideways instead. */}
+      <div className="overflow-x-auto rounded-lg border border-ink-200">
+        <table className="w-full min-w-[548px] table-fixed text-[12.5px]">
           <colgroup>
             <col />
             <col className="w-[96px]" />
@@ -561,7 +563,7 @@ function MilestoneTable({ analysis, names, selectedId, onSelect, targetFor }: {
           </colgroup>
           <thead>
             <tr className="border-b border-ink-200 bg-ink-50/60 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-500">
-              <th scope="col" className="px-3 py-1.5">Milestone</th>
+              <th scope="col" className="truncate px-3 py-1.5">Milestone</th>
               <th scope="col" className="px-2 py-1.5">Done</th>
               <th scope="col" className="px-2 py-1.5" title="New points per week, not counting splits or moves between milestones">Creep</th>
               <th scope="col" className="px-2 py-1.5" title="Week the remaining work finishes at the current creep rate">Finish</th>
