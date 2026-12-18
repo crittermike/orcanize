@@ -1140,18 +1140,24 @@ function InitiativeRow({
               aria-label={`Delete ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-700"
             >
-              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 4.5h10" />
-                <path d="M6 4.5V3a1 1 0 011-1h2a1 1 0 011 1v1.5" />
-                <path d="M4.5 4.5l.7 8.5a1 1 0 001 .9h3.6a1 1 0 001-.9l.7-8.5" />
-                <path d="M7 7.5v4" />
-                <path d="M9 7.5v4" />
-              </svg>
+              <TrashIcon />
             </button>
           </div>
         </td>
       </tr>
     </>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 4.5h10" />
+      <path d="M6 4.5V3a1 1 0 011-1h2a1 1 0 011 1v1.5" />
+      <path d="M4.5 4.5l.7 8.5a1 1 0 001 .9h3.6a1 1 0 001-.9l.7-8.5" />
+      <path d="M7 7.5v4" />
+      <path d="M9 7.5v4" />
+    </svg>
   );
 }
 
@@ -1219,6 +1225,7 @@ export function DescopedDrawer({
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
                 data-restore-descoped
+                title="Restore (shows on chart again)"
                 aria-label={`Restore ${projectLabel(p)}`}
                 className="inline-flex h-6 items-center rounded border border-ink-200 dark:border-ink-400 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 dark:hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
               >
@@ -1232,7 +1239,7 @@ export function DescopedDrawer({
                 aria-label={`Delete ${projectLabel(p)}`}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
               >
-                ×
+                <TrashIcon />
               </button>
             </li>
           ))}
