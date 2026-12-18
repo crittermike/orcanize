@@ -1595,9 +1595,12 @@ test('assignment chips can be removed from the keyboard in both orientations', a
 
   await page.goto(`/${slug}`);
   // Each chip's buttons name the person and week they change.
-  await expect(page.getByRole('button', { name: /^Remove Exports – Beta for / })).toHaveCount(2);
-  const removeChip = page.getByRole('button', { name: /^Remove Exports – Beta for Ada, week of \w+ \d+–/ });
+  await expect(page.getByRole('button', { name: /^Remove Exports · Beta for / })).toHaveCount(2);
+  const removeChip = page.getByRole('button', { name: /^Remove Exports · Beta for Ada, week of \w+ \d+–/ });
   await expect(removeChip).toHaveCount(1);
+  // The × and the chip name the pair the same way.
+  await expect(removeChip).toHaveAttribute('title', 'Remove Exports · Beta');
+  await expect(removeChip.locator('xpath=..')).toHaveAttribute('title', /^Exports · Beta/);
   await expect(removeChip).toHaveCSS('opacity', '0');
   await removeChip.focus();
   await expect(removeChip).toHaveCSS('opacity', '1');
@@ -1815,7 +1818,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
   await page.keyboard.press('Enter');
-  const change = page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – Beta${forAda}`) });
+  const change = page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · Beta${forAda}`) });
   await expect(change).toBeFocused();
   await expect(change).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(savedMilestone).toBe('m1');
@@ -1830,7 +1833,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('menu')).toBeHidden();
-  const imports = page.getByRole('button', { name: new RegExp(`^Change milestone of Imports – Step 13${forAda}`) });
+  const imports = page.getByRole('button', { name: new RegExp(`^Change milestone of Imports · Step 13${forAda}`) });
   await imports.focus();
   await page.keyboard.press('Enter');
   const lastStep = page.getByRole('menuitemradio', { name: 'Step 13' });
@@ -1848,7 +1851,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitemradio', { name: 'GA' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – GA${forAda}`) })).toBeFocused();
+  await expect(page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · GA${forAda}`) })).toBeFocused();
   await expect.poll(savedMilestone).toBe('m2');
 });
 
@@ -1869,7 +1872,7 @@ test('re-choosing a chip’s current milestone records no undo step in either or
 
   await page.goto(`/${slug}`);
   const undo = page.getByRole('button', { name: 'Undo' });
-  const change = (name: string) => page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – ${name} for Ada, `) });
+  const change = (name: string) => page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · ${name} for Ada, `) });
   const choose = async (current: string, next: string) => {
     await change(current).focus();
     await page.keyboard.press('Enter');
