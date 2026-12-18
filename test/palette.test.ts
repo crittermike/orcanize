@@ -70,9 +70,17 @@ test('darkInkFor picks dark text on a light custom color and light text on a dar
   assert.equal(darkInkFor('#000'), '#f1f5f9');
 });
 
-test('darkInkFor keeps light text on a custom color it cannot parse', () => {
-  assert.equal(darkInkFor('red'), '#f1f5f9');
+test('darkInkFor reads #rgba, #rrggbbaa and rgb() colors', () => {
+  assert.equal(darkInkFor('#ffffffff'), '#1e293b');
+  assert.equal(darkInkFor('#000f'), '#f1f5f9');
+  assert.equal(darkInkFor('rgb(255, 255, 255)'), '#1e293b');
+  assert.equal(darkInkFor('rgba(100% 100% 100% / 0.5)'), '#1e293b');
   assert.equal(darkInkFor('rgb(1, 2, 3)'), '#f1f5f9');
+});
+
+test('darkInkFor falls back to inkFor for a custom color it cannot parse', () => {
+  assert.equal(darkInkFor('white'), '#1e293b');
+  assert.equal(darkInkFor('rgb(nope)'), '#1e293b');
 });
 
 test('fillVars gives a dark custom color light ink in dark mode', () => {
