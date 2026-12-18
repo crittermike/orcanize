@@ -7486,3 +7486,23 @@ test('quarter setup buffers stay readable on a phone, with ellipsis and tooltips
   // The table fits the dialog instead of scrolling sideways.
   expect(await dialog.locator('table').evaluate(t => t.scrollWidth <= t.parentElement!.clientWidth)).toBe(true);
 });
+
+test('weeks as rows keeps the current iteration label on one line next to NOW on a phone', async ({ page, request }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone label' } })).json();
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+
+  const label = page.getByText('Iter 1', { exact: true });
+  const oneLine = async () => {
+    await expect(label).toBeVisible();
+    await expect(label.locator('xpath=..').getByText('Now', { exact: true })).toBeVisible();
+    const lineHeight = await label.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+    expect((await label.boundingBox())!.height).toBeLessThan(lineHeight * 1.5);
+  };
+  await oneLine();
+  await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Expand iteration 1', exact: true })).toBeVisible();
+  await oneLine();
+});
