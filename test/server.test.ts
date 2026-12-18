@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { WebSocket as WsClient } from 'ws';
-import { JSON_BODY_LIMIT_BYTES } from '../server/limits.js';
+import { JSON_BODY_LIMIT_BYTES, WS_MAX_PAYLOAD_BYTES } from '../server/limits.js';
+import { previewSlug } from '../src/slugPreview.ts';
 
 const SERVER = path.resolve(import.meta.dirname, '..', 'server', 'index.js');
 const dataDir = mkdtempSync(path.join(tmpdir(), 'planner-test-'));
@@ -339,6 +340,28 @@ test('keeps suffixed slugs for long duplicate names within 80 characters', async
   assert.equal(slugs[1], 'x'.repeat(77) + '-2');
 });
 
+test('gives new plans the slug the Home URL preview shows', async () => {
+  const db = new Database(path.join(dataDir, 'gantt.db'), { readonly: true });
+  const slugs = db.prepare('SELECT slug FROM plans');
+  try {
+    const names = [
+      'Café Roadmap', 'Øresund launch', 'Straße ŒUVRE Łódź', 'İstanbul ıħŧ', 'Đorđe þing ðæ', '𝐐𝟒 𝐑𝐨𝐚𝐝𝐦𝐚𝐩',
+      '🚀🚀🚀', '  --Q4!!  ', 'API', 'ws', 'slug parity '.repeat(6) + 'ending past eighty',
+      'z'.repeat(78) + ' tail',
+    ];
+    // Each name twice, so the second one exercises the "-2", "-3", … suffixes too.
+    for (const name of [...names, ...names]) {
+      const taken = new Set(slugs.pluck().all() as string[]);
+      const expected = previewSlug(name, taken);
+      const { status, body } = await api('POST', '/api/plans', { name });
+      assert.equal(status, 200, name);
+      assert.equal(body.slug, expected, `server and preview disagree for ${JSON.stringify(name)}`);
+    }
+  } finally {
+    db.close();
+  }
+});
+
 test('caps plan names at 200 characters on create', async () => {
   const { body: created } = await api('POST', '/api/plans', { name: 'n'.repeat(1000) });
   assert.equal(created.name.length, 200);
@@ -375,7 +398,7 @@ test('syncs updates between clients and saves them', async () => {
   b.ws.close();
 });
 
-test('closes a WebSocket update over the body limit with 1009 without saving it', { timeout: 10000 }, async () => {
+test('rejects a WebSocket update over the body limit with an ack, keeping the socket open', { timeout: 20000 }, async () => {
   const slug = await createPlan('Payload');
   const a = await connect(slug);
   const update = (state: unknown) => JSON.stringify({ type: 'update', state });
@@ -384,18 +407,31 @@ test('closes a WebSocket update over the body limit with 1009 without saving it'
     const pad = bytes - Buffer.byteLength(update(base));
     return { ...base, projects: [{ ...base.projects[0], notes: 'x'.repeat(pad) }] };
   };
+  const saved = async () => (await api('GET', `/api/plans/${slug}`)).body.state;
 
   const fits = padded(JSON_BODY_LIMIT_BYTES);
   assert.equal(Buffer.byteLength(update(fits)), JSON_BODY_LIMIT_BYTES);
   a.ws.send(update(fits));
-  const saved = async () => (await api('GET', `/api/plans/${slug}`)).body.state;
-  for (let i = 0; i < 50 && (await saved()).projects[0]?.id !== 'big'; i++) await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(await a.next(), { type: 'ack' });
   assert.deepEqual(await saved(), fits);
 
-  const closed = new Promise<number>(resolve => a.ws.addEventListener('close', e => resolve(e.code)));
+  let closedCode: number | null = null;
+  a.ws.addEventListener('close', e => { closedCode = e.code; });
   a.ws.send(update(padded(JSON_BODY_LIMIT_BYTES + 1)));
-  assert.equal(await closed, 1009);
+  assert.deepEqual(await a.next(), { type: 'ack', state: fits });
+  assert.equal(closedCode, null);
+  assert.equal(a.ws.readyState, WebSocket.OPEN);
   assert.deepEqual(await saved(), fits);
+
+  const next = { ...a.hello.state, title: 'After' };
+  a.ws.send(update(next));
+  assert.deepEqual(await a.next(), { type: 'ack' });
+  assert.deepEqual(await saved(), next);
+
+  const closed = new Promise<number>(resolve => a.ws.addEventListener('close', e => resolve(e.code)));
+  a.ws.send(update(padded(WS_MAX_PAYLOAD_BYTES + 1)));
+  assert.equal(await closed, 1009);
+  assert.deepEqual(await saved(), next);
 });
 
 test('derives the plan name from WebSocket titles like plan creation does', async () => {
@@ -746,6 +782,15 @@ test('password endpoint validates, requires auth to change, and removes', async 
   }
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 401);
 
+  for (const body of [
+    { newPassword: 'better', currentPassword: 'wrong' },
+    { newPassword: null, currentPassword: 'wrong' },
+  ]) {
+    const denied = await api('POST', url, body, token);
+    assert.equal(denied.status, 401);
+    assert.equal(denied.body.error, 'auth_required');
+  }
+
   // A valid token alone is enough to change the password.
   const changed = await api('POST', url, { newPassword: 'better' }, token);
   assert.equal(changed.status, 200);
@@ -832,6 +877,31 @@ test('setting a password revokes a socket still closing after a rename', { timeo
   assert.equal((await api('GET', '/api/plans/locked-after-rename', undefined, set.body.token)).body.name, 'Renamed then locked');
   (ws as any)._socket.resume();
   ws.close();
+});
+
+test('drops sockets that stop answering pings and tells the room the new count', { timeout: 10000 }, async () => {
+  const at = await freePort();
+  const dir = mkdtempSync(path.join(tmpdir(), 'planner-heartbeat-'));
+  const child = await launch(at, dir, { WS_HEARTBEAT_MS: '150' });
+  try {
+    const slug = (await api('POST', '/api/plans', { name: 'Heartbeat' }, undefined, at)).body.slug as string;
+    const live = await connect(slug, undefined, at);
+    // A connection that died without a TCP close never answers pings.
+    const silent = new WsClient(`ws://127.0.0.1:${at}/ws/${slug}`, { autoPong: false });
+    const closed = new Promise<void>(resolve => silent.once('close', () => resolve()));
+    assert.deepEqual(await live.next(), { type: 'peers', peers: 2 });
+
+    await closed;
+    assert.deepEqual(await live.next(), { type: 'peers', peers: 1 });
+
+    // A client that answers stays connected across several intervals.
+    await new Promise(r => setTimeout(r, 750));
+    assert.equal(live.ws.readyState, WebSocket.OPEN);
+    live.ws.close();
+  } finally {
+    await kill(child);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('plans and unlock tokens survive a restart', async () => {

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeScope, issueCompleted, releaseForecast, trackingFromHistory, type GitHubIssueRef, type ReleaseForecast, type ScopeAnalysis } from './scope';
-import { lastScope, onScopeStored, replacesStoredScope, requestScope, scopeSourceFor, storeScope, useScopeConfig, type ScopeResponse, type ScopeSource } from './scopeApi';
+import { URL_SETTLE_MS, lastScope, onScopeStored, replacesStoredScope, requestScope, scopeSourceFor, storeScope, useScopeConfig, type ScopeResponse, type ScopeSource } from './scopeApi';
 import { chosenScenarios, demoScope } from './scopeDemo';
 import type { Project } from './types';
 
@@ -63,6 +63,34 @@ async function loadUntilFresh(slug: string, url: string) {
   }
 }
 
+/** Calls `load(key)` once a key has stayed wanted for `settleMs`; a key no longer wanted cancels its wait.
+ *  Each `want` call lists every key wanted now. */
+export function settledLoader(load: (key: string) => void, settleMs = URL_SETTLE_MS) {
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  return {
+    want(keys: Iterable<string>) {
+      const wanted = new Set(keys);
+      for (const [key, timer] of timers) {
+        if (!wanted.has(key)) {
+          clearTimeout(timer);
+          timers.delete(key);
+        }
+      }
+      for (const key of wanted) {
+        if (timers.has(key)) continue;
+        timers.set(key, setTimeout(() => {
+          timers.delete(key);
+          load(key);
+        }, settleMs));
+      }
+    },
+    cancel() {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    },
+  };
+}
+
 /** Scope for each active project linked to an issue the server can read.
  *  Each issue is loaded once per page; the server answers from its cache, and stale entries are polled until refreshed.
  *  `version` changes whenever any scope response is stored, including by the project editor. */
@@ -79,13 +107,24 @@ function useLinkedScope(slug: string, projects: Project[]) {
     [projects, config],
   );
 
+  // Waits for a newly linked issue to settle, so typing its URL doesn't load every partial number.
+  const loader = useRef<ReturnType<typeof settledLoader> | null>(null);
+  loader.current ??= settledLoader(key => {
+    if (requested.has(key)) return;
+    requested.add(key);
+    const [keySlug, url] = key.split('\n');
+    void loadUntilFresh(keySlug, url);
+  });
+  useEffect(() => () => loader.current?.cancel(), []);
+
   useEffect(() => {
+    const wanted: string[] = [];
     for (const { issue, source } of linked) {
       const key = `${slug}\n${issue.url}`;
       if (source !== 'github' || requested.has(key) || lastScope(slug, issue.url)) continue;
-      requested.add(key);
-      void loadUntilFresh(slug, issue.url);
+      wanted.push(key);
     }
+    loader.current?.want(wanted);
   }, [slug, linked]);
 
   return { linked, version };

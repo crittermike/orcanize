@@ -58,6 +58,9 @@ const responses = new Map<string, ScopeResponse>();
 const listeners = new Set<() => void>();
 const responseKey = (slug: string, url: string) => `${slug}\n${url}`;
 
+/** Wait after a linked issue URL changes before loading its scope, so typing a URL doesn't load every partial number. */
+export const URL_SETTLE_MS = 700;
+
 export const lastScope = (slug: string, url: string) => responses.get(responseKey(slug, url));
 
 export function storeScope(slug: string, url: string, res: ScopeResponse) {

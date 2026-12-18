@@ -294,7 +294,7 @@ test('caps an over-long title without cutting an emoji in half', () => {
 test('replaces a title that is not a string with an empty one', () => {
   const s = migrateState(base({ title: 5 }));
   assert.equal(s.title, '');
-  assert.equal(nextQuarterName(s.title), 'Plan (next)');
+  assert.equal(nextQuarterName(s.title), 'Untitled plan (next)');
   assert.match(exportPlanMarkdown(s, deriveCapacity(s), [], []), /^# Untitled plan/);
 });
 

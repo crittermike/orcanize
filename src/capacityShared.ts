@@ -35,6 +35,9 @@ export type CapacityInfo = {
   remainingPct: number;
   /** Engineering-months of capacity after FR + buffers. 0 if not configured. */
   capacityEM: number;
+  /** What `quarter` works out to (Quarter setup's formula), even while it is
+   *  still the unsaved defaults; equals `capacityEM` once configured. */
+  quarterEM: number;
   /** Sum of estimateEM across non-descoped projects. */
   demandEM: number;
   /** Sum of estimateEM across descoped projects (the Descoped drawer's
@@ -109,9 +112,8 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
   const minusFR = Math.max(0, teamWeeks - clampToRange(quarter.firstResponderWeeks || 0, 0));
   const bufferPctSum = (quarter.buffers || []).reduce((s, b) => s + clampToRange(b.pct || 0, 0, 100), 0);
   const remainingPct = Math.max(0, 100 - bufferPctSum);
-  const capacityEM = hasConfiguredQuarter
-    ? (minusFR * (remainingPct / 100)) / WEEKS_PER_EM
-    : 0;
+  const quarterEM = (minusFR * (remainingPct / 100)) / WEEKS_PER_EM;
+  const capacityEM = hasConfiguredQuarter ? quarterEM : 0;
 
   const demandEM = state.projects
     .filter(p => !p.descoped)
@@ -160,6 +162,7 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     bufferPctSum,
     remainingPct,
     capacityEM,
+    quarterEM,
     demandEM,
     descopedEM,
     gap: capacityEM - demandEM,
@@ -191,6 +194,16 @@ export function fmtNum(n: number, maxDecimals = 1): string {
   const rounded = (Math.sign(n) * Math.round(Math.abs(n) * f)) / f || 0;
   if (Number.isInteger(rounded)) return `${rounded}`;
   return rounded.toString();
+}
+
+/**
+ * The capacity pill's gap size: like `fmtNum(n, 1)`, but a non-zero gap that
+ * would round to 0 reads "<0.1", so the pill never says "0 EM over".
+ */
+export function fmtGap(n: number): string {
+  const abs = Math.abs(n);
+  const text = fmtNum(abs, 1);
+  return text === '0' && abs > 0 ? '<0.1' : text;
 }
 
 /** Hover text for a descoped project's row: its full name, plus its estimate when set. */
@@ -269,6 +282,37 @@ export function computeSegments(
         overCapacity: cutoff !== -1 && index >= cutoff,
       };
     });
+}
+
+/** Horizontal padding of a capacity bar segment (`px-1.5` on both sides). */
+const SEGMENT_PADDING_PX = 12;
+/** A generous width for one 10 px tabular digit or the decimal point. */
+const SEGMENT_CHAR_PX = 6;
+/** Gap between a segment's name and its number (`gap-1.5`). */
+const SEGMENT_GAP_PX = 6;
+/** The least room for a name: about three characters, or two and "…". */
+const SEGMENT_NAME_MIN_PX = 24;
+
+/**
+ * Which parts of a capacity bar segment's label to draw. `roomPct` is the share
+ * of the bar the label may use and `barWidthPx` the bar's measured width (null
+ * before it's measured). The percentage limits keep wide screens as before; the
+ * pixel limits drop a number or name that would be clipped mid-glyph on a
+ * narrow one, leaving the tooltip and screen-reader breakdown to name it.
+ * `reservePx` is room the label gives up beside the capacity marker.
+ */
+export function segmentLabelParts(
+  roomPct: number,
+  barWidthPx: number | null,
+  numberText: string,
+  reservePx = 0,
+): { number: boolean; name: boolean } {
+  if (barWidthPx == null) return { number: false, name: false };
+  const roomPx = (roomPct / 100) * barWidthPx - SEGMENT_PADDING_PX - reservePx;
+  const numberPx = numberText.length * SEGMENT_CHAR_PX;
+  const number = roomPct > 6 && roomPx >= numberPx;
+  const name = number && roomPct > 10 && roomPx >= numberPx + SEGMENT_GAP_PX + SEGMENT_NAME_MIN_PX;
+  return { number, name };
 }
 
 export function sortByPriority(active: Project[], allProjects: Project[]): Project[] {

@@ -52,6 +52,8 @@ test('the toolbar plan name shows the full name as a tooltip when a narrow scree
   const input = page.getByRole('textbox', { name: 'Plan name' });
   await expect(input).toHaveValue(name);
   expect(await input.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  // The clipped name ends in "…", not a cut letter.
+  expect(await input.evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
   await expect(input).toHaveAttribute('title', name);
   await expect(input).toHaveAttribute('maxlength', '200');
 
@@ -212,6 +214,9 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
   await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).fill('');
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 2' })).toHaveAttribute('placeholder', 'Buffer 2');
+  expect(await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).evaluate(el => getComputedStyle(el, '::placeholder').color))
+    .toBe(await dialog.getByRole('textbox', { name: 'Note for buffer 2', exact: true }).evaluate(el => getComputedStyle(el, '::placeholder').color));
   await expect(dialog.getByRole('columnheader')).toHaveText(['Label', '%', 'Note', 'Remove']);
   for (const row of ['On-call', 'buffer 2']) {
     await expect(dialog.getByRole('spinbutton', { name: `Percent for ${row}`, exact: true })).toBeVisible();
@@ -222,6 +227,7 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Note for On-call', exact: true }).fill('rotation');
   await dialog.getByRole('button', { name: 'Remove buffer On-call', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('');
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveAttribute('placeholder', 'Buffer 1');
   await expect(dialog.getByRole('button', { name: 'Remove buffer buffer 1', exact: true })).toBeVisible();
 
   const toast = page.getByTestId('undo-toast');
@@ -256,6 +262,57 @@ test('a plan URL with capital letters opens the lowercase plan and keeps the pro
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('Capital project');
   await expect(page).toHaveURL(new RegExp(`/${slug}/p/PrX$`));
+});
+
+test('the project editor opens a long name scrolled to its start, ready to type', async ({ page, request }) => {
+  const name = 'Invoice exports redesign with long name';
+  const state = {
+    title: 'Long name',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pr1', name, color: 'blue', driId: null }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Long name', state } })).json();
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(`/${slug}/p/pr1`);
+  const input = page.getByRole('dialog').getByRole('textbox').first();
+  await expect(input).toHaveValue(name);
+  await expect(input).toBeFocused();
+  const metrics = await input.evaluate((el: HTMLInputElement) => ({
+    scrollLeft: el.scrollLeft, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, start: el.selectionStart,
+  }));
+  expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+  expect(metrics.scrollLeft).toBe(0);
+  expect(metrics.start).toBe(0);
+  await page.keyboard.type('New ');
+  await expect(input).toHaveValue(`New ${name}`);
+});
+
+test('closing the project editor returns focus to the project that opened it', async ({ page, request }) => {
+  const state = {
+    title: 'Editor focus',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pr1', name: 'Alpha', color: 'blue', driId: null }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Editor focus', state } })).json();
+  await page.goto(`/${slug}`);
+  const opener = page.locator('[data-edit-project]').first();
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // Enter in the name closes it too, without the same Enter reopening it from the opener.
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
 
 test("Couldn't load this plan explains itself and links back to the plans list", async ({ page }) => {
@@ -938,6 +995,67 @@ test('assignment chip Remove and milestone buttons stay hidden for a mouse until
   await touch.close();
 });
 
+test("a chart chip's link is reachable with Tab and opens once with Enter, and the chip still drags, in both orientations", async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const url = 'https://github.com/o/r/issues/1';
+  const state = {
+    title: 'Chip link',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'pr1', name: 'Alpha', color: '#fde68a', url }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Chip link', state } })).json();
+  await page.context().route('https://github.com/**', route => route.fulfill({ body: 'ok' }));
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    const cells = page.locator('td[data-cell][data-pid="p1"]');
+    const first = cells.first();
+    await expect(first).toContainText('Alpha');
+    // Only a project chip with a link gets one; PTO doesn't.
+    await expect(cells.getByRole('link')).toHaveCount(1);
+
+    await first.focus();
+    await page.keyboard.press('Tab');
+    const link = first.getByRole('link', { name: 'Open Alpha on GitHub' });
+    await expect(link).toBeFocused();
+    await expect(link).toHaveAttribute('href', url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(first.locator('[draggable="true"]')).toHaveCSS('outline-style', 'solid');
+
+    const opened: string[] = [];
+    const onPage = (p: typeof page) => opened.push(p.url());
+    page.context().on('page', onPage);
+    const popup = page.context().waitForEvent('page');
+    await page.keyboard.press('Enter');
+    await (await popup).close();
+    await page.waitForTimeout(300);
+    page.context().off('page', onPage);
+    expect(opened).toHaveLength(1);
+    // Enter on the link must not also open the cell's project picker.
+    await expect(page.getByRole('textbox', { name: 'Filter projects' })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Dragging the chip still moves it.
+    const second = cells.nth(1);
+    await first.locator('[draggable="true"]').first().dragTo(second);
+    await expect(second).toContainText('Alpha');
+    await expect(first).not.toContainText('Alpha');
+    await second.locator('[draggable="true"]', { hasText: 'Alpha' }).dragTo(first);
+    await expect(first).toContainText('Alpha');
+  }
+});
+
 test('assignment chip Remove and milestone buttons have separate 24 × 24 px tap targets on a phone, in both orientations', async ({ request, browser }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -1598,9 +1716,12 @@ test('assignment chips can be removed from the keyboard in both orientations', a
 
   await page.goto(`/${slug}`);
   // Each chip's buttons name the person and week they change.
-  await expect(page.getByRole('button', { name: /^Remove Exports – Beta for / })).toHaveCount(2);
-  const removeChip = page.getByRole('button', { name: /^Remove Exports – Beta for Ada, week of \w+ \d+–/ });
+  await expect(page.getByRole('button', { name: /^Remove Exports · Beta for / })).toHaveCount(2);
+  const removeChip = page.getByRole('button', { name: /^Remove Exports · Beta for Ada, week of \w+ \d+–/ });
   await expect(removeChip).toHaveCount(1);
+  // The × and the chip name the pair the same way.
+  await expect(removeChip).toHaveAttribute('title', 'Remove Exports · Beta');
+  await expect(removeChip.locator('xpath=..')).toHaveAttribute('title', /^Exports · Beta/);
   await expect(removeChip).toHaveCSS('opacity', '0');
   await removeChip.focus();
   await expect(removeChip).toHaveCSS('opacity', '1');
@@ -1636,6 +1757,47 @@ test('assignment chips can be removed from the keyboard in both orientations', a
   await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeVisible();
 });
 
+test('a run of chips covers the week border inside an iteration and keeps the iteration divider, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const next = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14);
+  const state = {
+    title: 'Runs',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: day(monday) }, { id: 'i2', startDate: day(next) }],
+    assignments: ['i1:0', 'i1:1', 'i2:0'].map((weekId, i) => ({ id: `a${i}`, personId: 'p1', weekId, projectId: 'x' })),
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Runs', state } })).json();
+  await page.goto(`/${slug}`);
+  const chip = (weekId: string) => page.locator(`[data-cell][data-pid="p1"][data-wid="${weekId}"] span[draggable]`);
+  const boxes = async () => Promise.all(['i1:0', 'i1:1', 'i2:0'].map(async w => (await chip(w).boundingBox())!));
+  // What draws at a point: the continuing chip that should cover the border there, not the cell's border.
+  const chipAt = (x: number, y: number) =>
+    page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-run-cont]')?.closest('[data-cell]')?.getAttribute('data-wid') ?? null,
+      [x, y],
+    );
+
+  await expect(chip('i2:0')).toHaveAttribute('data-run-cont', 'true');
+  let [w1, w2, w3] = await boxes();
+  // The second week's chip reaches over the 1 px cell border, so the bar has no seam.
+  expect(w2.x).toBeLessThanOrEqual(w1.x + w1.width + 0.01);
+  expect(await chipAt(w1.x + w1.width + 0.5, w1.y + w1.height / 2)).toBe('i1:1');
+  // The 2 px iteration divider still shows between iterations.
+  expect(w3.x - (w2.x + w2.width)).toBeGreaterThanOrEqual(1.5);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await expect(chip('i2:0')).toHaveAttribute('data-run-cont', 'true');
+  [w1, w2, w3] = await boxes();
+  // Same with the 2 px row border between weeks.
+  expect(w2.y).toBeLessThanOrEqual(w1.y + w1.height + 0.01);
+  expect(await chipAt(w1.x + w1.width / 2, w1.y + w1.height + 1)).toBe('i1:1');
+  expect(w3.y - (w2.y + w2.height)).toBeGreaterThanOrEqual(1.5);
+});
+
 test('removing a chip that reorders the cell keeps focus on its neighbor', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -1664,6 +1826,152 @@ test('removing a chip that reorders the cell keeps focus on its neighbor', async
   await page.keyboard.press('Enter');
   await expect(removeCharlie).toBeHidden();
   await expect(removeIn('Bravo').nth(1)).toBeFocused();
+});
+
+test('the project picker and chip milestone menu show a ship date in another year with its year, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const year = new Date().getFullYear();
+  const state = {
+    title: 'Ship years',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue',
+      milestones: [{ id: 'm1', name: 'Beta', releaseDate: `${year}-06-15` }, { id: 'm2', name: 'GA', releaseDate: `${year + 1}-01-12` }],
+    }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Ship years', state } })).json();
+  await page.goto(`/${slug}`);
+
+  const check = async () => {
+    await page.getByRole('cell', { name: /^Add a project for Ada, week of / }).first().focus();
+    await page.keyboard.press('Enter');
+    const filter = page.getByRole('textbox', { name: 'Filter projects' });
+    await expect(filter).toBeVisible();
+    await expect(page.getByTitle('Exports · GA')).toContainText(`Jan 12, ${year + 1}`);
+    await expect(page.getByTitle('Exports · Beta')).toContainText('Jun 15');
+    await expect(page.getByTitle('Exports · Beta')).not.toContainText(String(year));
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeHidden();
+
+    await page.getByRole('button', { name: /^Pick a milestone for Exports for Ada, week of / }).click();
+    await expect(page.getByRole('menuitemradio', { name: /^GA/ })).toContainText(`Jan 12, ${year + 1}`);
+    await expect(page.getByRole('menuitemradio', { name: /^Beta/ })).toContainText('Jun 15');
+    await expect(page.getByRole('menuitemradio', { name: /^Beta/ })).not.toContainText(String(year));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+  };
+
+  await check();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await check();
+});
+
+test('the project picker names milestone rows with their project and the PTO / FR / N/A buttons in full, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const year = new Date().getFullYear();
+  const state = {
+    title: 'Picker names',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'a', name: 'Alpha', color: 'blue', milestones: [{ id: 'm1', name: 'M1', releaseDate: `${year}-12-23` }] },
+      { id: 'b', name: 'Beta', color: 'green', milestones: [{ id: 'm2', name: 'M1', releaseDate: `${year}-12-23` }, { id: 'm3', name: 'M2' }] },
+    ],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Picker names', state } })).json();
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(filter).toBeVisible();
+    for (const name of ['Alpha · M1, ships Dec 23', 'Beta · M1, ships Dec 23', 'Beta · M2', 'PTO (time off)', 'First responder (FR)', 'Not available (N/A)']) {
+      await expect(picker.getByRole('button', { name, exact: true })).toHaveCount(1);
+    }
+    await expect(picker.getByRole('button', { name: 'Alpha · M1, ships Dec 23', exact: true })).toHaveText(/^M1Dec 23$/);
+    await expect(picker.getByRole('button', { name: 'First responder (FR)', exact: true })).toHaveText(/FR$/);
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeHidden();
+  }
+});
+
+for (const dark of [false, true]) {
+  test(`project color dots and milestone marks use the chips' ${dark ? 'dark' : 'light'} mode color`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Dot colors',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'x', name: 'Exports', color: '#bfdbfe', priority: 1, milestones: [{ id: 'm1', name: 'Beta' }] },
+        { id: 'y', name: 'Imports', color: '#bfdbfe', priority: 2, descoped: true },
+      ],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Dot colors', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    // Blue's plain color in light mode, the chart chips' dark blue in dark mode.
+    const color = dark ? 'rgb(30, 64, 175)' : 'rgb(191, 219, 254)';
+    await page.goto(`/${slug}`);
+    if (dark) await expect(page.locator('.chip-tint', { hasText: 'Exports' }).first()).toHaveCSS('background-color', color);
+
+    await page.getByRole('cell', { name: /^Add a project for Ada, week of / }).first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeVisible();
+    await expect(page.getByTitle('Exports (no specific milestone)').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await expect(page.getByTitle('Exports · Beta').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /^Pick a milestone for Exports for Ada, week of / }).click();
+    await expect(page.getByRole('menu').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+
+    await page.locator('[data-descoped-drawer] > button').click();
+    await expect(page.locator('[data-descoped-drawer] li').filter({ hasText: 'Imports' }).locator('.palette-dot')).toHaveCSS('background-color', color);
+
+    await page.goto(`/${slug}/p/x`);
+    await expect(page.getByRole('dialog').locator('li').filter({ has: page.locator('[data-milestone-name]') }).locator('.palette-dot')).toHaveCSS('background-color', color);
+  });
+}
+
+test('a milestone gone from GitHub keeps its name in its tooltip', async ({ page, request }) => {
+  const longName = '[3232 M4] Export invoices to the accounting system in bulk';
+  const state = {
+    title: 'Gone milestones',
+    people: [],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue',
+      milestones: [
+        { id: 'm1', name: longName, github: true, goneFromGitHub: true },
+        { id: 'm2', name: '', github: true, goneFromGitHub: true },
+        { id: 'm3', name: 'Synced', github: true },
+      ],
+    }],
+    iterations: [],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone milestones', state } })).json();
+  await page.goto(`/${slug}/p/x`);
+
+  const gone = 'Not on GitHub anymore: no longer a Batch sub-issue of the epic.';
+  const title = (n: number) => page.getByRole('textbox', { name: `Name of milestone ${n}` }).getAttribute('title');
+  expect(await title(1)).toMatch(new RegExp(`^${longName.replace(/[[\]]/g, '\\$&')}\\n${gone}`));
+  expect(await title(2)).toMatch(new RegExp(`^Untitled milestone\\n${gone}`));
+  expect(await title(3)).toBe('Synced (synced from GitHub)');
 });
 
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
@@ -1708,7 +2016,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
   await page.keyboard.press('Enter');
-  const change = page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – Beta${forAda}`) });
+  const change = page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · Beta${forAda}`) });
   await expect(change).toBeFocused();
   await expect(change).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(savedMilestone).toBe('m1');
@@ -1723,7 +2031,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await expect(page.getByRole('menuitemradio', { name: 'Beta' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('menu')).toBeHidden();
-  const imports = page.getByRole('button', { name: new RegExp(`^Change milestone of Imports – Step 13${forAda}`) });
+  const imports = page.getByRole('button', { name: new RegExp(`^Change milestone of Imports · Step 13${forAda}`) });
   await imports.focus();
   await page.keyboard.press('Enter');
   const lastStep = page.getByRole('menuitemradio', { name: 'Step 13' });
@@ -1741,7 +2049,7 @@ test('the chip milestone menu works from the keyboard and returns focus in both 
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitemradio', { name: 'GA' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – GA${forAda}`) })).toBeFocused();
+  await expect(page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · GA${forAda}`) })).toBeFocused();
   await expect.poll(savedMilestone).toBe('m2');
 });
 
@@ -1762,7 +2070,7 @@ test('re-choosing a chip’s current milestone records no undo step in either or
 
   await page.goto(`/${slug}`);
   const undo = page.getByRole('button', { name: 'Undo' });
-  const change = (name: string) => page.getByRole('button', { name: new RegExp(`^Change milestone of Exports – ${name} for Ada, `) });
+  const change = (name: string) => page.getByRole('button', { name: new RegExp(`^Change milestone of Exports · ${name} for Ada, `) });
   const choose = async (current: string, next: string) => {
     await change(current).focus();
     await page.keyboard.press('Enter');
@@ -2243,6 +2551,33 @@ test('other open tabs follow a renamed plan to its new URL', async ({ page, cont
   expect(await page.evaluate(() => (window as unknown as { sawMissing?: boolean }).sawMissing ?? false)).toBe(false);
 });
 
+test('a collaborator edit does not rewrite the collapsed iterations entry in other tabs', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Quiet collapse' } })).json();
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    const counter = window as unknown as { collapsedWrites: number };
+    counter.collapsedWrites = 0;
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'gantt-maker-collapsed-iterations-v1') counter.collapsedWrites++;
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.goto(`/${slug}`);
+  await other.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  const writes = () => other.evaluate(() => (window as unknown as { collapsedWrites: number }).collapsedWrites);
+  await other.evaluate(() => { (window as unknown as { collapsedWrites: number }).collapsedWrites = 0; });
+
+  await page.locator('input[value="Person 1"]').fill('Ada');
+  await expect(other.locator('input[value="Ada"]')).toBeVisible();
+  expect(await writes()).toBe(0);
+
+  await other.getByRole('button', { name: 'Collapse iteration 2', exact: true }).first().click();
+  await expect(other.getByRole('button', { name: 'Expand iteration 2', exact: true }).first()).toBeVisible();
+  expect(await writes()).toBeGreaterThan(0);
+});
+
 test('an edit still waiting to send when another tab renames the plan is kept', async ({ page, context, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Pending rename' } })).json();
   const other = await context.newPage();
@@ -2497,6 +2832,19 @@ test('the tab title names an untitled plan, the unlock screen and Plan not found
   await expect(page).toHaveTitle('Plan not found — Orcanize');
 });
 
+test('a long unbroken plan name wraps inside the unlock card on a phone', async ({ page, request }) => {
+  const name = 'Supercalifragilisticexpialidocious_Quarterly_Allocation_Planning_2027';
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } });
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto(`/${slug}`);
+  const heading = page.getByRole('heading', { level: 1, name });
+  await expect(heading).toBeVisible();
+  const box = await heading.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Flaky' } })).json();
 
@@ -2593,6 +2941,133 @@ for (const dark of [false, true]) {
     }
   });
 }
+
+for (const transposed of [false, true]) {
+  test(`empty chart cells show their dividers in dark mode${transposed ? ' (weeks as rows)' : ''}`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark grid lines' } })).json();
+    await page.addInitScript((t) => {
+      localStorage.setItem('gantt-maker-dark-v1', '1');
+      if (t) localStorage.setItem('gantt-maker-transposed-v1', '1');
+    }, transposed);
+    await page.goto(`/${slug}`);
+    await expect(page.locator('td[data-cell].bg-white').first()).toBeVisible();
+    const styles = await page.evaluate(() => {
+      const css = (el: Element) => getComputedStyle(el);
+      const cells = [...document.querySelectorAll('td[data-cell].bg-white')].filter(td => !td.querySelector('[draggable="true"]'));
+      const plain = cells.find(td => !td.classList.contains('border-r-ink-300'))!;
+      const iterEnd = document.querySelector('td[data-cell].border-r-ink-300');
+      const note = [...document.querySelectorAll('td.bg-white')].find(td => td.querySelector('textarea, [data-note], button') && !td.hasAttribute('data-cell'));
+      return {
+        bg: css(plain).backgroundColor,
+        right: css(plain).borderRightColor,
+        bottom: css(plain).borderBottomColor,
+        iterEnd: iterEnd ? css(iterEnd).borderRightColor : null,
+        noteBg: note ? css(note).backgroundColor : null,
+        noteBorder: note ? css(note).borderBottomColor : null,
+      };
+    });
+    expect(styles.right).not.toBe(styles.bg);
+    expect(styles.bottom).not.toBe(styles.bg);
+    expect(styles.right).toBe('rgb(51, 65, 85)');
+    if (!transposed) expect(styles.iterEnd).not.toBe(styles.right);
+    expect(styles.noteBg).toBe(styles.bg);
+    expect(styles.noteBorder).not.toBe(styles.bg);
+  });
+}
+
+for (const transposed of [false, true]) {
+  test(`collapsed iteration cells show their dividers in dark mode${transposed ? ' (weeks as rows)' : ''}`, async ({ page, request }) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark collapsed lines' } })).json();
+    await page.addInitScript((t) => {
+      localStorage.setItem('gantt-maker-dark-v1', '1');
+      if (t) localStorage.setItem('gantt-maker-transposed-v1', '1');
+    }, transposed);
+    await page.goto(`/${slug}`);
+    await page.getByRole('button', { name: 'Collapse iteration 2', exact: true }).click();
+    const collapsed = page.locator('td.group\\/collapsed');
+    await expect(collapsed.first()).toBeVisible();
+    const styles = await collapsed.evaluateAll(tds => tds.map(td => ({
+      bottom: getComputedStyle(td).borderBottomColor,
+      right: getComputedStyle(td).borderRightColor,
+      iterEnd: td.classList.contains('border-r-ink-300'),
+    })));
+    // Collapsed person cells and the collapsed notes cell.
+    expect(styles.length).toBeGreaterThanOrEqual(2);
+    for (const s of styles) {
+      expect(s.bottom).toBe('rgb(51, 65, 85)');
+      expect(s.right).toBe(s.iterEnd ? 'rgb(100, 116, 139)' : 'rgb(51, 65, 85)');
+    }
+    expect(styles.some(s => s.iterEnd)).toBe(true);
+  });
+}
+
+test('the "+ person" spacer column shows its row dividers in dark mode (weeks as rows)', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Dark spacer lines' } })).json();
+  await page.addInitScript(() => {
+    localStorage.setItem('gantt-maker-dark-v1', '1');
+    localStorage.setItem('gantt-maker-transposed-v1', '1');
+  });
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Collapse iteration 2', exact: true }).click();
+  await expect(page.locator('td.group\\/collapsed').first()).toBeVisible();
+  const spacers = await page.evaluate(() =>
+    [...document.querySelectorAll('tbody tr')]
+      .map(tr => tr.lastElementChild?.previousElementSibling)
+      .filter((td): td is HTMLTableCellElement => td instanceof HTMLTableCellElement && td.childElementCount === 0 && !td.className.includes('bg-'))
+      .map(td => ({
+        collapsed: !!td.nextElementSibling?.classList.contains('group/collapsed'),
+        bottom: getComputedStyle(td).borderBottomColor,
+        right: getComputedStyle(td).borderRightColor,
+      })),
+  );
+  expect(spacers.some(s => s.collapsed)).toBe(true);
+  expect(spacers.some(s => !s.collapsed)).toBe(true);
+  for (const s of spacers) {
+    expect(s.bottom).toBe('rgb(51, 65, 85)');
+    expect(s.right).toBe('rgb(51, 65, 85)');
+  }
+});
+
+test('a collapsed iteration shows its notes as plain text, in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', {
+    data: {
+      name: 'Collapsed notes',
+      state: {
+        title: 'Collapsed notes',
+        people: [{ id: 'p1', name: 'Ada' }],
+        projects: [],
+        iterations: [{ id: 'i1', startDate: '2099-01-05' }],
+        assignments: [],
+        weekNotes: { 'i1:0': 'Holiday [docs](https://example.com) **week**' },
+      },
+    },
+  })).json();
+
+  await page.goto(`/${slug}`);
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.locator('button[title="Holiday docs week"]')).toHaveCount(1);
+    await expect(page.locator('button[title="Add a note for this week"]')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Collapse iteration 1', exact: true }).click();
+    const notes = page.locator('td.group\\/collapsed[title*="Click to expand"]').filter({ hasText: 'Holiday' });
+    await expect(notes).toHaveText('Holiday docs week');
+    await expect(notes).toHaveAttribute('title', 'Holiday docs week\n\n(Click to expand)');
+    await notes.click();
+    await expect(page.getByRole('link', { name: 'docs' })).toHaveAttribute('href', 'https://example.com');
+  }
+});
+
+test('empty chart cell dividers are unchanged in light mode', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Light grid lines' } })).json();
+  await page.goto(`/${slug}`);
+  const cell = page.locator('td[data-cell].bg-white:not(.border-r-ink-300)').first();
+  await expect(cell).toBeVisible();
+  expect(await cell.evaluate(td => getComputedStyle(td).borderRightColor)).toBe('rgb(226, 232, 240)');
+  expect(await page.locator('td[data-cell].border-r-ink-300').first().evaluate(td => getComputedStyle(td).borderRightColor)).toBe('rgb(203, 213, 225)');
+});
 
 for (const dark of [false, true]) {
   test(`the offline banner text is readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
@@ -2757,6 +3232,95 @@ for (const dark of [false, true]) {
   });
 }
 
+test('form field borders are visible in dark mode', async ({ page, request }) => {
+  const state = {
+    title: 'Field borders',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Field borders', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  const borderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const lum = (c: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const s = getComputedStyle(el);
+    const [hi, lo] = [lum(s.borderTopColor), lum(s.backgroundColor)].sort((a, b) => b - a);
+    return { ratio: (hi + 0.05) / (lo + 0.05), border: s.borderTopColor, bg: s.backgroundColor };
+  };
+
+  await page.goto(`/${slug}/p/x`);
+  const url = page.getByLabel('URL', { exact: true });
+  await expect(url).toBeVisible();
+  await expect.poll(async () => (await url.evaluate(borderContrast)).ratio).toBeGreaterThanOrEqual(3);
+  const { border, bg } = await url.evaluate(borderContrast);
+  expect(border).not.toBe(bg);
+  // Focus still draws the violet border, not the dark-mode field border.
+  await url.focus();
+  await expect.poll(async () => (await url.evaluate(borderContrast)).border).not.toBe(border);
+
+  await page.goto('/');
+  const name = page.getByRole('textbox').first();
+  await expect(name).toBeVisible();
+  await expect.poll(async () => (await name.evaluate(borderContrast)).ratio).toBeGreaterThanOrEqual(3);
+});
+
+test('the neutral estimate badges and the Restore button show their outline in dark mode', async ({ page, request }) => {
+  const state = {
+    title: 'Badge borders',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'est', name: 'Estimated', color: 'blue', estimateEM: 2 },
+      { id: 'planned', name: 'Planned', color: 'green' },
+      { id: 'gone', name: 'Gone', color: 'red', descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'planned' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Badge borders', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  const borderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const lum = (c: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const s = getComputedStyle(el);
+    const [hi, lo] = [lum(s.borderTopColor), lum(s.backgroundColor)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  await page.goto(`/${slug}`);
+  const estimated = page.getByRole('button', { name: /EM: estimate for Estimated,/ });
+  const plannedOnly = page.getByRole('button', { name: /EM: no estimate for Planned,/ });
+  const restore = page.getByRole('button', { name: 'Restore Gone' });
+  for (const el of [estimated, plannedOnly]) {
+    await expect(el).toBeVisible();
+    await expect.poll(() => el.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
+    await el.hover();
+    await expect.poll(() => el.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
+  }
+  if (!(await restore.isVisible())) await page.getByRole('button', { name: /Descoped/ }).first().click();
+  await expect(restore).toBeVisible();
+  await expect.poll(() => restore.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
+});
+
 for (const dark of [false, true]) {
   test(`the project editor's Planned badge is readable without an estimate in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
@@ -2807,6 +3371,27 @@ for (const dark of [false, true]) {
     }
   });
 }
+
+test("the Projects panel's estimate badge stays on one line on a phone", async ({ page, request }) => {
+  const state = {
+    title: 'EM badge phone',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', priority: 1, estimateEM: 3 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'x' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'EM badge phone', state } })).json();
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto(`/${slug}`);
+  const badge = page.getByRole('button', { name: /^0\.5 \/ 3 EM: estimate for Exports/ });
+  await expect(badge).toBeVisible();
+  const box = await badge.evaluate(n => ({ offset: n.offsetHeight, scroll: n.scrollHeight }));
+  expect(box.scroll).toBeLessThanOrEqual(box.offset);
+});
 
 test("the Projects panel's estimate badge's accessible name starts with its visible text", async ({ page, request }) => {
   const state = {
@@ -2869,6 +3454,12 @@ for (const dark of [false, true]) {
         return o;
       })).toBe(1);
       await expect.poll(async () => (await el.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+    if (dark) {
+      // The hover border uses the softened dark emerald, not light mode's bright mint.
+      const restore = row.getByRole('button', { name: 'Restore Imports' });
+      await restore.hover();
+      await expect(restore).toHaveCSS('border-top-color', 'rgb(22, 101, 52)');
     }
   });
 }
@@ -2994,7 +3585,7 @@ test('the empty capacity bars message stays inside its bar on a narrow screen', 
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow empty bars', state } })).json();
   const messages = {
     Estimate: 'Set up the quarter to see capacity, then estimate projects.',
-    Actual: 'Nothing planned yet. Drag projects onto the chart above.',
+    Actual: 'Nothing planned yet. Click a chart cell above to add a project, or drag one in.',
   };
   for (const dark of [false, true]) {
     for (const width of [375, 768]) {
@@ -3055,6 +3646,114 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
+  test(`capacity bar segments and Projects table chips match the chart chips in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
+    // A current iteration, so the chart doesn't collapse it as past.
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Bar colors',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'pr', name: 'Rose', color: '#fecaca', estimateEM: 0.5, priority: 0 },
+        { id: 'pb', name: 'Search', color: '#bfdbfe', estimateEM: 0.5, priority: 1 },
+      ],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [
+        { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr' },
+        { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pb' },
+      ],
+      // Capacity of 1 EM, so each week of work is a quarter of the Actual bar and draws its name.
+      quarter: { engineers: 2, weeksInQuarter: 2, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Bar colors', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+
+    await page.goto(`/${slug}`);
+    const bg = (el: Element) => getComputedStyle(el).backgroundColor;
+    const expected = dark
+      ? { Rose: 'rgb(127, 29, 29)', Search: 'rgb(30, 64, 175)' }
+      : { Rose: 'rgb(254, 202, 202)', Search: 'rgb(191, 219, 254)' };
+    for (const [name, color] of Object.entries(expected)) {
+      if (dark) await expect(page.locator('.chip-tint', { hasText: name }).first()).toHaveCSS('background-color', color);
+      for (const label of ['Estimate', 'Actual']) {
+        const segment = page.getByRole('button', { name: new RegExp(`^${label}:`) }).locator('> div', { hasText: name });
+        expect(await segment.evaluate(bg), `${label} ${name}`).toBe(color);
+        const text = segment.getByText(name, { exact: true });
+        await expect(text).toBeVisible();
+        await expect.poll(async () => (await text.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+      }
+      const chip = page.locator('button[data-edit-project]', { hasText: name }).locator('span[draggable]');
+      expect(await chip.evaluate(bg), `table chip ${name}`).toBe(color);
+      expect((await chip.evaluate(contrast)).ratio).toBeGreaterThan(4.5);
+    }
+  });
+}
+
+test('chart chips for custom project colors keep readable text in dark mode', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Custom colors',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pl', name: 'Sky', color: '#93c5fd' },
+      { id: 'pd', name: 'Navy', color: '#123456' },
+      { id: 'pr', name: 'Rose', color: '#fecaca' },
+    ],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pl' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pd' },
+      { id: 'a3', personId: 'p1', weekId: 'i1:1', projectId: 'pr' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Custom colors', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  await page.goto(`/${slug}`);
+  const colors = { Sky: ['rgb(147, 197, 253)', 'rgb(30, 41, 59)'], Navy: ['rgb(18, 52, 86)', 'rgb(241, 245, 249)'], Rose: ['rgb(127, 29, 29)', 'rgb(241, 245, 249)'] };
+  for (const [name, [background, text]] of Object.entries(colors)) {
+    const chip = page.locator('.chip-tint', { hasText: name }).first();
+    await expect(chip).toHaveCSS('background-color', background);
+    await expect(chip).toHaveCSS('color', text);
+    expect((await chip.getByText(name, { exact: true }).evaluate(contrast)).ratio, name).toBeGreaterThan(4.5);
+  }
+});
+
+for (const transposed of [false, true]) {
+  test(`the milestone line of a lime chart chip stays readable in dark mode${transposed ? ' (weeks as rows)' : ''}`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Lime milestone',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: '#d9f99d', milestones: [{ id: 'm1', name: 'Beta' }] }],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Lime milestone', state } })).json();
+    await page.addInitScript((t) => {
+      localStorage.setItem('gantt-maker-dark-v1', '1');
+      if (t) localStorage.setItem('gantt-maker-transposed-v1', '1');
+    }, transposed);
+    await page.goto(`/${slug}`);
+    const line = page.locator('.chip-tint').getByText('Beta', { exact: true }).first();
+    await expect(line).toBeVisible();
+    // Blend the text over the chip by its ancestors' opacity, which `contrast` doesn't see.
+    const opacity = await line.evaluate(el => {
+      let o = 1;
+      for (let n: Element | null = el; n && !n.classList.contains('chip-tint'); n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+      return o;
+    });
+    const { ratio, label } = await line.evaluate(contrast);
+    expect(opacity, label).toBe(1);
+    expect(ratio, label).toBeGreaterThan(4.5);
+  });
+}
+
+for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
       title: 'Link hover contrast',
@@ -3075,11 +3774,11 @@ for (const dark of [false, true]) {
     };
 
     await page.goto(`/${slug}`);
-    await hoverRatio(page.getByRole('link', { name: 'Open link for Exports' }));
+    await hoverRatio(page.getByRole('link', { name: 'Open Exports link' }));
 
     await page.goto(`/${slug}/p/x`);
-    await hoverRatio(page.getByRole('link', { name: 'Open project URL' }));
-    await hoverRatio(page.getByRole('link', { name: 'Open Beta link' }));
+    await hoverRatio(page.getByRole('dialog').getByRole('link', { name: 'Open Exports link' }));
+    await hoverRatio(page.getByRole('dialog').getByRole('link', { name: 'Open Beta link' }));
   });
 }
 
@@ -3218,6 +3917,28 @@ test('the URL preview matches the slug the server creates for a padded name', as
   expect((await request.delete(`/api/plans/${slug}`)).status()).toBe(200);
 });
 
+test('a long URL preview wraps inside its card on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto('/');
+  const name = 'Supercalifragilisticexpialidociousplanningforthewholeengineeringorganizationnextyear';
+  await page.getByPlaceholder('e.g. Q4 Big Orca Plan').fill(name);
+  const preview = page.getByText('URL preview:').locator('span');
+  await expect(preview).toHaveText(`/${name.toLowerCase().slice(0, 80)}`);
+  const card = await page.getByText('URL preview:').evaluate(el => el.closest('section')!.getBoundingClientRect().right);
+  const right = await preview.evaluate(el => el.getBoundingClientRect().right);
+  expect(right).toBeLessThanOrEqual(card);
+  const { scrollWidth, clientWidth } = await page.evaluate(() => document.documentElement);
+  expect(scrollWidth).toBe(clientWidth);
+});
+
+test('a short URL preview stays on one line on desktop', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('e.g. Q4 Big Orca Plan').fill('Q4 Big Orca Plan');
+  const preview = page.getByText('URL preview:').locator('span');
+  await expect(preview).toHaveText('/q4-big-orca-plan');
+  expect(await preview.evaluate(el => el.getClientRects().length)).toBe(1);
+});
+
 test('an edit made right before leaving the plan in-app is saved', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Leave' } })).json();
 
@@ -3351,6 +4072,45 @@ test('restoring or deleting a descoped project keeps keyboard focus', async ({ p
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add project', exact: true })).toBeFocused();
+});
+
+test('a descoped project opens the project editor from the Descoped drawer', async ({ page, request }) => {
+  const state = {
+    title: 'Descoped edit',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'x', name: 'Exports', color: 'blue', priority: 1 },
+      { id: 'y', name: 'Imports', color: 'green', priority: 2, estimateEM: 3, descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped edit', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+  const name = page.getByRole('button', { name: 'Imports, descoped', exact: true });
+  await expect(name).toHaveAttribute('title', 'Imports — 3 EM');
+
+  await name.click();
+  await expect(page).toHaveURL(new RegExp(`/${slug}/p/y$`));
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('Imports');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(name).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/${slug}/p/y$`));
+  await page.keyboard.press('Escape');
+  await expect(name).toBeFocused();
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(name).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Restore Imports', exact: true })).toBeFocused();
 });
 
 test('restoring a descoped project shows an undo toast', async ({ page, request }) => {
@@ -3635,6 +4395,70 @@ test('clear chart removes every assignment and offers undo', async ({ page, requ
   await expect(clear).toHaveAttribute('aria-disabled', 'true');
 });
 
+test('Done in quarter setup saves the shown defaults as one undo step', async ({ page, request }) => {
+  const state = {
+    title: 'Accept defaults',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: 'blue', priority: 1 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Accept defaults', state } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await expect(page.getByText('Set up the quarter to see capacity, then estimate projects.').first()).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+  await expect(dialog.getByText('Defaults', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('16.3', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Not saved yet — Done saves it')).toBeVisible();
+
+  // Closing with × keeps the defaults unsaved.
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await quarterOf())?.engineers).toBe(5);
+  expect(await quarterOf()).toMatchObject({ weeksInQuarter: 13, firstResponderWeeks: 0, buffers: [] });
+
+  await page.reload();
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await expect(page.getByText('Set up the quarter to see capacity, then estimate projects.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  await expect(dialog.getByText('Defaults', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText('Not saved yet — Done saves it')).toHaveCount(0);
+  await expect(dialog.getByText('16.3', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+});
+
+test('Done in quarter setup can be undone', async ({ page, request }) => {
+  const state = {
+    title: 'Undo defaults',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: 'blue', priority: 1 }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo defaults', state } })).json();
+  const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
+
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+  await page.getByRole('dialog', { name: 'Quarter setup' }).getByRole('button', { name: 'Done', exact: true }).click();
+  await expect.poll(async () => (await quarterOf())?.engineers).toBe(5);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(quarterOf).toBeUndefined();
+  await expect(page.getByText('Set up the quarter to see capacity, then estimate projects.').first()).toBeVisible();
+});
+
 test('quarter setup notes add one undo step per edit, not per keystroke', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Undo notes' } })).json();
   const quarterOf = async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter;
@@ -3658,6 +4482,29 @@ test('quarter setup notes add one undo step per edit, not per keystroke', async 
 
   await undo.click();
   await expect.poll(async () => (await quarterOf())?.buffers?.length ?? 0).toBe(0);
+});
+
+test('quarter setup keeps each buffer\'s "%" on the same line as its input', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Buffer percent' } })).json();
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
+    const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
+    if (width === 1280) await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
+
+    const input = dialog.getByRole('spinbutton', { name: /^Percent for / });
+    const sign = input.locator('xpath=following-sibling::span[1]');
+    const box = (await input.boundingBox())!;
+    const signBox = (await sign.boundingBox())!;
+    expect(signBox.y, `at ${width}px`).toBeLessThan(box.y + box.height);
+    expect(signBox.x, `at ${width}px`).toBeGreaterThanOrEqual(box.x + box.width);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect.poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0).toBe(1);
+  }
 });
 
 test('Ctrl+Shift+Z redoes and uppercase Ctrl+Z undoes', async ({ page, request }) => {
@@ -4026,7 +4873,7 @@ test('unsafe project and milestone links never become hrefs or opened URLs', asy
   await page.getByRole('button', { name: 'Milestoned', exact: true }).click();
   await expect(page.getByRole('dialog').locator('a[href="https://example.com/project"]')).toHaveCount(1);
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'URL', exact: true })).toHaveValue('https://example.com/project');
-  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open project URL', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open Milestoned link', exact: true })).toBeVisible();
   await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
 });
 
@@ -4174,6 +5021,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Set password' }).click();
   const set = page.getByRole('dialog', { name: 'Set a password' });
+  await expect(set).toHaveAccessibleDescription(/Anyone visiting this plan will need the password.*There is no recovery if forgotten/);
   await set.getByLabel('New password', { exact: true }).fill('hunter2');
   await set.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
   await set.getByRole('button', { name: 'Set password' }).click();
@@ -4185,6 +5033,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   const locked = page.getByTitle('Password-protected — click to change or remove');
   await locked.click();
   const change = page.getByRole('dialog', { name: 'Change password' });
+  await expect(change).not.toHaveAttribute('aria-describedby');
   await change.getByRole('button', { name: 'Cancel' }).click();
   await expect(change).toHaveCount(0);
   await expect(pill).toHaveCount(0);
@@ -4201,6 +5050,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Remove password' }).click();
   const remove = page.getByRole('dialog', { name: 'Remove password' });
+  await expect(remove).toHaveAccessibleDescription('Anyone with the plan URL will be able to view and edit it again.');
   await remove.getByLabel('Current password', { exact: true }).fill('hunter3');
   await remove.getByRole('button', { name: 'Remove password' }).click();
   await expect(status).toHaveText('Password removed');
@@ -4510,11 +5360,13 @@ test('adding a past iteration shows an undo toast in both orientations', async (
   const starts = async () =>
     (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.map((i: { startDate: string }) => i.startDate);
 
+  // The toast shows the year only when it isn't the browser's current year.
+  await page.clock.setFixedTime(new Date('2026-06-15T12:00:00'));
   await page.goto(`/${slug}`);
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Past iteration' }).click();
-  await expect(page.getByText('Added iteration 1 (starts Dec 22)', { exact: true })).toBeVisible();
-  await expect(page.getByTestId('notice-status')).toHaveText('Added iteration 1 (starts Dec 22). Undo available.');
+  await expect(page.getByText('Added iteration 1 (starts Dec 22, 2025)', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('notice-status')).toHaveText('Added iteration 1 (starts Dec 22, 2025). Undo available.');
   await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
   await page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(starts).toEqual(['2026-01-05', '2026-01-19']);
@@ -4523,7 +5375,7 @@ test('adding a past iteration shows an undo toast in both orientations', async (
   await page.getByRole('button', { name: 'Weeks as rows' }).click();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Past iteration' }).click();
-  await expect(page.getByText('Added iteration 1 (starts Dec 22)', { exact: true })).toBeVisible();
+  await expect(page.getByText('Added iteration 1 (starts Dec 22, 2025)', { exact: true })).toBeVisible();
   await expect.poll(starts).toEqual(['2025-12-22', '2026-01-05', '2026-01-19']);
 });
 
@@ -4748,6 +5600,41 @@ test('the +N more releases popover names its week and closes when keyboard focus
   await expect(popover).toBeVisible();
 });
 
+test('closing the project editor opened from +N more returns focus to +N more, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Editor from more',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['A', 'B', 'C', 'D'].map((n, i) => ({ id: `x${i}`, name: `Project ${n}`, color: 'blue', releaseDate: friday })),
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Editor from more', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const more = page.getByRole('button', { name: `2 more releases, ${weekOf(monday)}`, exact: true });
+  const popover = page.getByRole('dialog', { name: `Releases, ${weekOf(monday)}`, exact: true });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(popover.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(popover).toBeHidden();
+    const editor = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Delete project' }) });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    await expect(more).toBeFocused();
+  }
+});
+
 test('chart popovers close when the chart scrolls, but not when their own list scrolls, in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -4961,6 +5848,36 @@ test('the project color picker names its swatches and works from the keyboard', 
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
 });
 
+test('the project color picker opens below its swatch after the project editor is scrolled', async ({ page, request }) => {
+  const state = {
+    title: 'Scrolled colors',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Scrolled colors', state } })).json();
+
+  await page.setViewportSize({ width: 400, height: 500 });
+  await page.goto(`/${slug}/p/x`);
+  const dialog = page.getByRole('dialog', { name: 'Exports' });
+  const trigger = dialog.getByRole('button', { name: 'Project color: blue' });
+  await expect(trigger).toBeVisible();
+  const overlay = dialog.locator('xpath=..');
+  await overlay.evaluate(el => { el.scrollTop = 40; });
+  expect(await overlay.evaluate(el => el.scrollTop)).toBe(40);
+
+  await trigger.click();
+  const swatches = dialog.getByRole('group', { name: 'Project color' });
+  await expect(swatches).toBeVisible();
+  await swatches.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  const t = (await trigger.boundingBox())!;
+  const p = (await swatches.boundingBox())!;
+  expect(p.y).toBeGreaterThanOrEqual(t.y + t.height);
+  expect(p.y).toBeLessThan(t.y + t.height + 12);
+  expect(p.y + p.height).toBeLessThanOrEqual(500);
+});
+
 test('project modal milestone rows name their milestone', async ({ page, request }) => {
   const state = {
     title: 'Milestone rows',
@@ -4992,6 +5909,21 @@ test('project modal milestone rows name their milestone', async ({ page, request
   await added.fill('Launch');
   await expect(added).toBeFocused();
   await expect(dialog.getByText('0 assignment-weeks planned on Launch', { exact: true })).toHaveCount(1);
+
+  // On a phone each name gets its own line; on wider screens the row stays on one line.
+  const nameInput = dialog.getByRole('textbox', { name: 'Name of milestone 2', exact: true });
+  await nameInput.fill('GA rollout');
+  const removeButton = dialog.getByRole('button', { name: 'Remove milestone GA rollout', exact: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect.poll(async () => (await nameInput.boundingBox())!.width).toBeGreaterThanOrEqual(200);
+  expect(await nameInput.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect((await removeButton.boundingBox())!.y).toBeGreaterThan((await nameInput.boundingBox())!.y);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => {
+    const name = (await nameInput.boundingBox())!;
+    const remove = (await removeButton.boundingBox())!;
+    return Math.abs((name.y + name.height / 2) - (remove.y + remove.height / 2)) < 2;
+  }).toBe(true);
 });
 
 test('a modified click on a Home recent plan opens it in a new tab', async ({ page, context, request }) => {
@@ -5279,6 +6211,29 @@ test("the undo toast's Undo keeps keyboard focus on the page", async ({ page, re
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('undo-toast')).toHaveCount(0);
   await expect(toolbarUndo).toBeEnabled();
+  await expect(toolbarUndo).toBeFocused();
+});
+
+test('toolbar Undo and Redo keep keyboard focus when their stack runs out', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Toolbar focus' } })).json();
+  await page.goto(`/${slug}`);
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  await expect(names.first()).toHaveValue('Person 1');
+  const count = await names.count();
+  const toolbarUndo = page.getByRole('banner').getByRole('button', { name: 'Undo', exact: true });
+  const toolbarRedo = page.getByRole('banner').getByRole('button', { name: 'Redo', exact: true });
+
+  await page.getByRole('button', { name: 'Add person' }).first().click();
+  await expect(names).toHaveCount(count + 1);
+  await toolbarUndo.focus();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(count);
+  await expect(toolbarUndo).toBeDisabled();
+  await expect(toolbarRedo).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(count + 1);
+  await expect(toolbarRedo).toBeDisabled();
   await expect(toolbarUndo).toBeFocused();
 });
 
@@ -5663,6 +6618,9 @@ test('a whitespace-only person name reads "Unnamed person" in both orientations'
     await expect(page.locator('[aria-label^="Add a project for  "]')).toHaveCount(0);
     await expect(page.locator('td[title^="Unnamed person: Exports · 1 wk"]')).toHaveCount(1);
   }
+  await page.getByRole('button', { name: 'Remove Unnamed person', exact: true }).click();
+  await expect(page.getByTestId('undo-toast')).toContainText('Removed Unnamed person');
+  await expect(page.getByTestId('notice-status')).toHaveText('Removed Unnamed person. Undo available.');
 });
 
 test('a collapsed iteration tooltip names a blank project "Untitled project" in both orientations', async ({ page, request }) => {
@@ -5903,7 +6861,7 @@ test('capacity bars open Quarter setup from the keyboard and name every segment'
   await page.goto(`/${slug}`);
   const estimate = page.getByRole('button', { name: /^Estimate: 5\.1 EM of [\d.]+ EM capacity\. Edit the quarter$/ });
   await expect(estimate).toHaveAccessibleDescription('Big: 5 EM; Tiny: 0.1 EM');
-  await expect(page.getByRole('button', { name: /^Actual: 0 EM/ })).toHaveAccessibleDescription(/Nothing planned yet/);
+  await expect(page.getByRole('button', { name: /^Actual: 0 EM/ })).toHaveAccessibleDescription(/Nothing planned yet\. Click a chart cell above/);
 
   await estimate.focus();
   await page.keyboard.press('Enter');
@@ -6004,6 +6962,29 @@ test('an Enter that confirms an IME composition keeps the project editor open', 
   await expect(dialog).toHaveCount(1);
 
   await name.press('Enter');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('an Escape that cancels an IME composition keeps the project editor open', async ({ page, request }) => {
+  const state = {
+    title: 'IME Escape',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'IME Escape', state } })).json();
+  const dialog = page.getByRole('dialog');
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /Alpha/ }).and(page.getByTitle('Alpha — click to edit')).click();
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('かいはつ');
+  await name.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await name.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true });
+  await expect(dialog).toHaveCount(1);
+
+  await name.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
 
@@ -6310,4 +7291,134 @@ test('the Projects panel header keeps Show what fits on one line and Add project
   expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await phone.screenshot({ path: test.info().outputPath('projects-panel-390.png') });
   await context.close();
+});
+
+test('capacity bar segments on a phone draw whole labels or none, and keep them on a wide screen', async ({ page, request }) => {
+  const state = {
+    title: 'Narrow bars',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pr1', name: 'Invoices', color: '#fde68a', estimateEM: 2, priority: 1 },
+      { id: 'pr2', name: 'Search', color: '#bfdbfe', estimateEM: 1, priority: 2 },
+      { id: 'pr3', name: 'Exports', color: '#bbf7d0', estimateEM: 0.5, priority: 3 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr3' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pr3' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Narrow bars', state } })).json();
+  const bars = page.locator('[aria-label^="Estimate:"], [aria-label^="Actual:"]');
+  const labels = () => bars.evaluateAll(els => els.flatMap(bar =>
+    Array.from(bar.children).filter(seg => seg.textContent).map(seg => {
+      const s = seg.getBoundingClientRect();
+      const spans = Array.from(seg.querySelectorAll('span span')) as HTMLElement[];
+      return {
+        text: seg.textContent,
+        // Every number is whole and inside its segment; a name shows a few characters at least.
+        whole: spans.every(span => {
+          const r = span.getBoundingClientRect();
+          const inside = r.left >= s.left - 0.5 && r.right <= s.right + 0.5;
+          return span.classList.contains('truncate') ? inside && span.clientWidth >= 12 : inside && span.scrollWidth <= span.clientWidth;
+        }),
+      };
+    })));
+
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(`/${slug}`);
+  await expect(bars).toHaveCount(2);
+  const phone = await labels();
+  expect(phone.filter(l => !l.whole)).toEqual([]);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await labels()).map(l => l.text)).toEqual(['Invoices2', 'Search1', 'Exports0.5', 'Exports0.5']);
+  expect((await labels()).every(l => l.whole)).toBe(true);
+});
+
+test('weeks-as-rows week labels on a 375 px screen keep each date whole and break only after a cross-month dash', async ({ browser, request, baseURL }) => {
+  const iterations = Array.from({ length: 26 }, (_, i) => {
+    const d = new Date(2026, 11, 14 + i * 14);
+    return { id: `i${i}`, startDate: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+  });
+  const state = { title: 'Phone weeks', people: [{ id: 'p1', name: 'Ada' }], projects: [], iterations, assignments: [] };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone weeks', state } })).json();
+  const context = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
+  await page.goto(`${baseURL}/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  const labels = page.locator('td [data-week-label]');
+  await expect(labels).toHaveCount(52);
+  await expect(page.locator('td[aria-current="date"] [data-week-label]')).toHaveText('Dec 14–18');
+
+  const layout = await labels.evaluateAll(els => els.map(el => {
+    const cell = el.closest('td')!;
+    const style = getComputedStyle(cell);
+    const content = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const parts = el.querySelector('wbr') ? [...el.querySelectorAll(':scope > span')] : [el];
+    return {
+      text: el.textContent,
+      cellWidth: cell.getBoundingClientRect().width,
+      lines: new Set(parts.map(p => Math.round(p.getBoundingClientRect().top))).size,
+      partLines: parts.map(p => p.getClientRects().length),
+      fits: parts.every(p => p.getBoundingClientRect().width <= content + 0.5),
+    };
+  }));
+  for (const l of layout) {
+    expect(l.partLines.every(n => n === 1), l.text!).toBe(true);
+    expect(l.fits, l.text!).toBe(true);
+    expect(l.cellWidth, l.text!).toBeLessThan(90);
+    if (!l.text!.slice(l.text!.indexOf('–') + 1).includes(' ')) expect(l.lines, l.text!).toBe(1);
+  }
+  expect(layout.find(l => l.text === 'Dec 28–Jan 1')).toBeTruthy();
+  await context.close();
+});
+
+test('on a phone the people-as-rows iteration header starts on screen and stays readable while scrolling sideways', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const state = {
+    title: 'Phone header',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Grace' }],
+    projects: [{ id: 'x1', name: 'Invoice exports for enterprise customers', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: iso(monday) }, { id: 'i2', startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 14)) }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'x1' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone header', state } })).json();
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(`/${slug}`);
+  const collapse = page.getByRole('button', { name: 'Collapse iteration 1', exact: true });
+  await expect(collapse).toBeInViewport({ ratio: 1 });
+  const corner = await page.locator('th[data-chart-corner]').boundingBox();
+  expect((await collapse.boundingBox())!.x).toBeGreaterThanOrEqual(corner!.x + corner!.width);
+
+  // Scrolled halfway through the first iteration, its label is still beside the Person column.
+  const header = page.locator('th[data-iter-id="i1"]');
+  const width = (await header.boundingBox())!.width;
+  await page.locator('th[data-chart-corner]').evaluate((el, dx) => {
+    let pane = el.parentElement;
+    while (pane && getComputedStyle(pane).overflowX !== 'auto') pane = pane.parentElement;
+    pane!.scrollLeft = dx;
+  }, width / 2);
+  await expect(collapse).toBeInViewport({ ratio: 1 });
+  const after = await page.locator('th[data-chart-corner]').boundingBox();
+  expect((await collapse.boundingBox())!.x).toBeGreaterThanOrEqual(after!.x + after!.width);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('th[data-chart-corner]').evaluate(el => {
+    let pane = el.parentElement;
+    while (pane && getComputedStyle(pane).overflowX !== 'auto') pane = pane.parentElement;
+    pane!.scrollLeft = 0;
+  });
+  // Desktop keeps the label centered over the iteration.
+  const box = (await header.boundingBox())!;
+  const label = (await collapse.locator('..').boundingBox())!;
+  expect(Math.abs(label.x + label.width / 2 - (box.x + box.width / 2))).toBeLessThan(4);
 });

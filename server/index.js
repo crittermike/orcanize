@@ -9,7 +9,7 @@ import crypto from 'crypto';
 import { createScopeService, issueKey, parseIssueUrl } from './scope.js';
 import { initialIterationDates, startDay } from './dates.js';
 import { createRateLimiter } from './rateLimit.js';
-import { JSON_BODY_LIMIT_BYTES } from './limits.js';
+import { JSON_BODY_LIMIT_BYTES, WS_MAX_PAYLOAD_BYTES } from './limits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Local secrets such as GITHUB_TOKEN. Real environment variables take precedence.
@@ -293,10 +293,12 @@ app.post('/api/plans/:slug/password', (req, res) => {
     const token = tokenFromReq(req);
     const currentPassword = req.body?.currentPassword;
     const hasValidToken = verifyToken(row.slug, row.password_version, token);
+    const hasCurrentPassword = typeof currentPassword === 'string' && currentPassword.length > 0;
     const hasValidPassword =
-      typeof currentPassword === 'string' &&
-      currentPassword.length > 0 &&
-      verifyPassword(currentPassword, row.password_hash);
+      hasCurrentPassword && verifyPassword(currentPassword, row.password_hash);
+    if (hasCurrentPassword && !hasValidPassword) {
+      return res.status(401).json({ error: 'auth_required' });
+    }
     if (!hasValidToken && !hasValidPassword) {
       return res.status(401).json({ error: 'auth_required' });
     }
@@ -469,7 +471,25 @@ app.use((err, req, res, next) => {
 /* ------------ WebSocket ------------ */
 
 const server = createServer(app);
-const wss = new WebSocketServer({ noServer: true, maxPayload: JSON_BODY_LIMIT_BYTES });
+const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
+
+// Heartbeat: a connection that died without a TCP close (lid closed, Wi-Fi dropped) would
+// otherwise stay in its room for hours and keep counting toward `peers`. Each interval,
+// sockets that didn't answer the previous ping are terminated (firing 'close', which leaves
+// the room and broadcasts the new count) and the rest are pinged. Browsers answer pings
+// automatically. WS_HEARTBEAT_MS overrides the interval (tests lower it).
+const WS_HEARTBEAT_MS = Number(process.env.WS_HEARTBEAT_MS) > 0 ? Number(process.env.WS_HEARTBEAT_MS) : 30_000;
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws._alive) {
+      ws.terminate();
+      continue;
+    }
+    ws._alive = false;
+    ws.ping();
+  }
+}, WS_HEARTBEAT_MS);
+server.on('close', () => clearInterval(heartbeat));
 
 /** Map<slug, Set<WebSocket>> */
 const rooms = new Map();
@@ -630,6 +650,8 @@ server.on('upgrade', (req, socket, head) => {
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
     ws._slug = slug;
+    ws._alive = true;
+    ws.on('pong', () => { ws._alive = true; });
     join(slug, ws);
     // Send hello with current state + presence count
     const set = rooms.get(slug);
@@ -640,15 +662,23 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('message', (raw) => {
       let msg;
       if (ws._revoked) return;
-      try { msg = JSON.parse(String(raw)); } catch { return; }
-      if (!isRecord(msg) || msg.type !== 'update') return;
-      const state = withoutMalformedIterations(msg.state);
+      const size = Array.isArray(raw)
+        ? raw.reduce((n, b) => n + b.length, 0)
+        : raw.byteLength;
+      // An oversized message is treated as a rejected update rather than closing the socket:
+      // the client would keep it, reconnect and resend it forever.
+      const tooLarge = size > JSON_BODY_LIMIT_BYTES;
+      if (!tooLarge) {
+        try { msg = JSON.parse(String(raw)); } catch { return; }
+        if (!isRecord(msg) || msg.type !== 'update') return;
+      }
+      const state = tooLarge ? null : withoutMalformedIterations(msg.state);
       const target = ws._slug;
       // Every update gets one ack, in order with the broadcasts: a `state` the sender receives
       // before the ack was saved before its update, which replaced it, so the sender ignores
       // it (see unackedRef in src/usePlan.ts). The ack carries the saved state when it differs
       // from what the sender sent.
-      if (!isPlanState(state)) {
+      if (tooLarge || !isPlanState(state)) {
         const row = target ? getPlan(target) : null;
         if (!row) {
           ws.close(PLAN_MISSING_CLOSE, 'plan_deleted');
@@ -670,7 +700,7 @@ server.on('upgrade', (req, socket, head) => {
       ws.send(JSON.stringify(state === msg.state ? { type: 'ack' } : { type: 'ack', state }));
     });
 
-    // ws closes the socket itself (e.g. 1009 for a message over maxPayload);
+    // ws closes the socket itself (e.g. 1009 for a message over WS_MAX_PAYLOAD_BYTES);
     // without a listener the 'error' event would crash the server.
     ws.on('error', () => {});
 

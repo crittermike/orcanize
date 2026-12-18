@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findBareUrl, findMarkdownLink } from '../src/noteLinks.ts';
+import { findBareUrl, findMarkdownLink, plainNoteText } from '../src/noteLinks.ts';
 
 const wiki = 'https://en.wikipedia.org/wiki/Mercury_(planet)';
 
@@ -54,4 +54,15 @@ test('links are found whatever the case of their scheme or www prefix', () => {
   assert.equal(findMarkdownLink('[Spec](Https://example.com) x')?.href, 'Https://example.com');
   assert.equal(findMarkdownLink('[Mail](MAILTO:a@b.co)')?.href, 'MAILTO:a@b.co');
   assert.equal(findMarkdownLink('[a](JavaScript:alert(1))'), null);
+});
+
+test('plainNoteText shows a note as its rendered text', () => {
+  assert.equal(plainNoteText('Holiday [docs](https://example.com) **week**'), 'Holiday docs week');
+  assert.equal(plainNoteText('*a* ~~b~~ `**c**` [**d**](https://x.io/(e))'), 'a b **c** d');
+  assert.equal(plainNoteText('- one\n* [two](https://x.io)\nplain'), '• one\n• two\nplain');
+});
+
+test('plainNoteText leaves bare URLs and unmatched markers as typed', () => {
+  assert.equal(plainNoteText('see https://x.io/a*b*c and 2 * 3'), 'see https://x.io/a*b*c and 2 * 3');
+  assert.equal(plainNoteText('[broken](javascript:x) **'), '[broken](javascript:x) **');
 });

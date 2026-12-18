@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveCapacity, WEEKS_PER_EM } from '../src/capacityShared.ts';
-import { escapeMd, exportPlanMarkdown } from '../src/exportMarkdown.ts';
+import { escapeMd, escapeMdText, exportPlanMarkdown } from '../src/exportMarkdown.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -64,6 +64,23 @@ test('configured quarter keeps the capacity and gap line', () => {
     quarter: { engineers: 1, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] },
   });
   assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 3 EM  ·  **Committed:** 6 EM  ·  **Gap:** -3 EM');
+});
+
+test('a tiny non-zero gap exports as <0.1 with its sign, never 0 or +0', () => {
+  const quarter = {
+    engineers: 2,
+    weeksInQuarter: 12,
+    firstResponderWeeks: 2,
+    weeksPerEM: WEEKS_PER_EM,
+    buffers: [{ id: 'b1', label: 'Meetings', pct: 10 }],
+  };
+  const gapLine = (estimates: number[]) => {
+    const ps = estimates.map((e, i) => project(`p${i}`, { estimateEM: e }));
+    return exportOf(state({ projects: ps, quarter }), ps).split('\n')[2];
+  };
+  assert.equal(gapLine([3, 2]), '**Capacity:** 5 EM  ·  **Committed:** 5 EM  ·  **Gap:** -<0.1 EM');
+  assert.equal(gapLine([3, 1.9]), '**Capacity:** 5 EM  ·  **Committed:** 4.9 EM  ·  **Gap:** +<0.1 EM');
+  assert.equal(gapLine([3, 1]), '**Capacity:** 5 EM  ·  **Committed:** 4 EM  ·  **Gap:** +1 EM');
 });
 
 test('configured quarter lists setup, first-responder weeks only when > 0, and buffers', () => {
@@ -129,8 +146,8 @@ test('committed rows use planned weeks / WEEKS_PER_EM, dash for missing estimate
 
   const planned = deriveCapacity(s).plannedByProject.a / WEEKS_PER_EM;
   assert.equal(planned, 0.5);
-  assert.ok(md.includes('| 1 | Pipe \\| name | 2 | 0.5 | 2026-09-01 | line1 line2 |'));
-  assert.ok(md.includes('| 2 | Project b | — | 0 | — |  |'));
+  assert.ok(md.includes('| 1 | Pipe \\| name | — | 2 | 0.5 | 2026-09-01 | line1 line2 |'));
+  assert.ok(md.includes('| 2 | Project b | — | — | 0 | — |  |'));
   assert.ok(!md.includes('_None yet._'));
 });
 
@@ -148,7 +165,7 @@ test('milestones and descoped sections appear only when they have rows', () => {
   assert.ok(md.includes('| Project a | Beta \\| 1 | 2026-08-01 |'));
   assert.ok(md.includes('| Project a | GA | — |'));
   assert.match(md, /## Descoped\n/);
-  assert.ok(md.includes('| 1 | Dropped | 1.5 | — | n\\|o |'));
+  assert.ok(md.includes('| 1 | Dropped | — | 1.5 | — | n\\|o |'));
 
   const none = exportOf(state({ projects: [project('a')] }), [project('a')]);
   assert.ok(!none.includes('## Milestones'));
@@ -160,14 +177,62 @@ test('blank project names are written as "Untitled project" in every table', () 
   const d = project('d', { name: '', descoped: true });
   const md = exportOf(state({ projects: [a, d] }), [a], [d]);
 
-  assert.ok(md.includes('| 1 | Untitled project | — | 0 | — |  |'));
+  assert.ok(md.includes('| 1 | Untitled project | — | — | 0 | — |  |'));
   assert.ok(md.includes('| Untitled project | M1 | 2026-12-18 |'));
-  assert.ok(md.includes('| 1 | Untitled project | — | — |  |'));
+  assert.ok(md.includes('| 1 | Untitled project | — | — | — |  |'));
 });
 
 test('nonblank project names are exported unchanged', () => {
   const a = project('a', { name: ' Project A ' });
   const md = exportOf(state({ projects: [a] }), [a], []);
 
-  assert.ok(md.includes('| 1 |  Project A  | — | 0 | — |  |'));
+  assert.ok(md.includes('| 1 |  Project A  | — | — | 0 | — |  |'));
+});
+
+test('escapeMdText escapes Markdown punctuation and HTML brackets in names, and flattens newlines', () => {
+  assert.equal(escapeMdText('Migrate <Widget> API'), 'Migrate \\<Widget\\> API');
+  assert.equal(escapeMdText('Ship *v2* and __init__'), 'Ship \\*v2\\* and \\_\\_init\\_\\_');
+  assert.equal(escapeMdText('[a](b) `c` ~d~ #1 R&D x|y C:\\z'), '\\[a\\](b) \\`c\\` \\~d\\~ \\#1 R\\&D x\\|y C:\\\\z');
+  assert.equal(escapeMdText('a\r\nb\nc'), 'a b c');
+});
+
+test('names are escaped in every table, the title and buffers, while notes keep their Markdown', () => {
+  const a = project('a', {
+    name: 'Migrate <Widget> API',
+    notes: 'see **this**',
+    milestones: [{ id: 'm1', name: 'Ship *v2*', releaseDate: '2026-12-18' }],
+  });
+  const d = project('d', { name: 'Drop __init__', descoped: true });
+  const quarter = {
+    engineers: 1, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM,
+    buffers: [{ id: 'b1', label: '<On-call>', pct: 10 }],
+  };
+  const md = exportOf(state({ title: 'Q3 *plan*', projects: [a, d], quarter }), [a], [d]);
+
+  assert.equal(md.split('\n')[0], '# Q3 \\*plan\\*');
+  assert.ok(md.includes('  - \\<On-call\\>: 10%'));
+  assert.ok(md.includes('| 1 | Migrate \\<Widget\\> API | — | — | 0 | — | see **this** |'));
+  assert.ok(md.includes('| Migrate \\<Widget\\> API | Ship \\*v2\\* | 2026-12-18 |'));
+  assert.ok(md.includes('| 1 | Drop \\_\\_init\\_\\_ | — | — | — |  |'));
+});
+
+test('committed and descoped rows name the project DRI, or — without one', () => {
+  const people = [
+    { id: 'u1', name: 'Ada *Lovelace*' },
+    { id: 'u2', name: '  ' },
+  ];
+  const withDri = project('a', { driId: 'u1' });
+  const blankDri = project('b', { driId: 'u2' });
+  const none = project('c');
+  const gone = project('d', { driId: 'removed' });
+  const dropped = project('e', { driId: 'u1', descoped: true });
+  const s = state({ people, projects: [withDri, blankDri, none, gone, dropped] });
+  const md = exportOf(s, [withDri, blankDri, none, gone], [dropped]);
+  assert.ok(md.includes('| # | Project | DRI | EM est | EM planned | Release date | Notes |'));
+  assert.ok(md.includes('| 1 | Project a | Ada \\*Lovelace\\* | — | 0 | — |  |'));
+  assert.ok(md.includes('| 2 | Project b | Unnamed person | — | 0 | — |  |'));
+  assert.ok(md.includes('| 3 | Project c | — | — | 0 | — |  |'));
+  assert.ok(md.includes('| 4 | Project d | — | — | 0 | — |  |'));
+  assert.ok(md.includes('| # | Project | DRI | EM est | Release date | Notes |'));
+  assert.ok(md.includes('| 1 | Project e | Ada \\*Lovelace\\* | — | — |  |'));
 });

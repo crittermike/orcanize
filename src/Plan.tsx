@@ -14,7 +14,7 @@ import {
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
-import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
+import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, DEFAULT_QUARTER, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal } from './ProjectModal';
 import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
 import { presenceLabel } from './offline';
@@ -47,9 +47,11 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
 import { completeDateInput, currentWeekId as findCurrentWeekId, shiftedDay, startDateTitle, withIterationStart } from './weeks';
 import { useToday } from './useToday';
-import { darkBgFor, inkFor, nextProjectColor } from './palette';
+import { darkBgFor, darkInkFor, fillVars, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
+import { openLinkLabel, openLinkTitle } from './openLink';
 import { describeRelease } from './releaseLabel';
+import { fmtReleaseDate } from './releaseDate';
 import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
 import { useDocumentTitle } from './useDocumentTitle';
 import { useModalFocus } from './useModalFocus';
@@ -57,17 +59,17 @@ import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { NEXT_QUARTER_TOO_LATE_MESSAGE, nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
-import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage } from './slugInput';
+import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { pastedNames } from './pasteNames';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { passwordSavedMessage, type PasswordDialogMode } from './passwordSaved';
 import { placePopover } from './popoverPosition';
-import { isImeEnter } from './ime';
+import { isImeEnter, isPlainEscape } from './ime';
 import { matchSentinelPick } from './sentinelPick';
 import { useCloseOnScroll } from './useCloseOnScroll';
-import { findBareUrl, findMarkdownLink } from './noteLinks';
+import { findBareUrl, findMarkdownLink, plainNoteText } from './noteLinks';
 import { browserPlatform, isApplePlatform, isTextEntryTarget, shortcutKey, undoShortcuts } from './shortcuts';
 import { DARK_MODE_KEY, applyDarkMode, readDarkMode } from './darkMode';
 import {
@@ -415,7 +417,7 @@ function UnlockPrompt({
           </svg>
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Password required</span>
         </div>
-        <h1 className="text-[18px] font-semibold text-ink-900">
+        <h1 className="text-[18px] font-semibold text-ink-900 [overflow-wrap:anywhere]">
           {name || slug}
         </h1>
         <p className="mt-1 text-[12.5px] text-ink-500">
@@ -537,6 +539,16 @@ function PlanView({
   const redoStackRef = useRef<UndoEntry[]>([]);
   const [undoLen, setUndoLen] = useState(0);
   const [redoLen, setRedoLen] = useState(0);
+  const toolbarUndoRef = useRef<HTMLButtonElement>(null);
+  const toolbarRedoRef = useRef<HTMLButtonElement>(null);
+  // A focused toolbar Undo / Redo that empties its stack is disabled, which drops focus to the
+  // page; focus moves to the other button instead.
+  const toolbarFocusAfterRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const target = toolbarFocusAfterRef.current;
+    toolbarFocusAfterRef.current = null;
+    if (target?.isConnected && !target.disabled) target.focus();
+  }, [undoLen, redoLen]);
   // Undo reverts only this tab's edits: local updates are recorded into the open entry
   // (the one started this tick, else the focused text field's), and undo/redo merge the
   // entry's change onto the current plan, so collaborators' edits made since are kept.
@@ -590,6 +602,7 @@ function PlanView({
       Object.assign(redoEntry, { before: next, after: s });
       return next;
     });
+    if (stack.length === 0 && document.activeElement === toolbarUndoRef.current) toolbarFocusAfterRef.current = toolbarRedoRef.current;
     setUndoLen(stack.length);
     setRedoLen(redoStackRef.current.length);
   }, [setPlanState]);
@@ -605,6 +618,7 @@ function PlanView({
       Object.assign(undoEntry, { before: s, after: next });
       return next;
     });
+    if (stack.length === 0 && document.activeElement === toolbarRedoRef.current) toolbarFocusAfterRef.current = toolbarUndoRef.current;
     setUndoLen(undoStackRef.current.length);
     setRedoLen(stack.length);
   }, [setPlanState]);
@@ -640,8 +654,6 @@ function PlanView({
     setNoticeStatus(prev => offline ? repeatSafeStatus(prev, OFFLINE_MESSAGE) : clearedStatus(prev, OFFLINE_MESSAGE));
   }, [offline]);
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
-  const toolbarUndoRef = useRef<HTMLButtonElement>(null);
-  const toolbarRedoRef = useRef<HTMLButtonElement>(null);
   // Where focus goes once the toast, and its focused Undo button, unmount.
   const toastFocusReturnRef = useRef<{ from: HTMLElement | null } | null>(null);
   const undoFromToast = (focusReturn?: { from: HTMLElement | null }) => {
@@ -809,7 +821,7 @@ function PlanView({
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
     pushUndo();
-    showUndoToast(`Removed ${toastName(person?.name, 'person')}`);
+    showUndoToast(`Removed ${person ? personLabel(person) : 'person'}`);
     setState(s => ({
       ...s,
       people: s.people.filter(p => p.id !== id),
@@ -984,6 +996,11 @@ function PlanView({
       };
     });
   };
+  const saveDefaultQuarter = () => {
+    if (stateRef.current.quarter) return;
+    pushUndo();
+    setState(s => (s.quarter ? s : { ...s, quarter: { ...DEFAULT_QUARTER, buffers: [] } }));
+  };
   // The start of an iteration added after the last one, or null when it would
   // fall after 9999-12-31 (such an iteration would be dropped on save).
   const nextIterationStart = (iterations: readonly { startDate: string }[]) =>
@@ -1155,24 +1172,30 @@ function PlanView({
     }
   }, [slug, state.iterations]);
 
+  // Keyed on the iteration ids, not the array: every remote update brings a new
+  // `state.iterations` array, and the save below rewrites localStorage.
+  const iterationIdsKey = JSON.stringify(state.iterations.map(iter => iter.id));
+  const validIterationIds = useMemo(
+    () => new Set<ID>(JSON.parse(iterationIdsKey) as ID[]),
+    [iterationIdsKey],
+  );
+
   useEffect(() => {
-    const validIds = new Set(state.iterations.map(iter => iter.id));
     setCollapsedIterationIds(prev => {
       let changed = false;
       const next = new Set<ID>();
       for (const id of prev) {
-        if (validIds.has(id)) next.add(id);
+        if (validIterationIds.has(id)) next.add(id);
         else changed = true;
       }
       return changed ? next : prev;
     });
-  }, [state.iterations]);
+  }, [validIterationIds]);
 
   useEffect(() => {
-    const validIds = new Set(state.iterations.map(iter => iter.id));
-    const ids = [...collapsedIterationIds].filter(id => validIds.has(id));
+    const ids = [...collapsedIterationIds].filter(id => validIterationIds.has(id));
     writeCollapsedIterationIds(slug, ids);
-  }, [slug, collapsedIterationIds, state.iterations]);
+  }, [slug, collapsedIterationIds, validIterationIds]);
 
   const toggleIterationCollapsed = (id: ID) => {
     lastScrolledIterRef.current = null;
@@ -1332,6 +1355,7 @@ function PlanView({
       slug,
       planUrl: `${window.location.origin}/${slug}`,
       projects: state.projects,
+      people: state.people,
     });
     if (ics === null) {
       window.alert(noReleasesMessage(state.projects));
@@ -1345,7 +1369,7 @@ function PlanView({
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
-  }, [state.title, state.projects, slug]);
+  }, [state.title, state.projects, state.people, slug]);
   const downloadAllocationCsv = useCallback(() => {
     const csv = exportAllocationCsv(state);
     if (csv === null) {
@@ -1404,7 +1428,7 @@ function PlanView({
     let suggested = slug;
     for (;;) {
       const input = window.prompt(
-        "Change this plan's URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):",
+        `Change this plan's URL slug. ${SLUG_RULE_MESSAGE}`,
         suggested,
       );
       if (input === null) return;
@@ -1412,7 +1436,7 @@ function PlanView({
       if (suggested === slug) return;
       const newSlug = parseSlugInput(input);
       if (newSlug === null) {
-        window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+        window.alert(SLUG_RULE_MESSAGE);
         continue;
       }
       const reserved = reservedSlugMessage(newSlug);
@@ -1426,7 +1450,7 @@ function PlanView({
         if (result.error === 'missing') return;
         if (result.error === 'slug_exists' || result.error === 'invalid_slug') {
           window.alert(result.error === 'slug_exists' ? 'That URL is already in use.'
-            : 'Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+            : SLUG_RULE_MESSAGE);
           continue;
         }
         window.alert(
@@ -1575,7 +1599,7 @@ function PlanView({
           ← Plans
         </a>
         <input
-          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+          className="min-w-0 flex-1 text-ellipsis rounded-md border border-transparent bg-transparent px-2.5 py-1.5 text-[14px] font-semibold text-ink-900 outline-none transition hover:bg-ink-100/70 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
           aria-label="Plan name"
           placeholder="Plan name"
           title={planLabel(state.title)}
@@ -1865,6 +1889,7 @@ function PlanView({
                   descopedEM={cap.descopedEM}
                   restoreInitiative={id => removeDescoped('restore', id)}
                   removeInitiative={id => removeDescoped('delete', id)}
+                  onEdit={editProject}
                 />
               )}
             </div>
@@ -1888,6 +1913,7 @@ function PlanView({
         onNumberBlur={onNumberBlur}
         removeBuffer={removeBuffer}
         installDefaultBuffers={installDefaultBuffers}
+        saveDefaultQuarter={saveDefaultQuarter}
       />
     )}
     {editingProject && (
@@ -2039,8 +2065,8 @@ const IconLink = () => iconSvg(<>
   <path d="M9.25 6.75a2.75 2.75 0 0 0-3.9 0l-2.1 2.1a2.75 2.75 0 0 0 3.9 3.9l.85-.85" />
 </>);
 const IconGear = () => iconSvg(<>
-  <circle cx="8" cy="8" r="2.25" />
-  <path d="M8 1.5v1.7M8 12.8v1.7M14.5 8h-1.7M3.2 8H1.5M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2M12.6 12.6l-1.2-1.2M4.6 4.6L3.4 3.4" />
+  <path d="M6.86 3.24L7.08 1.56L8.92 1.56L9.14 3.24L10.56 3.82L11.9 2.8L13.2 4.1L12.18 5.44L12.76 6.86L14.44 7.08L14.44 8.92L12.76 9.14L12.18 10.56L13.2 11.9L11.9 13.2L10.56 12.18L9.14 12.76L8.92 14.44L7.08 14.44L6.86 12.76L5.44 12.18L4.1 13.2L2.8 11.9L3.82 10.56L3.24 9.14L1.56 8.92L1.56 7.08L3.24 6.86L3.82 5.44L2.8 4.1L4.1 2.8L5.44 3.82z" />
+  <circle cx="8" cy="8" r="2" />
 </>);
 const IconAlert = () => iconSvg(<>
   <path d="M8 2.5L14.5 13.5h-13L8 2.5z" />
@@ -2104,7 +2130,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (!isPlainEscape(e)) return;
       if (popRef.current?.contains(document.activeElement)) btnRef.current?.focus();
       setOpen(false);
     };
@@ -2229,7 +2255,7 @@ function PasswordDialog(props: {
 
   // Esc to close.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !submitting) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e) && !submitting) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, submitting]);
@@ -2285,13 +2311,14 @@ function PasswordDialog(props: {
         role="dialog"
         aria-modal="true"
         aria-labelledby="password-dialog-title"
+        aria-describedby={mode === 'change' ? undefined : 'password-dialog-desc'}
         tabIndex={-1}
         className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-backdrop/30 outline-none"
       >
         <form onSubmit={submit}>
         <h2 id="password-dialog-title" className="text-[16px] font-semibold text-ink-900">{title}</h2>
         {mode === 'set' && (
-          <p className="mt-1 text-[12.5px] text-ink-500">
+          <p id="password-dialog-desc" className="mt-1 text-[12.5px] text-ink-500">
             Anyone visiting this plan will need the password before they can view or edit it.
             <span className="mt-2 block rounded-md bg-amber-50 px-2.5 py-1.5 text-[11.5px] text-amber-800">
               ⚠ There is no recovery if forgotten — choose something memorable or save it somewhere safe.
@@ -2299,7 +2326,7 @@ function PasswordDialog(props: {
           </p>
         )}
         {mode === 'remove' && (
-          <p className="mt-1 text-[12.5px] text-ink-500">
+          <p id="password-dialog-desc" className="mt-1 text-[12.5px] text-ink-500">
             Anyone with the plan URL will be able to view and edit it again.
           </p>
         )}
@@ -2482,7 +2509,7 @@ function IterationGoal(props: {
             refocusButton.current = true;
             (e.currentTarget as HTMLInputElement).blur();
           }
-          if (e.key === 'Escape') {
+          if (isPlainEscape(e)) {
             cancelledRef.current = true;
             refocusButton.current = true;
             (e.currentTarget as HTMLInputElement).blur();
@@ -2611,7 +2638,7 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
       value={draft ?? props.startDate}
       onKeyDown={e => {
         if (e.key === 'Enter') commit(draft);
-        else if (e.key === 'Escape') {
+        else if (isPlainEscape(e)) {
           typing.current = false;
           setDraft(null);
         } else if (e.key === 'F4' || e.key === ' ' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) {
@@ -2889,8 +2916,9 @@ function Chart(props: {
                             : 'border-ink-200 border-r-ink-300 bg-indigo-50 text-indigo-700'))
                   }
                 >
-                  <div className="flex flex-col items-center gap-0.5">
-                  <div className="flex items-center justify-center gap-1.5">
+                  {/* Below sm an iteration is wider than the visible chart, so its label sticks just right of the Person column. */}
+                  <div className="sticky left-[136px] flex w-fit max-w-full flex-col items-start gap-0.5 sm:static sm:w-auto sm:items-center">
+                  <div className="flex items-center justify-start gap-1.5 sm:justify-center">
                     <button
                       type="button"
                       onClick={() => props.toggleIterationCollapsed(iter.id)}
@@ -2938,7 +2966,7 @@ function Chart(props: {
                     <button
                       type="button"
                       onClick={() => props.duplicateIteration(iter.id)}
-                      title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
+                      title="Duplicate this iteration (copies its goal, week notes and assignments to a new iteration at the end)"
                       aria-label={`Duplicate iteration ${idx + 1}`}
                       className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                     >
@@ -3182,18 +3210,18 @@ function Chart(props: {
                   <td
                     key={w.id}
                     className={
-                      'min-w-[160px] border-t-2 border-b border-r border-ink-200 p-1 align-top ' +
+                      'min-w-[160px] border-t-2 border-b border-r border-ink-200 dark:border-ink-300 p-1 align-top ' +
                       (tone === 'current'
                         ? 'bg-amber-50/40'
                         : tone === 'past' ? 'bg-ink-50/70' : 'bg-white') +
-                      (weekIdx === weeks.length - 1 ? ' border-r-2 border-r-ink-300' : '')
+                      (weekIdx === weeks.length - 1 ? ' border-r-2 border-r-ink-300 dark:border-r-ink-400' : '')
                     }
                   >
                     <WeekNoteTextarea
                       value={note}
                       weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
-                      title={note || 'Add a note for this week'}
+                      title={plainNoteText(note) || 'Add a note for this week'}
                       muted={tone === 'past'}
                       onFocus={props.onTextFocus}
                       onBlur={props.onTextBlur}
@@ -3272,9 +3300,9 @@ function CollapsedIterationCell(props: {
   return (
     <td
       className={
-        'group/collapsed relative h-7 min-w-[28px] cursor-pointer border-b border-r border-ink-200 p-0 align-middle transition-colors ' +
+        'group/collapsed relative h-7 min-w-[28px] cursor-pointer border-b border-r border-ink-200 dark:border-ink-300 p-0 align-middle transition-colors ' +
         bg +
-        (props.isIterEnd ? ' border-r-2 border-r-ink-300' : '')
+        (props.isIterEnd ? ' border-r-2 border-r-ink-300 dark:border-r-ink-400' : '')
       }
       onClick={props.onExpand}
       title={tooltip}
@@ -3341,8 +3369,26 @@ function CollapsedIterationCell(props: {
   );
 }
 
-function TodayDot() {
-  return <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" title="This week" aria-hidden />;
+function TodayDot({ className = 'mr-1.5' }: { className?: string }) {
+  return <span className={className + ' inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle'} title="This week" aria-hidden />;
+}
+
+// The weeks-as-rows Week column is narrow on phones: keep each date whole and
+// allow a break only after the dash of a cross-month label ("Dec 28–" / "Jan 1").
+// The today dot tucks into the cell's left padding so a same-month label fits.
+function WeekColumnLabel({ label, today }: { label: string; today: boolean }) {
+  const dash = label.indexOf('–');
+  const head = label.slice(0, dash + 1);
+  const tail = label.slice(dash + 1);
+  const dot = today && <TodayDot className="-ml-1 mr-1" />;
+  if (dash < 0 || !tail.includes(' ')) return <span data-week-label className="whitespace-nowrap">{dot}{label}</span>;
+  return (
+    <span data-week-label>
+      <span className="whitespace-nowrap">{dot}{head}</span>
+      <wbr />
+      <span className="whitespace-nowrap">{tail}</span>
+    </span>
+  );
 }
 
 const RELEASE_TEXT: Record<TargetStatus, string> = {
@@ -3430,7 +3476,7 @@ function WeekReleases({ releases, when, center, maxWidth, onEdit }: {
               trigger={moreRef}
               releases={releases}
               name={name}
-              onEdit={id => { setRect(null); onEdit(id); }}
+              onEdit={id => { moreRef.current?.focus({ preventScroll: true }); setRect(null); onEdit(id); }}
               onClose={refocus => { setRect(null); if (refocus) moreRef.current?.focus({ preventScroll: true }); }}
             />
           )}
@@ -3466,7 +3512,7 @@ function ReleasesPopover(props: {
       if (ref.current?.contains(t) || trigger.current?.contains(t)) return;
       onClose(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(true); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) onClose(true); };
     // Keyboard focus moving elsewhere closes the popover and stays where it went.
     const onFocusIn = (e: FocusEvent) => {
       const t = e.target as Node;
@@ -3534,15 +3580,16 @@ function CollapsedNotesCell(props: {
         ? 'bg-ink-50/70 hover:bg-ink-100'
         : 'bg-ink-50/30 hover:bg-brand-50/60';
   const hasNotes = props.notes.length > 0;
-  const preview = hasNotes ? props.notes.join(' · ') : '';
+  const plainNotes = props.notes.map(plainNoteText);
+  const preview = hasNotes ? plainNotes.join(' · ') : '';
   const tooltip = hasNotes
-    ? `${props.notes.join('\n— — —\n')}\n\n(Click to expand)`
+    ? `${plainNotes.join('\n— — —\n')}\n\n(Click to expand)`
     : 'Iteration notes are collapsed. Click to expand.';
 
   return (
     <td
       className={
-        'group/collapsed relative h-7 min-w-[28px] cursor-pointer border-b border-r-2 border-r-ink-300 border-ink-200 p-0 align-middle transition-colors ' +
+        'group/collapsed relative h-7 min-w-[28px] cursor-pointer border-b border-r-2 border-r-ink-300 dark:border-r-ink-400 border-ink-200 dark:border-ink-300 p-0 align-middle transition-colors ' +
         bg +
         (props.topBorder ? ' border-t-2' : '')
       }
@@ -3635,7 +3682,7 @@ function WeekNoteTextarea(props: {
           props.onBlur?.();
         }}
         onKeyDown={e => {
-          if (e.key !== 'Escape') return;
+          if (!isPlainEscape(e)) return;
           e.preventDefault();
           e.stopPropagation();
           refocusButton.current = true;
@@ -4144,7 +4191,7 @@ function ChartTransposed(props: {
                   <button
                     type="button"
                     onClick={() => props.duplicateIteration(iter.id)}
-                    title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
+                    title="Duplicate this iteration (copies its goal, week notes and assignments to a new iteration at the end)"
                     aria-label={`Duplicate iteration ${iterIdx + 1}`}
                     className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                   >
@@ -4212,7 +4259,7 @@ function ChartTransposed(props: {
                 <button
                   type="button"
                   onClick={() => props.duplicateIteration(iter.id)}
-                  title="Duplicate this iteration (copies all assignments to a new iteration at the end)"
+                  title="Duplicate this iteration (copies its goal, week notes and assignments to a new iteration at the end)"
                   aria-label={`Duplicate iteration ${iterIdx + 1}`}
                   className={'inline-flex ' + ITER_CONTROL_SIZE + ' items-center justify-center rounded text-current transition hover:bg-white/50 ' + ITER_REVEAL}
                 >
@@ -4271,7 +4318,7 @@ function ChartTransposed(props: {
                       personName={personLabel(person)}
                     />
                   ))}
-                  <td className={'border-b border-r border-ink-200 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
+                  <td className={'border-b border-r border-ink-200 dark:border-ink-300 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
                   <CollapsedNotesCell
                     tone={tone}
                     onExpand={() => props.toggleIterationCollapsed(iter.id)}
@@ -4306,8 +4353,7 @@ function ChartTransposed(props: {
                       weekBg
                     }
                   >
-                    {w.id === props.currentWeekId && <TodayDot />}
-                    {w.label}
+                    <WeekColumnLabel label={w.label} today={w.id === props.currentWeekId} />
                     <WeekReleases releases={props.releasesByWeek[w.id]} when={w.label} maxWidth={WEEK_RELEASES_W} onEdit={props.onEditProject} />
                   </td>
                   {state.people.map((person, colIdx) => {
@@ -4349,11 +4395,11 @@ function ChartTransposed(props: {
                     );
                   })}
                   {/* + Person spacer cell to match header */}
-                  <td className={'border-b border-r border-ink-200 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
+                  <td className={'border-b border-r border-ink-200 dark:border-ink-300 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
                   {/* Notes col */}
                   <td
                     className={
-                      'border-b border-l border-ink-200 p-1 align-top ' +
+                      'border-b border-l border-ink-200 dark:border-ink-300 p-1 align-top ' +
                       (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : 'bg-white')
                     }
                   >
@@ -4361,7 +4407,7 @@ function ChartTransposed(props: {
                       value={state.weekNotes?.[w.id] ?? ''}
                       weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
-                      title={state.weekNotes?.[w.id] || 'Add a note for this week'}
+                      title={plainNoteText(state.weekNotes?.[w.id] ?? '') || 'Add a note for this week'}
                       compact
                       muted={isPast}
                       onFocus={props.onTextFocus}
@@ -4513,10 +4559,10 @@ function Cell(props: {
       data-pid={props.personId}
       data-wid={props.weekId}
       className={
-        'group/cell relative min-h-[64px] min-w-[160px] ' + (hasUnavailable ? 'cursor-default' : 'cursor-pointer') + ' border-b-2 border-r border-ink-200 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
+        'group/cell relative min-h-[64px] min-w-[160px] ' + (hasUnavailable ? 'cursor-default' : 'cursor-pointer') + ' border-b-2 border-r border-ink-200 dark:border-ink-300 p-1.5 align-middle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ' +
         (props.vertical ? 'h-px ' : '') +
         baseBg +
-        (props.isIterEnd ? ' border-r-2 border-r-ink-300' : '') +
+        (props.isIterEnd ? ' border-r-2 border-r-ink-300 dark:border-r-ink-400' : '') +
         (hover ? ' !bg-brand-50 ring-2 ring-inset ring-brand-400' : '') +
         (props.extendPreviewProject ? ' ring-2 ring-inset ring-brand-400/70' : '') +
         (hasHighlightedProject && !hover ? ' ring-2 ring-inset ring-brand-500 bg-brand-50/30' : '')
@@ -4594,6 +4640,7 @@ function Cell(props: {
                 : ({
                     ['--cc' as string]: props.extendPreviewProject.color,
                     ['--cc-dark' as string]: darkBgFor(props.extendPreviewProject.color),
+                    ['--cc-dark-ink' as string]: darkInkFor(props.extendPreviewProject.color),
                     // .chip-tint sets its own border color; keep the preview's brand dashed border.
                     borderColor: 'color-mix(in srgb, var(--color-brand-500) 70%, transparent)',
                   } as React.CSSProperties)
@@ -4643,6 +4690,7 @@ function Cell(props: {
                 muted={props.isPastWeek || (props.highlightedProjectId != null && props.highlightedProjectId !== a.projectId)}
                 joinPrev={slot?.joinPrev}
                 joinNext={slot?.joinNext}
+                coverPrevBorder={slot?.joinPrev && !props.weekId.endsWith(':0')}
                 vertical={props.vertical}
                 onDragStart={e => {
                   e.dataTransfer.setData('application/x-assignment', a.id);
@@ -4733,6 +4781,8 @@ function AssignChip(props: {
   /** Continues the same work from the previous / into the next visible week. */
   joinPrev?: boolean;
   joinNext?: boolean;
+  /** Reach over the previous cell's border too, so it doesn't split the bar (not at an iteration start). */
+  coverPrevBorder?: boolean;
   vertical?: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onClick: (e: React.MouseEvent) => void;
@@ -4751,8 +4801,10 @@ function AssignChip(props: {
     ? 'First responder duty'
     : unavail
     ? 'Not available'
-    : projectLabel(project) + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
-  // Joined segments reach past the cell padding so a run reads as one bar.
+    : projectLabel(project) + (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '');
+  // Joined segments reach past the cell padding so a run reads as one bar; within an
+  // iteration they also cover the previous cell's border (1 px right, or 2 px bottom when vertical).
+  const prevReach = props.coverPrevBorder ? (vertical ? 2 : 1) : 0;
   const runClass = vertical
     ? (joined ? ' flex-1 self-stretch !items-start' : ' self-start') +
       (joinPrev ? ' rounded-t-none border-t-0' : '') +
@@ -4761,12 +4813,12 @@ function AssignChip(props: {
       (joinPrev ? ' rounded-l-none border-l-0' : '') +
       (joinNext ? ' rounded-r-none border-r-0' : '');
   const runStyle: React.CSSProperties = vertical
-    ? { marginTop: joinPrev ? -6 : undefined, marginBottom: joinNext ? -6 : undefined }
+    ? { marginTop: joinPrev ? -6 - prevReach : undefined, marginBottom: joinNext ? -6 : undefined }
     : joined
     ? {
-        marginLeft: joinPrev ? -8 : undefined,
+        marginLeft: joinPrev ? -8 - prevReach : undefined,
         marginRight: joinNext ? -8 : undefined,
-        width: `calc(100% + ${(joinPrev ? 8 : 0) + (joinNext ? 8 : 0)}px)`,
+        width: `calc(100% + ${(joinPrev ? 8 + prevReach : 0) + (joinNext ? 8 : 0)}px)`,
         maxWidth: 'none',
       }
     : {};
@@ -4779,6 +4831,7 @@ function AssignChip(props: {
         ...runStyle,
         ['--cc' as string]: project.color,
         ['--cc-dark' as string]: darkBgFor(project.color),
+        ['--cc-dark-ink' as string]: darkInkFor(project.color),
       } as React.CSSProperties);
   const mutedStyle: React.CSSProperties = props.muted
     ? { ...chipStyle, filter: 'saturate(0.55)', opacity: 0.72 }
@@ -4811,10 +4864,25 @@ function AssignChip(props: {
           : unavail
           ? 'border border-ink-400/60 bg-ink-300 uppercase tracking-[0.06em]'
           : 'chip-tint border shadow-[0_1px_2px_rgba(15,23,42,0.04)]') +
-        (chipUrl && !isSentinelChip ? ' cursor-pointer' : '')
+        (chipUrl && !isSentinelChip
+          ? ' cursor-pointer has-[.chip-link:focus-visible]:outline has-[.chip-link:focus-visible]:outline-2 has-[.chip-link:focus-visible]:outline-offset-1 has-[.chip-link:focus-visible]:outline-brand-500'
+          : '')
       }
       style={mutedStyle}
     >
+      {chipUrl && !isSentinelChip && (
+        // Keyboard and screen-reader way to the link a mouse click on the chip opens; the chip shows its focus ring.
+        <a
+          href={chipUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="chip-link sr-only"
+          aria-label={openLinkLabel(chipLabel, chipUrl)}
+          title={openLinkTitle(chipUrl)}
+          draggable={false}
+          onClick={e => e.stopPropagation()}
+        />
+      )}
       <span
         className={
           'run-label flex min-w-0 items-center gap-1' +
@@ -4838,7 +4906,7 @@ function AssignChip(props: {
       {twoLine && props.milestone ? (
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="truncate">{projectLabel(project)}</span>
-          <span className="flex min-w-0 items-center gap-1 text-[10px] font-medium opacity-80">
+          <span className="flex min-w-0 items-center gap-1 text-[10px] font-medium opacity-80 dark:opacity-100">
             <span className="inline-block h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-current opacity-70" aria-hidden />
             <span className="truncate">{milestoneLabel(props.milestone)}</span>
           </span>
@@ -4976,7 +5044,7 @@ function MilestoneMenu(props: {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) onClose(); };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -5026,7 +5094,7 @@ function MilestoneMenu(props: {
       style={{ top, left, width, maxHeight }}
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
-        <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
+        <span className="palette-dot inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={fillVars(props.project.color)} />
         <span title={projectLabel(props.project)} className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{projectLabel(props.project)}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
@@ -5036,7 +5104,7 @@ function MilestoneMenu(props: {
           milestoneLabel(m),
           m.releaseDate ? (
             <span className="ml-auto shrink-0 pl-2 text-[10.5px] font-normal tabular-nums text-ink-500">
-              {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+              {fmtReleaseDate(m.releaseDate)}
             </span>
           ) : null,
         ))}
@@ -5079,7 +5147,7 @@ function ProjectPicker(props: {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) props.onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) props.onClose(); };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -5161,8 +5229,8 @@ function ProjectPicker(props: {
               title={milestones.length ? `${projectLabel(p)} (no specific milestone)` : projectLabel(p)}
             >
               <span
-                className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/5"
-                style={{ background: p.color }}
+                className="palette-dot inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/5"
+                style={fillVars(p.color)}
               />
               <span className="truncate">{projectLabel(p)}</span>
             </button>
@@ -5174,16 +5242,17 @@ function ProjectPicker(props: {
                 }`}
                 onClick={() => props.onPick(p.id, m.id)}
                 title={`${projectLabel(p)} · ${milestoneLabel(m)}`}
+                aria-label={`${projectLabel(p)} · ${milestoneLabel(m)}${m.releaseDate ? `, ships ${fmtReleaseDate(m.releaseDate)}` : ''}`}
               >
                 <span
-                  className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
-                  style={{ background: p.color }}
+                  className="palette-dot inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
+                  style={fillVars(p.color)}
                   aria-hidden
                 />
                 <span className="truncate">{milestoneLabel(m)}</span>
                 {m.releaseDate && (
                   <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-ink-500">
-                    {parseISODate(m.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    {fmtReleaseDate(m.releaseDate)}
                   </span>
                 )}
               </button>
@@ -5201,6 +5270,7 @@ function ProjectPicker(props: {
             }`}
             onClick={() => props.onPick(opt.id)}
             title={opt.title}
+            aria-label={opt.name}
           >
             {opt.swatch}
             {opt.label}
@@ -5211,16 +5281,18 @@ function ProjectPicker(props: {
   );
 }
 
-const SENTINEL_PICKS: { id: ID; label: string; title: string; swatch: React.ReactNode }[] = [
+const SENTINEL_PICKS: { id: ID; label: string; name: string; title: string; swatch: React.ReactNode }[] = [
   {
     id: PTO_ID,
     label: 'PTO',
+    name: 'PTO (time off)',
     title: 'Mark this week as PTO (not a project)',
     swatch: <span className="inline-block h-3 w-3 rounded-full border border-ink-300/70 pattern-stripe-dense" aria-hidden />,
   },
   {
     id: FR_ID,
     label: 'FR',
+    name: 'First responder (FR)',
     title: 'Mark this week as first-responder (on-call) duty',
     swatch: (
       <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-amber-400/80 bg-amber-100 text-[7px] text-amber-700" aria-hidden>
@@ -5231,6 +5303,7 @@ const SENTINEL_PICKS: { id: ID; label: string; title: string; swatch: React.Reac
   {
     id: UNAVAILABLE_ID,
     label: 'N/A',
+    name: 'Not available (N/A)',
     title: 'Mark this person as not available this week',
     swatch: <span className="inline-block h-3 w-3 rounded-full border border-ink-400/70 bg-ink-300" aria-hidden />,
   },

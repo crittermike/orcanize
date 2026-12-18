@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
 import { milestoneLabel, projectLabel } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
@@ -6,27 +6,20 @@ import { scopeSourceFor, useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
 import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
-import { PALETTE, colorName, inkFor } from './palette';
+import { PALETTE, colorName, fillVars, inkFor } from './palette';
 import { safeHref } from './safeHref';
+import { openLinkLabel, openLinkTitle } from './openLink';
 import { personLabel } from './personLabel';
 import { commitCustomEm, customEmText } from './emCustom';
 import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
-import { isImeEnter } from './ime';
-import { localMidnight } from './scope';
+import { isImeEnter, isPlainEscape } from './ime';
+import { fmtReleaseDate } from './releaseDate';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 
 const fmtWk = (n: number): string => `${Math.round(n * 10) / 10}`;
-
-const fmtReleaseDate = (iso: string): string => {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = localMidnight(y, m - 1, d);
-  if (Number.isNaN(date.getTime())) return iso;
-  const sameYear = y === new Date().getFullYear();
-  return date.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
-};
 
 export function ReleaseDatePicker({ value, name, onChange, title = "The date you've communicated this project will ship", compact }: {
   value: string | undefined;
@@ -50,7 +43,7 @@ export function ReleaseDatePicker({ value, name, onChange, title = "The date you
     }
   };
   return (
-    <div className={(compact ? 'w-full ' : 'w-full min-w-[120px] max-w-[160px] ') + 'relative flex h-8 items-center rounded-md border border-ink-200 bg-white transition-colors hover:border-ink-300 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-200'}>
+    <div className={(compact ? 'w-full ' : 'w-full min-w-[120px] max-w-[160px] ') + 'form-field relative flex h-8 items-center rounded-md border border-ink-200 bg-white transition-colors hover:border-ink-300 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-200'}>
       <input
         ref={inputRef}
         type="date"
@@ -126,7 +119,7 @@ export function ColorPopover(props: {
     };
     // Capture on window so Escape closes only the popover, not the project modal behind it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (!isPlainEscape(e)) return;
       e.stopPropagation();
       props.onClose();
     };
@@ -144,6 +137,20 @@ export function ColorPopover(props: {
   const { top, left, width, maxHeight } = placePopover(
     props.rect, { width: 200, height: h }, { width: window.innerWidth, height: window.innerHeight }, 6,
   );
+  // The modal overlay's backdrop-filter makes it the containing block for `fixed`
+  // descendants, so `top: 0` is the top of its scrolled content, not the viewport.
+  // Measure where `top: 0; left: 0` lands and offset by it, before the first paint.
+  const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  useLayoutEffect(() => {
+    const parent = ref.current?.parentElement;
+    if (!parent) return;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden';
+    parent.appendChild(probe);
+    const r = probe.getBoundingClientRect();
+    probe.remove();
+    setOrigin({ x: r.left, y: r.top });
+  }, [props.rect]);
 
   return (
     <div
@@ -152,7 +159,7 @@ export function ColorPopover(props: {
         'anim-pop-in fixed z-50 rounded-xl border border-ink-200 bg-white p-3 shadow-2xl' +
         (maxHeight < h ? ' overflow-y-auto' : '')
       }
-      style={{ top, left, width, maxHeight: maxHeight < h ? maxHeight : undefined }}
+      style={{ top: top - origin.y, left: left - origin.x, width, maxHeight: maxHeight < h ? maxHeight : undefined }}
       role="group"
       aria-label="Project color"
       onBlur={e => {
@@ -284,14 +291,6 @@ function EmPicker({
 /* Milestones                                                    */
 /* ============================================================ */
 
-function isGitHubUrl(href: string): boolean {
-  try {
-    return new URL(href).hostname === 'github.com';
-  } catch {
-    return false;
-  }
-}
-
 function MilestonesSection(props: {
   project: Project;
   assignedByMilestone: Record<string, number>;
@@ -334,10 +333,10 @@ function MilestonesSection(props: {
             const weeksText = `${weeks} assignment-week${weeks === 1 ? '' : 's'} planned on`;
             const href = safeHref(m.url);
             return (
-              <li key={m.id} className="flex items-center gap-2">
+              <li key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
                 <span
-                  className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
-                  style={{ background: project.color }}
+                  className="palette-dot inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
+                  style={fillVars(project.color)}
                   aria-hidden
                 />
                 <input
@@ -348,13 +347,13 @@ function MilestonesSection(props: {
                   onBlur={props.onTextBlur}
                   readOnly={m.github && !m.goneFromGitHub}
                   title={m.goneFromGitHub
-                    ? 'Not on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.'
+                    ? `${label}\nNot on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.`
                     : m.github ? `${m.name} (synced from GitHub)` : m.name || undefined}
                   placeholder="Milestone name"
                   aria-label={`Name of milestone ${i + 1}`}
-                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
+                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
                 />
-                <div className="w-[124px] shrink-0">
+                <div className="ml-4 w-[124px] shrink-0 sm:ml-0">
                   <ReleaseDatePicker
                     compact
                     value={m.releaseDate}
@@ -376,8 +375,8 @@ function MilestonesSection(props: {
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={`Open ${m.url}`}
-                    aria-label={isGitHubUrl(href) ? `Open ${label} on GitHub` : `Open ${label} link`}
+                    title={openLinkTitle(m.url ?? href)}
+                    aria-label={openLinkLabel(label, href)}
                     className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                   >
                     <span aria-hidden>↗</span>
@@ -452,7 +451,18 @@ export function ProjectEditModal(props: {
   const [colorOpen, setColorOpen] = useState(false);
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   useModalFocus(dialogRef);
+  // Focus the name with the caret at its start, so a long name reads from
+  // its first word instead of opening scrolled to its end. A passive effect
+  // after useModalFocus, so the focus trap records the opener to return to.
+  useEffect(() => {
+    const input = nameRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(0, 0);
+    input.scrollLeft = 0;
+  }, []);
   const estimateLabelId = useId();
   const urlInputId = useId();
   const scopeConfig = useScopeConfig();
@@ -479,7 +489,7 @@ export function ProjectEditModal(props: {
   );
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) props.onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [props]);
@@ -572,14 +582,20 @@ export function ProjectEditModal(props: {
             <label className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Name</span>
               <input
-                autoFocus
+                ref={nameRef}
                 className="h-9 w-full rounded-md border border-ink-200 bg-white px-3 text-[14px] font-semibold text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                 value={project.name}
                 onChange={e => props.onUpdate({ name: e.target.value })}
                 onFocus={props.onTextFocus}
                 onBlur={props.onTextBlur}
                 placeholder="Untitled project"
-                onKeyDown={e => { if (e.key === 'Enter' && !isImeEnter(e)) props.onClose(); }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !isImeEnter(e)) {
+                    // Keep this Enter from also clicking the opener that gets focus back.
+                    e.preventDefault();
+                    props.onClose();
+                  }
+                }}
               />
             </label>
           </div>
@@ -650,15 +666,21 @@ export function ProjectEditModal(props: {
                 onFocus={props.onTextFocus}
                 onBlur={props.onTextBlur}
                 className="h-9 min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-3 text-[13px] outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
-                onKeyDown={e => { if (e.key === 'Enter' && !isImeEnter(e)) props.onClose(); }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !isImeEnter(e)) {
+                    // Keep this Enter from also clicking the opener that gets focus back.
+                    e.preventDefault();
+                    props.onClose();
+                  }
+                }}
               />
               {safeHref(project.url) && (
                 <a
                   href={safeHref(project.url)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={`Open ${project.url}`}
-                  aria-label="Open project URL"
+                  title={openLinkTitle(project.url ?? '')}
+                  aria-label={openLinkLabel(projectLabel(project), project.url ?? '')}
                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-ink-200 bg-white text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 >
                   ↗

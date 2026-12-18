@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage } from '../src/slugInput.ts';
+import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from '../src/slugInput.ts';
 
 test('parseSlugInput trims surrounding whitespace and lowercases', () => {
   assert.equal(parseSlugInput(' New-Slug '), 'new-slug');
@@ -13,6 +13,13 @@ test('parseSlugInput still rejects other characters and overlong slugs', () => {
     assert.equal(parseSlugInput(bad), null, JSON.stringify(bad));
   }
   assert.equal(parseSlugInput('a'.repeat(80)), 'a'.repeat(80));
+});
+
+test('SLUG_RULE_MESSAGE explains the hyphen rule and length limit that parseSlugInput enforces', () => {
+  assert.match(SLUG_RULE_MESSAGE, /single hyphens between words/);
+  assert.match(SLUG_RULE_MESSAGE, /not at the start or end/);
+  assert.match(SLUG_RULE_MESSAGE, /up to 80 characters/);
+  for (const bad of ['-q1', 'q1-', 'q1--plan']) assert.equal(parseSlugInput(bad), null, bad);
 });
 
 test('renamedUrlMessage names the new URL', () => {
