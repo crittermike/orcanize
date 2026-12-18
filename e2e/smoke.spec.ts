@@ -1696,6 +1696,32 @@ test('the project picker and chip milestone menu show a ship date in another yea
   await check();
 });
 
+test('a milestone gone from GitHub keeps its name in its tooltip', async ({ page, request }) => {
+  const longName = '[3232 M4] Export invoices to the accounting system in bulk';
+  const state = {
+    title: 'Gone milestones',
+    people: [],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue',
+      milestones: [
+        { id: 'm1', name: longName, github: true, goneFromGitHub: true },
+        { id: 'm2', name: '', github: true, goneFromGitHub: true },
+        { id: 'm3', name: 'Synced', github: true },
+      ],
+    }],
+    iterations: [],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone milestones', state } })).json();
+  await page.goto(`/${slug}/p/x`);
+
+  const gone = 'Not on GitHub anymore: no longer a Batch sub-issue of the epic.';
+  const title = (n: number) => page.getByRole('textbox', { name: `Name of milestone ${n}` }).getAttribute('title');
+  expect(await title(1)).toMatch(new RegExp(`^${longName.replace(/[[\]]/g, '\\$&')}\\n${gone}`));
+  expect(await title(2)).toMatch(new RegExp(`^Untitled milestone\\n${gone}`));
+  expect(await title(3)).toBe('Synced (synced from GitHub)');
+});
+
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
