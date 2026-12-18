@@ -14,6 +14,7 @@ import {
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
+import { withPersonMoved, withProjectMovedToIndex } from './reorder';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, DEFAULT_QUARTER, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
 import { ProjectEditModal, type ProjectEditField } from './ProjectModal';
 import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
@@ -794,16 +795,9 @@ function PlanView({
       const message = movedMessage(personLabel(people[from]), from + dir, people.length);
       setPersonMoveStatus(prev => repeatSafeStatus(prev, message));
     }
+    if (withPersonMoved(stateRef.current, id, dir) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const idx = s.people.findIndex(p => p.id === id);
-      if (idx === -1) return s;
-      const newIdx = idx + dir;
-      if (newIdx < 0 || newIdx >= s.people.length) return s;
-      const next = [...s.people];
-      [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
-      return { ...s, people: next };
-    });
+    setState(s => withPersonMoved(s, id, dir));
   };
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
@@ -897,23 +891,9 @@ function PlanView({
     setState(s => ({ ...s, projects: restoreProjectInList(s.projects, id) }));
   };
   const moveProjectToIndex = (id: ID, targetIndex: number) => {
+    if (withProjectMovedToIndex(stateRef.current, id, targetIndex) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const active = activeProjects(s.projects);
-      const fromIdx = active.findIndex(p => p.id === id);
-      if (fromIdx === -1) return s;
-      let toIdx = Math.max(0, Math.min(active.length - 1, targetIndex));
-      if (fromIdx === toIdx) return s;
-      const reordered = [...active];
-      const [moved] = reordered.splice(fromIdx, 1);
-      reordered.splice(toIdx, 0, moved);
-      const renumbered = reordered.map((p, i) => ({ ...p, priority: i + 1 }));
-      const byId = new Map(renumbered.map(p => [p.id, p]));
-      return {
-        ...s,
-        projects: s.projects.map(p => byId.get(p.id) ?? p),
-      };
-    });
+    setState(s => withProjectMovedToIndex(s, id, targetIndex));
   };
   // Text edits; undo is captured via onTextFocus / onTextBlur
   const editQuarterText = (patch: Partial<NonNullable<State['quarter']>>) =>
