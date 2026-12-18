@@ -293,10 +293,12 @@ app.post('/api/plans/:slug/password', (req, res) => {
     const token = tokenFromReq(req);
     const currentPassword = req.body?.currentPassword;
     const hasValidToken = verifyToken(row.slug, row.password_version, token);
+    const hasCurrentPassword = typeof currentPassword === 'string' && currentPassword.length > 0;
     const hasValidPassword =
-      typeof currentPassword === 'string' &&
-      currentPassword.length > 0 &&
-      verifyPassword(currentPassword, row.password_hash);
+      hasCurrentPassword && verifyPassword(currentPassword, row.password_hash);
+    if (hasCurrentPassword && !hasValidPassword) {
+      return res.status(401).json({ error: 'auth_required' });
+    }
     if (!hasValidToken && !hasValidPassword) {
       return res.status(401).json({ error: 'auth_required' });
     }
