@@ -3489,6 +3489,31 @@ test("the Projects panel's estimate badge's accessible name starts with its visi
   }
 });
 
+test("a 0.25 EM estimate reads 0.25 in the editor's Planned badge and the capacity bar's breakdown", async ({ page, request }) => {
+  const state = {
+    title: 'Quarter EM',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'x', name: 'Alpha', color: 'blue', priority: 1, estimateEM: 0.25 },
+      { id: 'y', name: 'Beta', color: 'green', priority: 2, estimateEM: 2 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+    quarter: { engineers: 2, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Quarter EM', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const bar = page.getByRole('button', { name: /^Estimate:/ });
+  await expect(bar).toHaveAccessibleDescription('Alpha: 0.25 EM; Beta: 2 EM');
+  await bar.locator('> div').first().hover();
+  await expect(page.getByRole('tooltip')).toHaveText(/^Alpha\s*0\.25 EM$/);
+
+  await page.goto(`/${slug}/p/x`);
+  const badge = page.getByRole('dialog', { name: 'Alpha' }).getByTitle('0 planned / 0.25 estimated EM', { exact: true });
+  await expect(badge).toHaveText(/^0 \/ 0\.25\s*EM$/);
+});
+
 for (const dark of [false, true]) {
   test(`descoped drawer rows are readable in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
