@@ -5703,6 +5703,27 @@ test('malformed custom EM input puts back the saved estimate', async ({ page, re
   await expect(page.getByRole('group', { name: 'Estimated EM' }).getByRole('button', { name: 'Clear estimate' })).toHaveCount(0);
 });
 
+test('the custom EM box shows a two-decimal estimate in full', async ({ page, request }) => {
+  const state = {
+    title: 'Estimate',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Estimate', state } })).json();
+
+  await page.goto(`/${slug}/p/x`);
+  const custom = page.getByRole('group', { name: 'Estimated EM' }).getByRole('spinbutton', { name: 'Custom estimate in EM' });
+  const fits = () => custom.evaluate(el => el.scrollWidth <= el.clientWidth);
+  await custom.fill('12.75');
+  expect(await fits()).toBe(true);
+  await custom.press('Enter');
+  await expect(custom).toHaveValue('12.75');
+  await expect(custom).not.toBeFocused();
+  expect(await fits()).toBe(true);
+});
+
 test('week header releases name their kind and ship date in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
