@@ -590,7 +590,7 @@ export function QuarterModal({
                   <thead>
                     <tr className="bg-ink-50 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">
                       <th className="px-1 py-1.5 sm:px-3 text-left">Label</th>
-                      <th className="w-[64px] sm:w-[96px] px-1 py-1.5 sm:px-3 text-right">%</th>
+                      <th className="w-[72px] sm:w-[108px] px-1 py-1.5 sm:px-3 text-right">%</th>
                       <th className="w-[110px] sm:w-auto px-1 py-1.5 sm:px-3 text-left">Note</th>
                       <th className="w-[32px] sm:w-[40px] px-1 py-1.5 sm:px-3">
                         <span className="sr-only">Remove</span>
@@ -1326,7 +1326,7 @@ function BufferPctInput({
       aria-label={label}
       {...field}
       onFocus={onFocus}
-      className="w-[44px] sm:w-[60px] rounded-md border border-ink-200 bg-white px-1 sm:px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+      className="w-[52px] sm:w-[72px] max-sm:[appearance:textfield] max-sm:[&::-webkit-inner-spin-button]:appearance-none max-sm:[&::-webkit-outer-spin-button]:appearance-none rounded-md border border-ink-200 bg-white px-1 sm:px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
     />
   );
 }
