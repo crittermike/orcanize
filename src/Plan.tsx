@@ -1863,6 +1863,7 @@ function PlanView({
                   descopedEM={cap.descopedEM}
                   restoreInitiative={id => removeDescoped('restore', id)}
                   removeInitiative={id => removeDescoped('delete', id)}
+                  onEdit={editProject}
                 />
               )}
             </div>
