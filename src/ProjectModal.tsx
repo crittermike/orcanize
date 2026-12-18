@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
 import { milestoneLabel, projectLabel } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
@@ -444,6 +444,16 @@ export function ProjectEditModal(props: {
   const [colorOpen, setColorOpen] = useState(false);
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  // Focus the name with the caret at its start, so a long name reads from
+  // its first word instead of opening scrolled to its end.
+  useLayoutEffect(() => {
+    const input = nameRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(0, 0);
+    input.scrollLeft = 0;
+  }, []);
   useModalFocus(dialogRef);
   const estimateLabelId = useId();
   const urlInputId = useId();
@@ -564,7 +574,7 @@ export function ProjectEditModal(props: {
             <label className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Name</span>
               <input
-                autoFocus
+                ref={nameRef}
                 className="h-9 w-full rounded-md border border-ink-200 bg-white px-3 text-[14px] font-semibold text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
                 value={project.name}
                 onChange={e => props.onUpdate({ name: e.target.value })}
