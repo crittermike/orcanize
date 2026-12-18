@@ -1191,8 +1191,8 @@ export function DescopedDrawer({
           {descoped.map(p => (
             <li key={p.id} className="flex items-center gap-2 px-5 py-2">
               <span
-                className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5"
-                style={{ background: p.color }}
+                className="palette-dot inline-block h-3 w-3 shrink-0 rounded-full border border-black/5"
+                style={fillVars(p.color)}
                 aria-hidden
               />
               <span className="flex min-w-0 flex-1 items-baseline gap-2" title={descopedTitle(p)}>
