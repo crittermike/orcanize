@@ -3163,7 +3163,7 @@ function Chart(props: {
                       value={note}
                       weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
-                      title={note || 'Add a note for this week'}
+                      title={plainNoteText(note) || 'Add a note for this week'}
                       muted={tone === 'past'}
                       onFocus={props.onTextFocus}
                       onBlur={props.onTextBlur}
@@ -4347,7 +4347,7 @@ function ChartTransposed(props: {
                       value={state.weekNotes?.[w.id] ?? ''}
                       weekLabel={w.label}
                       onChange={text => props.setWeekNote(w.id, text)}
-                      title={state.weekNotes?.[w.id] || 'Add a note for this week'}
+                      title={plainNoteText(state.weekNotes?.[w.id] ?? '') || 'Add a note for this week'}
                       compact
                       muted={isPast}
                       onFocus={props.onTextFocus}
