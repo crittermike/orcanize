@@ -78,10 +78,10 @@ test('the Committed total keeps two decimals, like the rows it sums', () => {
     projects: [p],
     quarter: { engineers: 2, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] },
   });
-  assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 6 EM  ·  **Committed:** 0.25 EM  ·  **Gap:** +5.8 EM');
+  assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 6 EM  ·  **Committed:** 0.25 EM  ·  **Gap:** +5.75 EM');
 });
 
-test('a tiny non-zero gap exports as <0.1 with its sign, never 0 or +0', () => {
+test('a tiny non-zero gap exports as <0.01 with its sign, never 0 or +0', () => {
   const quarter = {
     engineers: 2,
     weeksInQuarter: 12,
@@ -93,9 +93,10 @@ test('a tiny non-zero gap exports as <0.1 with its sign, never 0 or +0', () => {
     const ps = estimates.map((e, i) => project(`p${i}`, { estimateEM: e }));
     return exportOf(state({ projects: ps, quarter }), ps).split('\n')[2];
   };
-  assert.equal(gapLine([3, 2]), '**Capacity:** 5 EM  ·  **Committed:** 5 EM  ·  **Gap:** -<0.1 EM');
-  assert.equal(gapLine([3, 1.9]), '**Capacity:** 5 EM  ·  **Committed:** 4.9 EM  ·  **Gap:** +<0.1 EM');
-  assert.equal(gapLine([3, 1]), '**Capacity:** 5 EM  ·  **Committed:** 4 EM  ·  **Gap:** +1 EM');
+  assert.equal(gapLine([3, 1.953]), '**Capacity:** 4.95 EM  ·  **Committed:** 4.95 EM  ·  **Gap:** -<0.01 EM');
+  assert.equal(gapLine([3, 1.947]), '**Capacity:** 4.95 EM  ·  **Committed:** 4.95 EM  ·  **Gap:** +<0.01 EM');
+  assert.equal(gapLine([3, 2]), '**Capacity:** 4.95 EM  ·  **Committed:** 5 EM  ·  **Gap:** -0.05 EM');
+  assert.equal(gapLine([3, 1]), '**Capacity:** 4.95 EM  ·  **Committed:** 4 EM  ·  **Gap:** +0.95 EM');
 });
 
 test('configured quarter lists setup, first-responder weeks only when > 0, and buffers', () => {

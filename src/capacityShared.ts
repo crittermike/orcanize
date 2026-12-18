@@ -197,13 +197,13 @@ export function fmtNum(n: number, maxDecimals = 1): string {
 }
 
 /**
- * The capacity pill's gap size: like `fmtNum(n, 1)`, but a non-zero gap that
- * would round to 0 reads "<0.1", so the pill never says "0 EM over".
+ * The capacity pill's gap size: like `fmtNum(n, 2)`, but a non-zero gap that
+ * would round to 0 reads "<0.01", so the pill never says "0 EM over".
  */
 export function fmtGap(n: number): string {
   const abs = Math.abs(n);
-  const text = fmtNum(abs, 1);
-  return text === '0' && abs > 0 ? '<0.1' : text;
+  const text = fmtNum(abs, 2);
+  return text === '0' && abs > 0 ? '<0.01' : text;
 }
 
 /** Hover text for a descoped project's row: its full name, plus its estimate when set. */

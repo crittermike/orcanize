@@ -4630,7 +4630,7 @@ test('Done in quarter setup saves the shown defaults as one undo step', async ({
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   const dialog = page.getByRole('dialog', { name: 'Quarter setup' });
   await expect(dialog.getByText('Defaults', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('16.3', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('16.25', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Not saved yet — Done saves it')).toBeVisible();
 
   // Closing with × keeps the defaults unsaved.
@@ -4649,7 +4649,7 @@ test('Done in quarter setup saves the shown defaults as one undo step', async ({
   await page.getByRole('button', { name: /set up quarter|quarter setup/i }).click();
   await expect(dialog.getByText('Defaults', { exact: true })).toHaveCount(0);
   await expect(dialog.getByText('Not saved yet — Done saves it')).toHaveCount(0);
-  await expect(dialog.getByText('16.3', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('16.25', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
 });
 
