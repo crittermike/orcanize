@@ -235,7 +235,7 @@ function BarRow({
       <span id={breakdownId} className="sr-only">
         {segments.length === 0
           ? emptyMessage
-          : segments.map(seg => `${seg.name}: ${fmtNum(seg.em)} EM${seg.overCapacity ? ', over capacity' : ''}`).join('; ')}
+          : segments.map(seg => `${seg.name}: ${fmtNum(seg.em, 2)} EM${seg.overCapacity ? ', over capacity' : ''}`).join('; ')}
       </span>
       {hovered && tooltipBox && (
         <div
@@ -252,7 +252,7 @@ function BarRow({
         >
           <span>{hovered.name}</span>
           <span className="ml-1.5 text-[10px] font-normal opacity-80">
-            {fmtNum(hovered.em)} EM{hovered.overCapacity ? ' · over capacity' : ''}
+            {fmtNum(hovered.em, 2)} EM{hovered.overCapacity ? ' · over capacity' : ''}
           </span>
           <span
             className={

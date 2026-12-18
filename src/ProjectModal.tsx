@@ -15,6 +15,7 @@ import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { isImeEnter, isPlainEscape } from './ime';
 import { fmtReleaseDate } from './releaseDate';
+import { fmtNum } from './capacityShared';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
@@ -521,9 +522,9 @@ export function ProjectEditModal(props: {
   const ink = inkFor(project.color);
   const est = project.estimateEM;
   let badgeClass = 'bg-ink-100 text-ink-600 border-ink-200';
-  let badgeText = fmtWk(plannedEM);
+  let badgeText = fmtNum(plannedEM, 2);
   if (est != null && est > 0) {
-    badgeText = `${fmtWk(plannedEM)} / ${fmtWk(est)}`;
+    badgeText = `${fmtNum(plannedEM, 2)} / ${fmtNum(est, 2)}`;
     if (plannedEM > est + 0.01) badgeClass = 'bg-rose-50 text-rose-700 border-rose-200 font-semibold';
     else if (Math.abs(plannedEM - est) <= 0.01) badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold';
     else badgeClass = 'bg-ink-100 text-ink-700 border-ink-200';
@@ -632,7 +633,7 @@ export function ProjectEditModal(props: {
                 <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Planned</span>
                 <span
                   className={'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-[2px] text-[11.5px] tabular-nums ' + badgeClass}
-                  title={est != null && est > 0 ? `${fmtWk(plannedEM)} planned / ${fmtWk(est)} estimated EM` : 'Planned EM across all assignments'}
+                  title={est != null && est > 0 ? `${fmtNum(plannedEM, 2)} planned / ${fmtNum(est, 2)} estimated EM` : 'Planned EM across all assignments'}
                 >
                   {badgeText} <span className="text-[10px]">EM</span>
                 </span>
