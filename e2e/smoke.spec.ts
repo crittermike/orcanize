@@ -4965,6 +4965,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Set password' }).click();
   const set = page.getByRole('dialog', { name: 'Set a password' });
+  await expect(set).toHaveAccessibleDescription(/Anyone visiting this plan will need the password.*There is no recovery if forgotten/);
   await set.getByLabel('New password', { exact: true }).fill('hunter2');
   await set.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
   await set.getByRole('button', { name: 'Set password' }).click();
@@ -4976,6 +4977,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   const locked = page.getByTitle('Password-protected — click to change or remove');
   await locked.click();
   const change = page.getByRole('dialog', { name: 'Change password' });
+  await expect(change).not.toHaveAttribute('aria-describedby');
   await change.getByRole('button', { name: 'Cancel' }).click();
   await expect(change).toHaveCount(0);
   await expect(pill).toHaveCount(0);
@@ -4992,6 +4994,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Remove password' }).click();
   const remove = page.getByRole('dialog', { name: 'Remove password' });
+  await expect(remove).toHaveAccessibleDescription('Anyone with the plan URL will be able to view and edit it again.');
   await remove.getByLabel('Current password', { exact: true }).fill('hunter3');
   await remove.getByRole('button', { name: 'Remove password' }).click();
   await expect(status).toHaveText('Password removed');
