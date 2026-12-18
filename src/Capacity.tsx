@@ -677,7 +677,7 @@ export function QuarterModal({
                   Engineering months of capacity
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-ink-500">
-                  <span className="tabular-nums">{fmtNum(quarter.engineers)}</span> eng ×{' '}
+                  <span className="tabular-nums">{fmtNum(quarter.engineers, 2)}</span> eng ×{' '}
                   <span className="tabular-nums">{quarter.weeksInQuarter}</span> wk
                   {quarter.firstResponderWeeks > 0 && (
                     <> − <span className="tabular-nums">{quarter.firstResponderWeeks}</span> FR</>

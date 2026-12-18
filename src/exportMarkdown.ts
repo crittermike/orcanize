@@ -49,7 +49,7 @@ export function exportPlanMarkdown(
 
   if (hasConfiguredQuarter) {
     lines.push('## Quarter setup');
-    lines.push(`- Engineers: ${fmtNum(quarter.engineers)}`);
+    lines.push(`- Engineers: ${fmtNum(quarter.engineers, 2)}`);
     const noteLines = (quarter.engineersNote ?? '')
       .split(/\r\n|\r|\n/)
       .map((l) => l.trimEnd())
