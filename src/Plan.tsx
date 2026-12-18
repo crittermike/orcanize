@@ -967,8 +967,9 @@ function PlanView({
   };
   const removeBuffer = (bufferId: ID) => {
     const buffer = ensureQuarter(stateRef.current).buffers.find(b => b.id === bufferId);
+    if (!buffer) return;
     pushUndo();
-    showUndoToast(removedBufferMessage(buffer?.label));
+    showUndoToast(removedBufferMessage(buffer.label));
     setState(s => {
       const current = ensureQuarter(s);
       return {
@@ -1034,6 +1035,7 @@ function PlanView({
     });
   };
   const removeIteration = (iterationId: ID) => {
+    if (!stateRef.current.iterations.some(i => i.id === iterationId)) return;
     pushUndo();
     showUndoToast(removedIterationMessage(stateRef.current.iterations, iterationId));
     setState(s => {
@@ -1120,6 +1122,7 @@ function PlanView({
     setState(s => withAssignmentMoved(s, assignmentId, personId, weekId));
   };
   const removeAssignment = (id: ID) => {
+    if (!stateRef.current.assignments.some(a => a.id === id)) return;
     pushUndo();
     setState(s => ({ ...s, assignments: s.assignments.filter(a => a.id !== id) }));
   };
