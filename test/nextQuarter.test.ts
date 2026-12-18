@@ -79,8 +79,8 @@ test('nextQuarterName never cuts an emoji in half', () => {
 
 test('nextQuarterName keeps the whole " (next)" suffix within the name limit', () => {
   assert.equal(nextQuarterName('  Q3 '), 'Q3 (next)');
-  assert.equal(nextQuarterName(''), 'Plan (next)');
-  assert.equal(nextQuarterName('   '), 'Plan (next)');
+  assert.equal(nextQuarterName(''), 'Untitled plan (next)');
+  assert.equal(nextQuarterName('   '), 'Untitled plan (next)');
   const long = nextQuarterName('x'.repeat(200));
   assert.equal(long.length, 200);
   assert.ok(long.endsWith('x (next)'));
