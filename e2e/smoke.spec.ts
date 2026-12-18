@@ -4856,6 +4856,8 @@ test('adding a past iteration shows an undo toast in both orientations', async (
   const starts = async () =>
     (await (await request.get(`/api/plans/${slug}`)).json()).state.iterations.map((i: { startDate: string }) => i.startDate);
 
+  // The toast shows the year only when it isn't the browser's current year.
+  await page.clock.setFixedTime(new Date('2026-06-15T12:00:00'));
   await page.goto(`/${slug}`);
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Past iteration' }).click();
