@@ -2004,7 +2004,7 @@ test('a milestone gone from GitHub keeps its name in its tooltip', async ({ page
     title: 'Gone milestones',
     people: [],
     projects: [{
-      id: 'x', name: 'Exports', color: 'blue',
+      id: 'x', name: 'Exports', color: 'blue', url: 'https://github.com/acme/app/issues/1',
       milestones: [
         { id: 'm1', name: longName, github: true, goneFromGitHub: true },
         { id: 'm2', name: '', github: true, goneFromGitHub: true },
@@ -2015,6 +2015,7 @@ test('a milestone gone from GitHub keeps its name in its tooltip', async ({ page
     assignments: [],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Gone milestones', state } })).json();
+  await page.route('**/api/config', route => route.fulfill({ json: { scope: { enabled: true, repos: [] } } }));
   await page.goto(`/${slug}/p/x`);
 
   const gone = 'Not on GitHub anymore: no longer a Batch sub-issue of the epic.';
@@ -2030,7 +2031,7 @@ for (const dark of [false, true]) {
       title: 'Synced milestones',
       people: [],
       projects: [{
-        id: 'x', name: 'Exports', color: 'blue',
+        id: 'x', name: 'Exports', color: 'blue', url: 'https://github.com/acme/app/issues/1',
         milestones: [
           { id: 'm1', name: 'Synced', github: true },
           { id: 'm2', name: 'Manual' },
@@ -2042,6 +2043,7 @@ for (const dark of [false, true]) {
     };
     const { slug } = await (await request.post('/api/plans', { data: { name: 'Synced milestones', state } })).json();
     await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    await page.route('**/api/config', route => route.fulfill({ json: { scope: { enabled: true, repos: [] } } }));
     await page.goto(`/${slug}/p/x`);
 
     const name = (n: number) => page.getByRole('textbox', { name: `Name of milestone ${n}` });
@@ -2064,7 +2066,7 @@ test("a milestone still on GitHub can't be removed, while manual and gone ones c
     title: 'Synced removal',
     people: [],
     projects: [{
-      id: 'x', name: 'Exports', color: 'blue',
+      id: 'x', name: 'Exports', color: 'blue', url: 'https://github.com/acme/app/issues/1',
       milestones: [
         { id: 'm1', name: 'Manual' },
         { id: 'm2', name: 'Synced', github: true, releaseDate: '2027-03-01' },
@@ -2075,6 +2077,7 @@ test("a milestone still on GitHub can't be removed, while manual and gone ones c
     assignments: [],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Synced removal', state } })).json();
+  await page.route('**/api/config', route => route.fulfill({ json: { scope: { enabled: true, repos: [] } } }));
   await page.goto(`/${slug}/p/x`);
 
   const dialog = page.getByRole('dialog');
@@ -2093,6 +2096,51 @@ test("a milestone still on GitHub can't be removed, while manual and gone ones c
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('textbox', { name: /^Name of milestone/ })).toHaveCount(1);
   await expect(dialog.getByRole('textbox', { name: 'Name of milestone 1' })).toHaveValue('Synced');
+});
+
+test('synced milestones can be renamed and removed once the project no longer links to a GitHub issue that syncs', async ({ page, request }) => {
+  const state = {
+    title: 'Unlinked synced',
+    people: [],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue', url: 'https://github.com/acme/app/issues/1',
+      milestones: [
+        { id: 'm1', name: 'Beta', github: true },
+        { id: 'm2', name: 'GA', github: true },
+      ],
+    }],
+    iterations: [],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Unlinked synced', state } })).json();
+  await page.route('**/api/config', route => route.fulfill({ json: { scope: { enabled: true, repos: [] } } }));
+  await page.goto(`/${slug}/p/x`);
+
+  const dialog = page.getByRole('dialog');
+  const remove = (name: string) => dialog.getByRole('button', { name: `Remove milestone ${name}`, exact: true });
+  const name = (n: number) => dialog.getByRole('textbox', { name: `Name of milestone ${n}` });
+  await expect(remove('Beta')).toHaveAttribute('aria-disabled', 'true');
+  await expect(name(1)).toHaveAttribute('readonly', '');
+
+  // A non-GitHub link: the epic can't sync anymore, so its milestones are the user's to edit.
+  await dialog.getByRole('textbox', { name: 'URL' }).fill('https://example.com/doc');
+  await expect(remove('Beta')).not.toHaveAttribute('aria-disabled');
+  await expect(remove('Beta')).toHaveAccessibleDescription('Remove milestone');
+  await expect(name(1)).not.toHaveAttribute('readonly', '');
+  await expect(name(1)).toHaveAttribute('title', 'Beta');
+  await name(2).fill('GA launch');
+  await expect(name(2)).toHaveValue('GA launch');
+
+  // Cleared: the same.
+  await dialog.getByRole('textbox', { name: 'URL' }).fill('');
+  await remove('Beta').focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('textbox', { name: /^Name of milestone/ })).toHaveCount(1);
+  await expect(remove('GA launch')).toBeFocused();
+
+  // Linking a GitHub issue again locks the synced one, whose flag was kept.
+  await dialog.getByRole('textbox', { name: 'URL' }).fill('https://github.com/acme/app/issues/1');
+  await expect(remove('GA launch')).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('the chip milestone menu works from the keyboard and returns focus in both orientations', async ({ page, request }) => {
