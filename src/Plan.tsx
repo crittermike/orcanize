@@ -4747,7 +4747,7 @@ function AssignChip(props: {
     ? 'First responder duty'
     : unavail
     ? 'Not available'
-    : projectLabel(project) + (props.milestone ? ` – ${milestoneLabel(props.milestone)}` : '');
+    : projectLabel(project) + (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '');
   // Joined segments reach past the cell padding so a run reads as one bar; within an
   // iteration they also cover the previous cell's border (1 px right, or 2 px bottom when vertical).
   const prevReach = props.coverPrevBorder ? (vertical ? 2 : 1) : 0;
