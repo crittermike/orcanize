@@ -3,6 +3,7 @@ import { replaceSearchParam, searchParam } from './router';
 import { milestoneLabel, projectLabel } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
 import { scopeSourceFor, useScopeConfig } from './scopeApi';
+import { parseGitHubIssueUrl } from './scope';
 import { hadScope, rememberScope } from './scopeSeen';
 import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
@@ -303,6 +304,8 @@ function MilestonesSection(props: {
   onRemove: (milestoneId: string) => void;
   onTextFocus?: () => void;
   onTextBlur?: () => void;
+  /** The project links to a GitHub issue whose scope can load, so its synced milestones are kept in sync. */
+  linkedToGitHub: boolean;
 }) {
   const { project } = props;
   const milestones = project.milestones ?? [];
@@ -337,7 +340,8 @@ function MilestonesSection(props: {
             const weeksText = `${weeks} assignment-week${weeks === 1 ? '' : 's'} planned on`;
             const href = safeHref(m.url);
             // A milestone still on the GitHub epic would come back on the next sync, without its ship date.
-            const onGitHub = !!m.github && !m.goneFromGitHub;
+            // Once the project no longer links to an epic that can sync, it is edited like a manual one.
+            const onGitHub = props.linkedToGitHub && !!m.github && !m.goneFromGitHub;
             return (
               <li key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
                 <span
@@ -351,13 +355,13 @@ function MilestonesSection(props: {
                   onChange={e => props.onUpdate(m.id, { name: e.target.value })}
                   onFocus={props.onTextFocus}
                   onBlur={props.onTextBlur}
-                  readOnly={m.github && !m.goneFromGitHub}
+                  readOnly={onGitHub}
                   title={m.goneFromGitHub
                     ? `${label}\nNot on GitHub anymore: no longer a Batch sub-issue of the epic. Kept so its ship date and assignments are not lost; remove it when you are done with it.`
-                    : m.github ? `${m.name} (synced from GitHub)` : m.name || undefined}
+                    : onGitHub ? `${m.name} (synced from GitHub)` : m.name || undefined}
                   placeholder="Milestone name"
                   aria-label={`Name of milestone ${i + 1}`}
-                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'cursor-default bg-ink-50 ' : 'bg-white hover:border-ink-300 ') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 px-2.5 text-[12.5px] text-ink-800 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
+                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (onGitHub ? 'cursor-default bg-ink-50 ' : 'bg-white hover:border-ink-300 ') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 px-2.5 text-[12.5px] text-ink-800 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
                 />
                 <div className="ml-4 w-[124px] shrink-0 sm:ml-0">
                   <ReleaseDatePicker
@@ -396,7 +400,7 @@ function MilestonesSection(props: {
                   aria-disabled={onGitHub || undefined}
                   onClick={() => {
                     if (onGitHub) return;
-                    removedAt.current = milestones.slice(0, i).filter(o => !o.github || o.goneFromGitHub).length;
+                    removedAt.current = milestones.slice(0, i).filter(o => !props.linkedToGitHub || !o.github || o.goneFromGitHub).length;
                     props.onRemove(m.id);
                   }}
                   title={onGitHub ? SYNCED_MILESTONE_REMOVE_TITLE : 'Remove milestone'}
@@ -541,6 +545,8 @@ export function ProjectEditModal(props: {
   // Projects linked to a GitHub issue the planner can read get scope tracking automatically.
   const tracked = props.slug ? scopeSourceFor(project.url, scopeConfig) : null;
   const trackedUrl = tracked?.issue.url;
+  // Until the server's config is known, a GitHub issue link counts as linked, so synced milestones don't flash editable.
+  const linkedToGitHub = !!props.slug && (!!tracked || (scopeConfig === null && !!parseGitHubIssueUrl(project.url)));
   const scopeStatus: ScopeStatus = trackedUrl && scope?.url === trackedUrl ? scope.status : 'loading';
   // A link's milestone belongs to the issue the project pointed at when it opened.
   const linkMilestone = project.url === openedUrl.current ? milestone : undefined;
@@ -686,6 +692,7 @@ export function ProjectEditModal(props: {
             onRemove={props.onRemoveMilestone}
             onTextFocus={props.onTextFocus}
             onTextBlur={props.onTextBlur}
+            linkedToGitHub={linkedToGitHub}
           />
 
           <div className="flex flex-col gap-1">

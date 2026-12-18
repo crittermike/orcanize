@@ -167,7 +167,8 @@ the epic's scope, and kept in sync: new ones are added, and names, URLs, and ord
 follow GitHub. Ship dates and assignments stay. A synced milestone that is no longer
 on the epic is kept and shown crossed out so nothing is lost; remove it by hand.
 A synced milestone still on the epic can't be removed in the editor; remove it from
-the epic on GitHub.
+the epic on GitHub. Once the project's URL is cleared or no longer a GitHub issue the
+server can read, its synced milestones can be renamed and removed like any other.
 Manually added milestones are never changed.
 In the chart's picker, a project's milestones are listed under it; choose the
 project itself for work that isn't tied to one milestone. Typing in the picker's
