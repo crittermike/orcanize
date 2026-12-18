@@ -45,6 +45,7 @@ import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry 
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
+import { assignmentLabel, cellLabel } from './cellLabel';
 import { completeDateInput, currentWeekId as findCurrentWeekId, shiftedDay, startDateTitle, withIterationStart } from './weeks';
 import { useToday } from './useToday';
 import { darkBgFor, darkInkFor, fillVars, inkFor, nextProjectColor } from './palette';
@@ -4569,7 +4570,14 @@ function Cell(props: {
         if (!hasUnavailable && cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
       }}
       tabIndex={0}
-      aria-label={hasUnavailable ? `Not on the team: ${cellWhere}` : `Add a project for ${cellWhere}`}
+      aria-label={cellLabel(
+        cellWhere,
+        props.assignments.flatMap(a => {
+          const proj = lookupProject(props.projectsById, a.projectId);
+          return proj ? [assignmentLabel(proj, milestoneOf(proj, a.milestoneId))] : [];
+        }),
+        hasUnavailable,
+      )}
       title={hasUnavailable ? 'Not on the team this week' : 'Click to add a project, or drag one in'}
     >
       <div
@@ -4787,13 +4795,7 @@ function AssignChip(props: {
   const ink = isSentinelChip ? 'var(--color-ink-700)' : undefined;
   const joined = !!(joinPrev || joinNext);
   const twoLine = !!props.milestone && !isSentinelChip;
-  const chipLabel = pto
-    ? 'PTO'
-    : fr
-    ? 'First responder duty'
-    : unavail
-    ? 'Not available'
-    : projectLabel(project) + (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '');
+  const chipLabel = assignmentLabel(project, props.milestone);
   // Joined segments reach past the cell padding so a run reads as one bar; within an
   // iteration they also cover the previous cell's border (1 px right, or 2 px bottom when vertical).
   const prevReach = props.coverPrevBorder ? (vertical ? 2 : 1) : 0;

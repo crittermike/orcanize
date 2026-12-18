@@ -1345,7 +1345,8 @@ test('chart cells open the project picker from the keyboard in both orientations
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
 
   await page.goto(`/${slug}`);
-  const cell = page.getByRole('cell', { name: /^Add a project for Person 1, week of / }).first();
+  // Matches the cell before and after it holds PTO, since its name then lists the PTO first.
+  const cell = page.getByRole('cell', { name: /Person 1, week of / }).first();
   await cell.focus();
   await page.keyboard.press('Enter');
   const filter = page.getByRole('textbox', { name: 'Filter projects' });
@@ -1381,6 +1382,36 @@ test('chart cells open the project picker from the keyboard in both orientations
   await tcell.focus();
   await page.keyboard.press('Enter');
   await expect(filter).toBeFocused();
+});
+
+test('an occupied chart cell’s name lists its assignments, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const state = {
+    title: 'Cell names',
+    people: [{ id: 'p1', name: 'Bob' }],
+    projects: [{ id: 'b', name: 'Beta', color: 'blue', driId: null, milestones: [{ id: 'm1', name: 'M1' }] }],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'b', milestoneId: 'm1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:0', projectId: '__pto__' },
+      { id: 'a3', personId: 'p1', weekId: 'i1:1', projectId: '__unavailable__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Cell names', state } })).json();
+  await page.goto(`/${slug}`);
+  const occupied = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]');
+  const unavailable = page.locator('td[data-cell][data-pid="p1"][data-wid="i1:1"]');
+  for (const orientation of ['People as rows', 'Weeks as rows']) {
+    if (orientation === 'Weeks as rows') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(occupied, orientation).toHaveAccessibleName(/^Bob, week of .+: Beta · M1, PTO\. Add a project$/);
+    await expect(unavailable, orientation).toHaveAccessibleName(/^Not on the team: Bob, week of /);
+  }
+  await occupied.getByRole('button', { name: /^Remove PTO/ }).click();
+  await occupied.getByRole('button', { name: /^Remove Beta/ }).click();
+  await expect(occupied).toHaveAccessibleName(/^Add a project for Bob, week of [^:]+$/);
 });
 
 test('typing PTO, FR or N/A into the project picker filter picks it with Enter, in both orientations', async ({ page, request }) => {
