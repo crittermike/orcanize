@@ -3475,6 +3475,38 @@ test('chart chips for custom project colors keep readable text in dark mode', as
   }
 });
 
+for (const transposed of [false, true]) {
+  test(`the milestone line of a lime chart chip stays readable in dark mode${transposed ? ' (weeks as rows)' : ''}`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Lime milestone',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [{ id: 'x', name: 'Exports', color: '#d9f99d', milestones: [{ id: 'm1', name: 'Beta' }] }],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Lime milestone', state } })).json();
+    await page.addInitScript((t) => {
+      localStorage.setItem('gantt-maker-dark-v1', '1');
+      if (t) localStorage.setItem('gantt-maker-transposed-v1', '1');
+    }, transposed);
+    await page.goto(`/${slug}`);
+    const line = page.locator('.chip-tint').getByText('Beta', { exact: true }).first();
+    await expect(line).toBeVisible();
+    // Blend the text over the chip by its ancestors' opacity, which `contrast` doesn't see.
+    const opacity = await line.evaluate(el => {
+      let o = 1;
+      for (let n: Element | null = el; n && !n.classList.contains('chip-tint'); n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+      return o;
+    });
+    const { ratio, label } = await line.evaluate(contrast);
+    expect(opacity, label).toBe(1);
+    expect(ratio, label).toBeGreaterThan(4.5);
+  });
+}
+
 for (const dark of [false, true]) {
   test(`open-link buttons stay readable on hover in ${dark ? 'dark' : 'light'} mode`, async ({ page, request }) => {
     const state = {
@@ -5518,6 +5550,36 @@ test('the project color picker names its swatches and works from the keyboard', 
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
 });
 
+test('the project color picker opens below its swatch after the project editor is scrolled', async ({ page, request }) => {
+  const state = {
+    title: 'Scrolled colors',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Scrolled colors', state } })).json();
+
+  await page.setViewportSize({ width: 400, height: 500 });
+  await page.goto(`/${slug}/p/x`);
+  const dialog = page.getByRole('dialog', { name: 'Exports' });
+  const trigger = dialog.getByRole('button', { name: 'Project color: blue' });
+  await expect(trigger).toBeVisible();
+  const overlay = dialog.locator('xpath=..');
+  await overlay.evaluate(el => { el.scrollTop = 40; });
+  expect(await overlay.evaluate(el => el.scrollTop)).toBe(40);
+
+  await trigger.click();
+  const swatches = dialog.getByRole('group', { name: 'Project color' });
+  await expect(swatches).toBeVisible();
+  await swatches.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  const t = (await trigger.boundingBox())!;
+  const p = (await swatches.boundingBox())!;
+  expect(p.y).toBeGreaterThanOrEqual(t.y + t.height);
+  expect(p.y).toBeLessThan(t.y + t.height + 12);
+  expect(p.y + p.height).toBeLessThanOrEqual(500);
+});
+
 test('project modal milestone rows name their milestone', async ({ page, request }) => {
   const state = {
     title: 'Milestone rows',
@@ -6617,6 +6679,17 @@ for (const transposed of [false, true]) {
     // Light colors, even though dark mode is on.
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-white').trim())).toBe('#fff');
+    // Capacity bar segments and Projects table chips print in their light project color, not the dark-mode tint.
+    const fills = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.palette-fill')].map(el => {
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = el.style.getPropertyValue('--cc');
+      document.body.append(probe);
+      const light = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { light, actual: getComputedStyle(el).backgroundColor };
+    }));
+    expect(fills.length).toBeGreaterThan(0);
+    for (const { light, actual } of fills) expect(actual).toBe(light);
 
     // Interactive-only controls are hidden.
     for (const name of ['Undo', 'Redo', 'Add person', 'Add iteration', 'Toggle projects panel', 'Resize projects panel']) {

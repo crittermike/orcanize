@@ -4839,7 +4839,7 @@ function AssignChip(props: {
       {twoLine && props.milestone ? (
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="truncate">{projectLabel(project)}</span>
-          <span className="flex min-w-0 items-center gap-1 text-[10px] font-medium opacity-80">
+          <span className="flex min-w-0 items-center gap-1 text-[10px] font-medium opacity-80 dark:opacity-100">
             <span className="inline-block h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-current opacity-70" aria-hidden />
             <span className="truncate">{milestoneLabel(props.milestone)}</span>
           </span>
