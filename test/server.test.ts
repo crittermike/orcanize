@@ -769,6 +769,15 @@ test('password endpoint validates, requires auth to change, and removes', async 
   }
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 401);
 
+  for (const body of [
+    { newPassword: 'better', currentPassword: 'wrong' },
+    { newPassword: null, currentPassword: 'wrong' },
+  ]) {
+    const denied = await api('POST', url, body, token);
+    assert.equal(denied.status, 401);
+    assert.equal(denied.body.error, 'auth_required');
+  }
+
   // A valid token alone is enough to change the password.
   const changed = await api('POST', url, { newPassword: 'better' }, token);
   assert.equal(changed.status, 200);
