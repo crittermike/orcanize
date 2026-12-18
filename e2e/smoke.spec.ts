@@ -554,8 +554,9 @@ test('Add iteration scrolls the new iteration and the focused Add button into vi
       await page.getByRole('button', { name: 'More options' }).click();
       await page.getByRole('button', { name: 'Weeks as rows' }).click();
     }
-    const count = await page.locator('button[data-remove-iteration]').count();
+    // Focusing waits for the chart to mount, so the count below isn't read before the plan loads.
     await page.getByRole('button', { name: 'Add iteration', exact: true }).focus();
+    const count = await page.locator('button[data-remove-iteration]').count();
     for (let i = 1; i <= 3; i++) {
       await page.keyboard.press('Enter');
       await expect(page.getByRole('button', { name: `Remove iteration ${count + i}`, exact: true })).toHaveCount(1);
