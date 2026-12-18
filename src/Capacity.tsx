@@ -803,7 +803,7 @@ export function PrioritizationTable({
           <th className="w-[120px] px-2 py-2 text-left">DRI</th>
           <th className="w-[180px] px-2 py-2 text-right">Estimate (Eng Months)</th>
           <th scope="col" className="w-[190px] whitespace-nowrap px-2 py-2 text-left" title="Communicated ship date">Release date</th>
-          <th className="px-2 py-2 text-left">Notes</th>
+          <th className="w-[20%] px-2 py-2 text-left">Notes</th>
           <th className="w-[100px] px-2 py-2 text-right">Actions</th>
         </tr>
       </thead>
@@ -1085,7 +1085,7 @@ function InitiativeRow({
             onChange={releaseDate => onUpdate({ releaseDate })}
           />
         </td>
-        <td className="px-2 py-2 align-middle">
+        <td className="max-w-0 px-2 py-2 align-middle">
           <button
             type="button"
             onClick={() => onEdit('notes')}

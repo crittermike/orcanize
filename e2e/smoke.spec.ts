@@ -439,6 +439,45 @@ test('descoping or deleting a project by keyboard keeps focus in the projects li
   await focused('Add project');
 });
 
+test('a long project note is cut inside the Notes column and keeps every row’s actions in view', async ({ page, request }) => {
+  const note = 'Long note '.repeat(20).trim();
+  const state = {
+    title: 'Long note',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'pr1', name: 'Apple', color: 'blue', driId: null, priority: 1, notes: note },
+      { id: 'pr2', name: 'Banana', color: 'blue', driId: null, priority: 2 },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Long note', state } })).json();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/${slug}`);
+
+  const noteButton = page.getByRole('button', { name: `Notes for Apple: ${note}`, exact: true });
+  await expect(noteButton).toHaveAttribute('title', note);
+  expect(await noteButton.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await noteButton.evaluate(el => getComputedStyle(el).textOverflow)).toBe('ellipsis');
+  const visibleRight = await noteButton.evaluate(el => {
+    let node: HTMLElement | null = el.parentElement;
+    let right = document.documentElement.clientWidth;
+    while (node) {
+      const { overflowX } = getComputedStyle(node);
+      if (overflowX !== 'visible') right = Math.min(right, node.getBoundingClientRect().left + node.clientWidth);
+      node = node.parentElement;
+    }
+    return right;
+  });
+  for (const name of ['Apple', 'Banana']) {
+    const box = await page.getByRole('button', { name: `Delete ${name}`, exact: true }).boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(visibleRight);
+  }
+  const noteBox = await noteButton.boundingBox();
+  const nameBox = await page.getByRole('button', { name: 'Apple', exact: true }).boundingBox();
+  expect(nameBox!.width).toBeGreaterThan(noteBox!.width);
+});
+
 test('deleting a project from its link with the Projects panel collapsed keeps focus in the list', async ({ page, request }) => {
   const state = {
     title: 'Collapsed removal',
