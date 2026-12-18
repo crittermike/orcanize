@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { replaceSearchParam, searchParam } from './router';
 import { milestoneLabel, projectLabel } from './milestones';
 import { LoadingScope, ScopePanel, type FoundMilestone, type ScopeStatus } from './ScopePanel';
@@ -136,6 +136,20 @@ export function ColorPopover(props: {
   const { top, left, width, maxHeight } = placePopover(
     props.rect, { width: 200, height: h }, { width: window.innerWidth, height: window.innerHeight }, 6,
   );
+  // The modal overlay's backdrop-filter makes it the containing block for `fixed`
+  // descendants, so `top: 0` is the top of its scrolled content, not the viewport.
+  // Measure where `top: 0; left: 0` lands and offset by it, before the first paint.
+  const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  useLayoutEffect(() => {
+    const parent = ref.current?.parentElement;
+    if (!parent) return;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden';
+    parent.appendChild(probe);
+    const r = probe.getBoundingClientRect();
+    probe.remove();
+    setOrigin({ x: r.left, y: r.top });
+  }, [props.rect]);
 
   return (
     <div
@@ -144,7 +158,7 @@ export function ColorPopover(props: {
         'anim-pop-in fixed z-50 rounded-xl border border-ink-200 bg-white p-3 shadow-2xl' +
         (maxHeight < h ? ' overflow-y-auto' : '')
       }
-      style={{ top, left, width, maxHeight: maxHeight < h ? maxHeight : undefined }}
+      style={{ top: top - origin.y, left: left - origin.x, width, maxHeight: maxHeight < h ? maxHeight : undefined }}
       role="group"
       aria-label="Project color"
       onBlur={e => {

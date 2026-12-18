@@ -5452,6 +5452,36 @@ test('the project color picker names its swatches and works from the keyboard', 
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
 });
 
+test('the project color picker opens below its swatch after the project editor is scrolled', async ({ page, request }) => {
+  const state = {
+    title: 'Scrolled colors',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Scrolled colors', state } })).json();
+
+  await page.setViewportSize({ width: 400, height: 500 });
+  await page.goto(`/${slug}/p/x`);
+  const dialog = page.getByRole('dialog', { name: 'Exports' });
+  const trigger = dialog.getByRole('button', { name: 'Project color: blue' });
+  await expect(trigger).toBeVisible();
+  const overlay = dialog.locator('xpath=..');
+  await overlay.evaluate(el => { el.scrollTop = 40; });
+  expect(await overlay.evaluate(el => el.scrollTop)).toBe(40);
+
+  await trigger.click();
+  const swatches = dialog.getByRole('group', { name: 'Project color' });
+  await expect(swatches).toBeVisible();
+  await swatches.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  const t = (await trigger.boundingBox())!;
+  const p = (await swatches.boundingBox())!;
+  expect(p.y).toBeGreaterThanOrEqual(t.y + t.height);
+  expect(p.y).toBeLessThan(t.y + t.height + 12);
+  expect(p.y + p.height).toBeLessThanOrEqual(500);
+});
+
 test('project modal milestone rows name their milestone', async ({ page, request }) => {
   const state = {
     title: 'Milestone rows',
