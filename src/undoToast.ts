@@ -1,3 +1,6 @@
+import { isCalendarDay } from './milestones.ts';
+import { fmtReleaseDate } from './releaseDate.ts';
+
 export const UNDO_TOAST_MS = 6000;
 
 export type UndoToast<S> = { id: number; message: string; checkpoint: S };
@@ -33,11 +36,9 @@ export function duplicatedIterationMessage(iterations: readonly { id: string }[]
 }
 
 // Toast for an iteration added before the first one: it takes number 1 and usually lands
-// out of view, so say when it starts. `startDate` is the new iteration's YYYY-MM-DD.
-export function addedPastIterationMessage(startDate: string): string {
-  const [y, m, d] = startDate.split('-').map(Number);
-  const day = new Date(Date.UTC(y, m - 1, d));
-  if (Number.isNaN(day.getTime())) return 'Added iteration 1';
-  const label = day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  return `Added iteration 1 (starts ${label})`;
+// out of view, so say when it starts (with the year
+// when it isn't `now`'s, like ship dates). `startDate` is the new iteration's YYYY-MM-DD.
+export function addedPastIterationMessage(startDate: string, now: Date = new Date()): string {
+  if (!isCalendarDay(startDate)) return 'Added iteration 1';
+  return `Added iteration 1 (starts ${fmtReleaseDate(startDate, now)})`;
 }
