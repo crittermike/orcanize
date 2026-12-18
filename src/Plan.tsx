@@ -3418,7 +3418,7 @@ function WeekReleases({ releases, when, center, maxWidth, onEdit }: {
               trigger={moreRef}
               releases={releases}
               name={name}
-              onEdit={id => { setRect(null); onEdit(id); }}
+              onEdit={id => { moreRef.current?.focus({ preventScroll: true }); setRect(null); onEdit(id); }}
               onClose={refocus => { setRect(null); if (refocus) moreRef.current?.focus({ preventScroll: true }); }}
             />
           )}

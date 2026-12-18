@@ -5271,6 +5271,41 @@ test('the +N more releases popover names its week and closes when keyboard focus
   await expect(popover).toBeVisible();
 });
 
+test('closing the project editor opened from +N more returns focus to +N more, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const friday = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4));
+  const state = {
+    title: 'Editor from more',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: ['A', 'B', 'C', 'D'].map((n, i) => ({ id: `x${i}`, name: `Project ${n}`, color: 'blue', releaseDate: friday })),
+    iterations: [{ id: 'i1', startDate: iso(monday) }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Editor from more', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const more = page.getByRole('button', { name: `2 more releases, ${weekOf(monday)}`, exact: true });
+  const popover = page.getByRole('dialog', { name: `Releases, ${weekOf(monday)}`, exact: true });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(popover.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(popover).toBeHidden();
+    const editor = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Delete project' }) });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    await expect(more).toBeFocused();
+  }
+});
+
 test('chart popovers close when the chart scrolls, but not when their own list scrolls, in both orientations', async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
