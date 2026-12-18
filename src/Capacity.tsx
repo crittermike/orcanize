@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
 import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
-import { ReleaseDatePicker } from './ProjectModal';
+import { ReleaseDatePicker, type ProjectEditField } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { isPlainEscape } from './ime';
 import { fillVars } from './palette';
@@ -758,7 +758,7 @@ export function PrioritizationTable({
   moveProjectToIndex: (id: ID, targetIndex: number) => void;
   plannedEMByProject: Record<ID, number>;
   doneProjectIds?: Set<ID>;
-  onEdit: (id: ID) => void;
+  onEdit: (id: ID, field?: ProjectEditField) => void;
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
 }) {
@@ -825,7 +825,7 @@ export function PrioritizationTable({
             dropIndicator={dragOverIdx === idx ? dragOverPos : null}
             onHover={onHoverProject ? () => onHoverProject(p.id) : undefined}
             onUpdate={patch => updateProject(p.id, patch)}
-            onEdit={() => onEdit(p.id)}
+            onEdit={field => onEdit(p.id, field)}
             onDescope={() => descopeInitiative(p.id)}
             onDelete={() => removeInitiative(p.id)}
             onDragStart={() => setDraggingId(p.id)}
@@ -901,7 +901,7 @@ function InitiativeRow({
   dropIndicator: 'before' | 'after' | null;
   onHover?: () => void;
   onUpdate: (patch: Partial<Project>) => void;
-  onEdit: () => void;
+  onEdit: (field?: ProjectEditField) => void;
   onDescope: () => void;
   onDelete: () => void;
   onDragStart: () => void;
@@ -1020,7 +1020,7 @@ function InitiativeRow({
         <td className="px-2 py-2">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit()}
             data-edit-project
             title={`${label} — click to edit`}
             aria-label={label + (showWhatFits && pastFitLine ? ', over capacity' : '') + (isDone ? ', done' : '')}
@@ -1053,7 +1053,7 @@ function InitiativeRow({
         <td className="px-2 py-2 align-middle">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit('dri')}
             title={dri ? `DRI: ${personLabel(dri)} — click to edit` : 'No DRI — click to set'}
             aria-label={`DRI for ${label}: ${dri ? personLabel(dri) : 'none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px]"
@@ -1066,7 +1066,7 @@ function InitiativeRow({
         <td className="px-2 py-2 text-right align-middle">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit('estimate')}
             title={emBadgeTitle}
             aria-label={emLabel}
             className={
@@ -1088,7 +1088,7 @@ function InitiativeRow({
         <td className="px-2 py-2 align-middle">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit('notes')}
             title={project.notes || 'Click to add notes'}
             aria-label={`Notes for ${label}${project.notes ? `: ${project.notes}` : ': none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px] text-ink-600"
