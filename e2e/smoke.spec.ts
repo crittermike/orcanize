@@ -3924,6 +3924,45 @@ test('restoring or deleting a descoped project keeps keyboard focus', async ({ p
   await expect(page.getByRole('button', { name: 'Add project', exact: true })).toBeFocused();
 });
 
+test('a descoped project opens the project editor from the Descoped drawer', async ({ page, request }) => {
+  const state = {
+    title: 'Descoped edit',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'x', name: 'Exports', color: 'blue', priority: 1 },
+      { id: 'y', name: 'Imports', color: 'green', priority: 2, estimateEM: 3, descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped edit', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+  const name = page.getByRole('button', { name: 'Imports, descoped', exact: true });
+  await expect(name).toHaveAttribute('title', 'Imports — 3 EM');
+
+  await name.click();
+  await expect(page).toHaveURL(new RegExp(`/${slug}/p/y$`));
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('Imports');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(name).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/${slug}/p/y$`));
+  await page.keyboard.press('Escape');
+  await expect(name).toBeFocused();
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(name).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Restore Imports', exact: true })).toBeFocused();
+});
+
 test('restoring a descoped project shows an undo toast', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Restore toast' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();

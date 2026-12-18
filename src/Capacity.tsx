@@ -1162,12 +1162,15 @@ export function DescopedDrawer({
   descopedEM,
   restoreInitiative,
   removeInitiative,
+  onEdit,
 }: {
   descoped: Project[];
   /** From `deriveCapacity`'s `descopedEM`. */
   descopedEM: number;
   restoreInitiative: (id: ID) => void;
   removeInitiative: (id: ID) => void;
+  /** Opens the project editor for a descoped project. */
+  onEdit: (id: ID) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -1197,12 +1200,19 @@ export function DescopedDrawer({
                 style={fillVars(p.color)}
                 aria-hidden
               />
-              <span className="flex min-w-0 flex-1 items-baseline gap-2" title={descopedTitle(p)}>
+              <button
+                type="button"
+                onClick={() => onEdit(p.id)}
+                data-edit-descoped
+                title={descopedTitle(p)}
+                aria-label={`${projectLabel(p)}, descoped`}
+                className="flex min-w-0 flex-1 items-baseline gap-2 rounded text-left"
+              >
                 <span className="min-w-0 truncate text-[13px] text-ink-600 line-through">{projectLabel(p)}</span>
                 {p.estimateEM != null && (
                   <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM)} EM</span>
                 )}
-              </span>
+              </button>
               <button
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
