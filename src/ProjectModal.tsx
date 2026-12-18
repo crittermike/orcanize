@@ -12,7 +12,7 @@ import { personLabel } from './personLabel';
 import { commitCustomEm, customEmText } from './emCustom';
 import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
-import { isImeEnter } from './ime';
+import { isImeEnter, isPlainEscape } from './ime';
 import { fmtReleaseDate } from './releaseDate';
 
 /** Chip-style EM values offered in the picker. */
@@ -118,7 +118,7 @@ export function ColorPopover(props: {
     };
     // Capture on window so Escape closes only the popover, not the project modal behind it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (!isPlainEscape(e)) return;
       e.stopPropagation();
       props.onClose();
     };
@@ -496,7 +496,7 @@ export function ProjectEditModal(props: {
   );
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) props.onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [props]);

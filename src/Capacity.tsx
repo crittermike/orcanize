@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Chan
 import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
+import { isPlainEscape } from './ime';
 import { fillVars } from './palette';
 import { safeHref } from './safeHref';
 import { personLabel } from './personLabel';
@@ -408,7 +409,7 @@ export function QuarterModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (isPlainEscape(e)) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

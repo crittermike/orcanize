@@ -64,7 +64,7 @@ import { personLabel } from './personLabel';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { passwordSavedMessage, type PasswordDialogMode } from './passwordSaved';
 import { placePopover } from './popoverPosition';
-import { isImeEnter } from './ime';
+import { isImeEnter, isPlainEscape } from './ime';
 import { matchSentinelPick } from './sentinelPick';
 import { useCloseOnScroll } from './useCloseOnScroll';
 import { findBareUrl, findMarkdownLink, plainNoteText } from './noteLinks';
@@ -2096,7 +2096,7 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (!isPlainEscape(e)) return;
       if (popRef.current?.contains(document.activeElement)) btnRef.current?.focus();
       setOpen(false);
     };
@@ -2221,7 +2221,7 @@ function PasswordDialog(props: {
 
   // Esc to close.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !submitting) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e) && !submitting) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, submitting]);
@@ -2474,7 +2474,7 @@ function IterationGoal(props: {
             refocusButton.current = true;
             (e.currentTarget as HTMLInputElement).blur();
           }
-          if (e.key === 'Escape') {
+          if (isPlainEscape(e)) {
             cancelledRef.current = true;
             refocusButton.current = true;
             (e.currentTarget as HTMLInputElement).blur();
@@ -2603,7 +2603,7 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
       value={draft ?? props.startDate}
       onKeyDown={e => {
         if (e.key === 'Enter') commit(draft);
-        else if (e.key === 'Escape') {
+        else if (isPlainEscape(e)) {
           typing.current = false;
           setDraft(null);
         } else if (e.key === 'F4' || e.key === ' ' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) {
@@ -3454,7 +3454,7 @@ function ReleasesPopover(props: {
       if (ref.current?.contains(t) || trigger.current?.contains(t)) return;
       onClose(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(true); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) onClose(true); };
     // Keyboard focus moving elsewhere closes the popover and stays where it went.
     const onFocusIn = (e: FocusEvent) => {
       const t = e.target as Node;
@@ -3624,7 +3624,7 @@ function WeekNoteTextarea(props: {
           props.onBlur?.();
         }}
         onKeyDown={e => {
-          if (e.key !== 'Escape') return;
+          if (!isPlainEscape(e)) return;
           e.preventDefault();
           e.stopPropagation();
           refocusButton.current = true;
@@ -4969,7 +4969,7 @@ function MilestoneMenu(props: {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) onClose(); };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -5072,7 +5072,7 @@ function ProjectPicker(props: {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) props.onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (isPlainEscape(e)) props.onClose(); };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {

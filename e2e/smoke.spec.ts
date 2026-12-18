@@ -6613,6 +6613,29 @@ test('an Enter that confirms an IME composition keeps the project editor open', 
   await expect(dialog).toHaveCount(0);
 });
 
+test('an Escape that cancels an IME composition keeps the project editor open', async ({ page, request }) => {
+  const state = {
+    title: 'IME Escape',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Alpha', color: '#bfdbfe' }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'IME Escape', state } })).json();
+  const dialog = page.getByRole('dialog');
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /Alpha/ }).and(page.getByTitle('Alpha — click to edit')).click();
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('かいはつ');
+  await name.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await name.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true });
+  await expect(dialog).toHaveCount(1);
+
+  await name.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 test('an empty week note’s Notes… hint and editor placeholder have readable contrast in both themes and orientations', async ({ page, request }) => {
   const state = {
     title: 'Week note hint',
