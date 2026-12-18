@@ -4258,7 +4258,7 @@ function ChartTransposed(props: {
                       personName={personLabel(person)}
                     />
                   ))}
-                  <td className={'border-b border-r border-ink-200 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
+                  <td className={'border-b border-r border-ink-200 dark:border-ink-300 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
                   <CollapsedNotesCell
                     tone={tone}
                     onExpand={() => props.toggleIterationCollapsed(iter.id)}
@@ -4335,7 +4335,7 @@ function ChartTransposed(props: {
                     );
                   })}
                   {/* + Person spacer cell to match header */}
-                  <td className={'border-b border-r border-ink-200 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
+                  <td className={'border-b border-r border-ink-200 dark:border-ink-300 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
                   {/* Notes col */}
                   <td
                     className={
