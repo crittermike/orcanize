@@ -214,6 +214,9 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Label for buffer 1' }).fill('On-call');
   await dialog.getByRole('button', { name: 'Add buffer', exact: true }).click();
   await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).fill('');
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 2' })).toHaveAttribute('placeholder', 'Buffer 2');
+  expect(await dialog.getByRole('textbox', { name: 'Label for buffer 2' }).evaluate(el => getComputedStyle(el, '::placeholder').color))
+    .toBe(await dialog.getByRole('textbox', { name: 'Note for buffer 2', exact: true }).evaluate(el => getComputedStyle(el, '::placeholder').color));
   await expect(dialog.getByRole('columnheader')).toHaveText(['Label', '%', 'Note', 'Remove']);
   for (const row of ['On-call', 'buffer 2']) {
     await expect(dialog.getByRole('spinbutton', { name: `Percent for ${row}`, exact: true })).toBeVisible();
@@ -224,6 +227,7 @@ test('person names and buffer fields have accessible names', async ({ page, requ
   await dialog.getByRole('textbox', { name: 'Note for On-call', exact: true }).fill('rotation');
   await dialog.getByRole('button', { name: 'Remove buffer On-call', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveValue('');
+  await expect(dialog.getByRole('textbox', { name: 'Label for buffer 1' })).toHaveAttribute('placeholder', 'Buffer 1');
   await expect(dialog.getByRole('button', { name: 'Remove buffer buffer 1', exact: true })).toBeVisible();
 
   const toast = page.getByTestId('undo-toast');
