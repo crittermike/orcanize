@@ -2285,13 +2285,14 @@ function PasswordDialog(props: {
         role="dialog"
         aria-modal="true"
         aria-labelledby="password-dialog-title"
+        aria-describedby={mode === 'change' ? undefined : 'password-dialog-desc'}
         tabIndex={-1}
         className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-backdrop/30 outline-none"
       >
         <form onSubmit={submit}>
         <h2 id="password-dialog-title" className="text-[16px] font-semibold text-ink-900">{title}</h2>
         {mode === 'set' && (
-          <p className="mt-1 text-[12.5px] text-ink-500">
+          <p id="password-dialog-desc" className="mt-1 text-[12.5px] text-ink-500">
             Anyone visiting this plan will need the password before they can view or edit it.
             <span className="mt-2 block rounded-md bg-amber-50 px-2.5 py-1.5 text-[11.5px] text-amber-800">
               ⚠ There is no recovery if forgotten — choose something memorable or save it somewhere safe.
@@ -2299,7 +2300,7 @@ function PasswordDialog(props: {
           </p>
         )}
         {mode === 'remove' && (
-          <p className="mt-1 text-[12.5px] text-ink-500">
+          <p id="password-dialog-desc" className="mt-1 text-[12.5px] text-ink-500">
             Anyone with the plan URL will be able to view and edit it again.
           </p>
         )}
