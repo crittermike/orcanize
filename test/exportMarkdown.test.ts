@@ -57,6 +57,12 @@ test('unconfigured quarter shows committed EM without a capacity number or gap',
   assert.ok(!md.includes('**Gap:**'));
 });
 
+test('unconfigured quarter keeps two decimals on the Committed total', () => {
+  const p = project('p1', { estimateEM: 0.25 });
+  const md = exportOf(state({ projects: [p] }), [p]);
+  assert.equal(md.split('\n')[2], '**Capacity:** not set up  ·  **Committed:** 0.25 EM');
+});
+
 test('configured quarter keeps the capacity and gap line', () => {
   const p = project('p1', { estimateEM: 6 });
   const s = state({
