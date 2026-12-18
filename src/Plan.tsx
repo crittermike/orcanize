@@ -416,7 +416,7 @@ function UnlockPrompt({
           </svg>
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Password required</span>
         </div>
-        <h1 className="text-[18px] font-semibold text-ink-900">
+        <h1 className="text-[18px] font-semibold text-ink-900 [overflow-wrap:anywhere]">
           {name || slug}
         </h1>
         <p className="mt-1 text-[12.5px] text-ink-500">
