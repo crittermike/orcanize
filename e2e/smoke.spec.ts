@@ -6588,11 +6588,11 @@ test('a collapsed iteration tooltip names a blank project "Untitled project" in 
   }
 });
 
-test('a collapsed iteration cell tells screen readers which projects it hides, in both orientations', async ({ page, request }) => {
+test('a collapsed iteration cell tells screen readers whose it is and which projects it hides, in both orientations', async ({ page, request }) => {
   // A past iteration renders collapsed.
   const state = {
     title: 'Collapsed screen reader',
-    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }, { id: 'p3', name: 'Cy' }],
     projects: [{ id: 'b', name: 'Billing', color: 'blue', milestones: [{ id: 'm1', name: 'M1' }] }],
     iterations: [{ id: 'i0', startDate: '2020-01-06' }],
     assignments: [
@@ -6610,9 +6610,11 @@ test('a collapsed iteration cell tells screen readers which projects it hides, i
       await page.getByRole('button', { name: 'More options' }).click();
       await page.getByRole('button', { name: 'Weeks as rows' }).click();
     }
-    await expect(page.locator('td[title^="Ada: "]')).toHaveText('Iteration collapsed: Billing (M1), 2 weeks; PTO, 1 week');
-    await expect(page.locator('td[title^="Bo: "]')).toHaveText('Iteration collapsed: First responder, 1 week');
+    await expect(page.locator('td[title^="Ada: "]')).toHaveText('Ada: iteration collapsed with Billing (M1), 2 weeks; PTO, 1 week');
+    await expect(page.locator('td[title^="Bo: "]')).toHaveText('Bo: iteration collapsed with First responder, 1 week');
     await expect(page.locator('td[title^="Bo: "]')).toHaveAttribute('title', /^Bo: First responder · 1 wk/);
+    await expect(page.locator('td[title^="Cy: "]')).toHaveText('Cy: iteration collapsed, no assignments');
+    await expect(page.locator('td[title^="Cy: "]')).toHaveAttribute('title', 'Cy: iteration is collapsed. Click to expand.');
   }
 });
 

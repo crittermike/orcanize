@@ -3249,14 +3249,16 @@ function CollapsedIterationCell(props: {
     return { label: `${name}${milestones.length ? ` (${milestones.join(', ')})` : ''}`, weeks: s.weeks };
   });
   const tooltipLines = entries.map(e => `${e.label} · ${e.weeks} ${e.weeks === 1 ? 'wk' : 'wks'}`);
+  const who = props.personName ? `${props.personName}: ` : '';
+  const collapsedWord = who ? 'iteration' : 'Iteration';
   const tooltip =
     summary.length === 0
-      ? 'Iteration is collapsed. Click to expand.'
-      : `${props.personName ? props.personName + ': ' : ''}${tooltipLines.join('\n')}\n(Click to expand)`;
+      ? `${who}${collapsedWord} is collapsed. Click to expand.`
+      : `${who}${tooltipLines.join('\n')}\n(Click to expand)`;
   const srText =
     entries.length === 0
-      ? 'Iteration collapsed, no assignments'
-      : `Iteration collapsed: ${entries.map(e => `${e.label}, ${e.weeks} ${e.weeks === 1 ? 'week' : 'weeks'}`).join('; ')}`;
+      ? `${who}${collapsedWord} collapsed, no assignments`
+      : `${who}${collapsedWord} collapsed with ${entries.map(e => `${e.label}, ${e.weeks} ${e.weeks === 1 ? 'week' : 'weeks'}`).join('; ')}`;
 
   return (
     <td
