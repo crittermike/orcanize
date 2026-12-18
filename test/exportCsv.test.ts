@@ -51,8 +51,8 @@ test('cells list projects, milestones, descoped projects and sentinels', () => {
       { id: '7', personId: 'p2', weekId: 'i1:0', projectId: 'gone' },
     ],
   })));
-  assert.equal(r[1], 'Ada,Exports; Exports · Beta,Search,PTO,First responder');
-  assert.equal(r[2], '"Lovelace, ""Countess""",,,,Unavailable');
+  assert.equal(r[1], 'Ada,Exports; Exports · Beta,Search,PTO,First responder duty');
+  assert.equal(r[2], '"Lovelace, ""Countess""",,,,Not available');
 });
 
 test('unavailable hides other work in that week, as in the chart', () => {
@@ -62,7 +62,7 @@ test('unavailable hides other work in that week, as in the chart', () => {
       { id: '2', personId: 'p1', weekId: 'i1:0', projectId: '__unavailable__' },
     ],
   })));
-  assert.equal(r[1], 'Ada,Unavailable,,,');
+  assert.equal(r[1], 'Ada,Not available,,,');
 });
 
 test('distinct projects sharing a name each appear', () => {
