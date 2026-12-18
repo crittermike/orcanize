@@ -7121,6 +7121,24 @@ test('capacity bars open Quarter setup from the keyboard and name every segment'
   await expect(dialog).toBeVisible();
 });
 
+test('Estimate bar segment numbers show two decimals like the projects table', async ({ page, request }) => {
+  const state = {
+    title: 'Decimals',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'a', name: 'Alpha', color: 'blue', driId: null, priority: 1, estimateEM: 12.75 }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14' }],
+    assignments: [],
+    quarter: { engineers: 8, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Decimals', state } })).json();
+
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto(`/${slug}`);
+  const segment = page.getByRole('button', { name: /^Estimate:/ }).locator('> div', { hasText: 'Alpha' });
+  await expect(segment.getByText('12.75', { exact: true })).toBeVisible();
+  await expect(segment.getByText('12.8', { exact: true })).toHaveCount(0);
+});
+
 test('Show what fits names the projects past the capacity line as over capacity', async ({ page, request }) => {
   const state = {
     title: 'Fits',
