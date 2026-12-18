@@ -9,8 +9,14 @@ test('editedLabel says the time is the last edit', () => {
   assert.equal(editedLabel(now - 12 * 60_000, now), 'Edited 12m ago');
   assert.equal(editedLabel(now - 3 * 3600_000, now), 'Edited 3h ago');
   assert.equal(editedLabel(now - 2 * 86_400_000, now), 'Edited 2d ago');
-  const old = now - 30 * 86_400_000;
-  assert.equal(editedLabel(old, now), `Edited ${new Date(old).toLocaleDateString()}`);
+});
+
+test('editedLabel writes an older date out like ship dates, with the year only outside this year', () => {
+  const localNow = new Date(2026, 11, 15, 12).getTime();
+  assert.equal(editedLabel(new Date(2026, 10, 15, 12).getTime(), localNow), 'Edited Nov 15');
+  assert.equal(editedLabel(new Date(2025, 11, 3, 12).getTime(), localNow), 'Edited Dec 3, 2025');
+  const newYear = new Date(2027, 0, 9, 12).getTime();
+  assert.equal(editedLabel(new Date(2026, 11, 31, 23).getTime(), newYear), 'Edited Dec 31, 2026');
 });
 
 test('editedTitle gives the exact local date and time', () => {
@@ -44,7 +50,7 @@ test('each unit starts exactly at its boundary', () => {
 test('editedLabel shows the date from 7 days, while timeAgo keeps counting days', () => {
   const week = now - 7 * 86_400_000;
   assert.equal(editedLabel(week + 1, now), 'Edited 6d ago');
-  assert.equal(editedLabel(week, now), `Edited ${new Date(week).toLocaleDateString()}`);
+  assert.match(editedLabel(week, now), /^Edited Dec \d+$/);
   assert.equal(timeAgo(week, now), '7d ago');
   assert.equal(timeAgo(now - 400 * 86_400_000, now), '400d ago');
 });
