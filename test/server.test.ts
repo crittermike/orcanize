@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { WebSocket as WsClient } from 'ws';
-import { JSON_BODY_LIMIT_BYTES } from '../server/limits.js';
+import { JSON_BODY_LIMIT_BYTES, WS_MAX_PAYLOAD_BYTES } from '../server/limits.js';
 import { previewSlug } from '../src/slugPreview.ts';
 
 const SERVER = path.resolve(import.meta.dirname, '..', 'server', 'index.js');
@@ -398,7 +398,7 @@ test('syncs updates between clients and saves them', async () => {
   b.ws.close();
 });
 
-test('closes a WebSocket update over the body limit with 1009 without saving it', { timeout: 10000 }, async () => {
+test('rejects a WebSocket update over the body limit with an ack, keeping the socket open', { timeout: 20000 }, async () => {
   const slug = await createPlan('Payload');
   const a = await connect(slug);
   const update = (state: unknown) => JSON.stringify({ type: 'update', state });
@@ -407,18 +407,31 @@ test('closes a WebSocket update over the body limit with 1009 without saving it'
     const pad = bytes - Buffer.byteLength(update(base));
     return { ...base, projects: [{ ...base.projects[0], notes: 'x'.repeat(pad) }] };
   };
+  const saved = async () => (await api('GET', `/api/plans/${slug}`)).body.state;
 
   const fits = padded(JSON_BODY_LIMIT_BYTES);
   assert.equal(Buffer.byteLength(update(fits)), JSON_BODY_LIMIT_BYTES);
   a.ws.send(update(fits));
-  const saved = async () => (await api('GET', `/api/plans/${slug}`)).body.state;
-  for (let i = 0; i < 50 && (await saved()).projects[0]?.id !== 'big'; i++) await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(await a.next(), { type: 'ack' });
   assert.deepEqual(await saved(), fits);
 
-  const closed = new Promise<number>(resolve => a.ws.addEventListener('close', e => resolve(e.code)));
+  let closedCode: number | null = null;
+  a.ws.addEventListener('close', e => { closedCode = e.code; });
   a.ws.send(update(padded(JSON_BODY_LIMIT_BYTES + 1)));
-  assert.equal(await closed, 1009);
+  assert.deepEqual(await a.next(), { type: 'ack', state: fits });
+  assert.equal(closedCode, null);
+  assert.equal(a.ws.readyState, WebSocket.OPEN);
   assert.deepEqual(await saved(), fits);
+
+  const next = { ...a.hello.state, title: 'After' };
+  a.ws.send(update(next));
+  assert.deepEqual(await a.next(), { type: 'ack' });
+  assert.deepEqual(await saved(), next);
+
+  const closed = new Promise<number>(resolve => a.ws.addEventListener('close', e => resolve(e.code)));
+  a.ws.send(update(padded(WS_MAX_PAYLOAD_BYTES + 1)));
+  assert.equal(await closed, 1009);
+  assert.deepEqual(await saved(), next);
 });
 
 test('derives the plan name from WebSocket titles like plan creation does', async () => {
