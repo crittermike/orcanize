@@ -47,7 +47,7 @@ import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './ru
 import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
 import { completeDateInput, currentWeekId as findCurrentWeekId, shiftedDay, startDateTitle, withIterationStart } from './weeks';
 import { useToday } from './useToday';
-import { darkBgFor, darkInkFor, inkFor, nextProjectColor } from './palette';
+import { darkBgFor, darkInkFor, fillVars, inkFor, nextProjectColor } from './palette';
 import { safeHref } from './safeHref';
 import { describeRelease } from './releaseLabel';
 import { fmtReleaseDate } from './releaseDate';
@@ -5025,7 +5025,7 @@ function MilestoneMenu(props: {
       style={{ top, left, width, maxHeight }}
     >
       <div className="flex items-center gap-2 border-b border-ink-200 bg-ink-50/60 px-3 py-2">
-        <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={{ background: props.project.color }} />
+        <span className="palette-dot inline-block h-3 w-3 shrink-0 rounded-full border border-black/5" style={fillVars(props.project.color)} />
         <span title={projectLabel(props.project)} className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-500">{projectLabel(props.project)}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
@@ -5160,8 +5160,8 @@ function ProjectPicker(props: {
               title={milestones.length ? `${projectLabel(p)} (no specific milestone)` : projectLabel(p)}
             >
               <span
-                className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/5"
-                style={{ background: p.color }}
+                className="palette-dot inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/5"
+                style={fillVars(p.color)}
               />
               <span className="truncate">{projectLabel(p)}</span>
             </button>
@@ -5175,8 +5175,8 @@ function ProjectPicker(props: {
                 title={`${projectLabel(p)} · ${milestoneLabel(m)}`}
               >
                 <span
-                  className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
-                  style={{ background: p.color }}
+                  className="palette-dot inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
+                  style={fillVars(p.color)}
                   aria-hidden
                 />
                 <span className="truncate">{milestoneLabel(m)}</span>

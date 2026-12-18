@@ -6,7 +6,7 @@ import { scopeSourceFor, useScopeConfig } from './scopeApi';
 import { hadScope, rememberScope } from './scopeSeen';
 import type { Milestone, Person, Project } from './types';
 import { useModalFocus } from './useModalFocus';
-import { PALETTE, colorName, inkFor } from './palette';
+import { PALETTE, colorName, fillVars, inkFor } from './palette';
 import { safeHref } from './safeHref';
 import { openLinkLabel, openLinkTitle } from './openLink';
 import { personLabel } from './personLabel';
@@ -335,8 +335,8 @@ function MilestonesSection(props: {
             return (
               <li key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
                 <span
-                  className="inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
-                  style={{ background: project.color }}
+                  className="palette-dot inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
+                  style={fillVars(project.color)}
                   aria-hidden
                 />
                 <input

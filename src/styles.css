@@ -197,6 +197,16 @@ body {
   background: var(--cc-dark, #334155);
 }
 
+/* Small project color marks (picker and menu dots, milestone ◆): the plain
+ * project color in light mode, the chart chips' dark color in dark mode.
+ * Vars come from fillVars() in src/palette.ts. */
+.palette-dot {
+  background-color: var(--cc, #888);
+}
+.dark .palette-dot {
+  background-color: var(--cc-dark, #334155);
+}
+
 /* Solid project color fills (capacity bar segments, Projects table chips):
  * the plain project color in light mode, the chart chips' dark color in dark
  * mode. Vars come from fillVars() in src/palette.ts. */

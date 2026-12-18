@@ -1754,6 +1754,48 @@ test('the project picker and chip milestone menu show a ship date in another yea
   await check();
 });
 
+for (const dark of [false, true]) {
+  test(`project color dots and milestone marks use the chips' ${dark ? 'dark' : 'light'} mode color`, async ({ page, request }) => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const startDate = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+    const state = {
+      title: 'Dot colors',
+      people: [{ id: 'p1', name: 'Ada' }],
+      projects: [
+        { id: 'x', name: 'Exports', color: '#bfdbfe', priority: 1, milestones: [{ id: 'm1', name: 'Beta' }] },
+        { id: 'y', name: 'Imports', color: '#bfdbfe', priority: 2, descoped: true },
+      ],
+      iterations: [{ id: 'i1', startDate }],
+      assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    };
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Dot colors', state } })).json();
+    await page.addInitScript((on) => localStorage.setItem('gantt-maker-dark-v1', on ? '1' : '0'), dark);
+    // Blue's plain color in light mode, the chart chips' dark blue in dark mode.
+    const color = dark ? 'rgb(30, 64, 175)' : 'rgb(191, 219, 254)';
+    await page.goto(`/${slug}`);
+    if (dark) await expect(page.locator('.chip-tint', { hasText: 'Exports' }).first()).toHaveCSS('background-color', color);
+
+    await page.getByRole('cell', { name: /^Add a project for Ada, week of / }).first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Filter projects' })).toBeVisible();
+    await expect(page.getByTitle('Exports (no specific milestone)').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await expect(page.getByTitle('Exports · Beta').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /^Pick a milestone for Exports for Ada, week of / }).click();
+    await expect(page.getByRole('menu').locator('.palette-dot')).toHaveCSS('background-color', color);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+
+    await page.locator('[data-descoped-drawer] > button').click();
+    await expect(page.locator('[data-descoped-drawer] li').filter({ hasText: 'Imports' }).locator('.palette-dot')).toHaveCSS('background-color', color);
+
+    await page.goto(`/${slug}/p/x`);
+    await expect(page.getByRole('dialog').locator('li').filter({ has: page.locator('[data-milestone-name]') }).locator('.palette-dot')).toHaveCSS('background-color', color);
+  });
+}
+
 test('a milestone gone from GitHub keeps its name in its tooltip', async ({ page, request }) => {
   const longName = '[3232 M4] Export invoices to the accounting system in bulk';
   const state = {
