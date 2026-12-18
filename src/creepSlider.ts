@@ -1,4 +1,8 @@
-export const fmtMult = (n: number) => `${Math.round(n * 100) / 100}×`;
+/** A creep multiplier with up to two decimals; a positive one that would round to 0 reads "<0.01×". */
+export function fmtMult(n: number): string {
+  const rounded = Math.round(n * 100) / 100;
+  return n > 0 && rounded === 0 ? '<0.01×' : `${rounded}×`;
+}
 
 export const BREAK_EVEN_TITLE = 'Highest creep that still hits the target';
 
