@@ -7108,6 +7108,68 @@ test('a successful scope Try again leaves focus where the user moved it meanwhil
   await expect(notes).toBeFocused();
 });
 
+test('the scope milestone table keeps milestone names readable on narrow screens', async ({ page, request }) => {
+  await page.route('**/api/config', route => route.fulfill({ json: { scope: { enabled: true, repos: [] } } }));
+  const url = 'https://github.com/acme/app/issues/9';
+  const at = '2026-01-05T00:00:00Z';
+  const batch = (id: string, number: number, title: string, task: string) => [
+    { id, number, title, url: `https://github.com/acme/app/issues/${number}`, issueType: 'Batch', createdAt: at, state: 'open', children: [task], events: [{ t: 'add', at, id: task }] },
+    { id: task, number: number + 100, title: 'Task', url: `https://github.com/acme/app/issues/${number + 100}`, createdAt: at, state: 'open', children: [], events: [] },
+  ];
+  await page.route('**/api/plans/*/scope**', route => route.fulfill({ json: {
+    status: 'ready',
+    checkedAt: new Date().toISOString(),
+    refreshError: null,
+    refreshing: false,
+    history: {
+      fetchedAt: at,
+      root: { id: 'R', number: 9 },
+      contextId: 'R',
+      unreadable: 0,
+      issues: [
+        { id: 'R', number: 9, title: 'Exports', url, createdAt: at, state: 'open', children: ['M1', 'M2'], events: [{ t: 'add', at, id: 'M1' }, { t: 'add', at, id: 'M2' }] },
+        ...batch('M1', 10, 'Invoice export backend pipeline', 'T1'),
+        ...batch('M2', 11, 'Invoice export settings screen', 'T2'),
+      ],
+    },
+  } }));
+  const state = {
+    title: 'Scope table',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', url }],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Scope table', state } })).json();
+
+  for (const width of [375, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/${slug}/p/x`);
+    const table = page.getByRole('dialog', { name: 'Exports' }).getByRole('table');
+    const name = table.getByRole('button', { name: /backend pipeline/ });
+    await expect(name).toBeVisible();
+    expect((await name.boundingBox())!.width, `name width at ${width}px`).toBeGreaterThanOrEqual(100);
+    await expect(name).toHaveAttribute('title', /Invoice export backend pipeline/);
+
+    // The header cells don't overlap.
+    const headers = await table.getByRole('columnheader').evaluateAll(ths =>
+      ths.map(th => {
+        const r = th.getBoundingClientRect();
+        return { left: r.left, right: r.right, overflows: th.scrollWidth > th.clientWidth };
+      }));
+    expect(headers[0].overflows, `Milestone header at ${width}px`).toBe(false);
+    for (let i = 1; i < headers.length; i++) expect(headers[i].left).toBeGreaterThanOrEqual(headers[i - 1].right - 0.5);
+
+    // The Status column is visible or scrolls into view.
+    const status = table.getByRole('columnheader', { name: 'Status' });
+    await status.scrollIntoViewIfNeeded();
+    const wrapper = table.locator('xpath=..');
+    const box = (await status.boundingBox())!;
+    const wrap = (await wrapper.boundingBox())!;
+    expect(box.x + box.width, `Status at ${width}px`).toBeLessThanOrEqual(wrap.x + wrap.width + 0.5);
+  }
+});
+
 test('a plan whose current iteration id contains a quote still renders', async ({ page, request }) => {
   const today = new Date();
   const startDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
