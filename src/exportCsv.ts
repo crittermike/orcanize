@@ -1,16 +1,11 @@
-import { FR_ID, PTO_ID, UNAVAILABLE_ID } from './capacityShared.ts';
-import { addCalendarDays, milestoneLabel, projectLabel } from './milestones.ts';
+import { isSentinel, UNAVAILABLE_ID } from './capacityShared.ts';
+import { assignmentLabel } from './cellLabel.ts';
+import { addCalendarDays } from './milestones.ts';
 import { personLabel } from './personLabel.ts';
 import type { PlanState } from './types.ts';
 
 /* CSV (RFC 4180) export of the allocation grid: one row per person, one column
  * per chart week, each cell listing that person's assignments for the week. */
-
-const SENTINEL_LABELS: Record<string, string> = {
-  [PTO_ID]: 'PTO',
-  [FR_ID]: 'First responder',
-  [UNAVAILABLE_ID]: 'Unavailable',
-};
 
 /** Quote a field when needed. Text a spreadsheet would run as a formula gets a leading apostrophe. */
 export function csvField(value: string): string {
@@ -37,12 +32,12 @@ export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects'
   const projectsById = new Map(state.projects.map(p => [p.id, p]));
 
   const labelOf = (projectId: string, milestoneId?: string): string | null => {
-    if (Object.prototype.hasOwnProperty.call(SENTINEL_LABELS, projectId)) return SENTINEL_LABELS[projectId];
+    // Named as the chart's chips name them.
+    if (isSentinel(projectId)) return assignmentLabel({ id: projectId, name: '' });
     const project = projectsById.get(projectId);
     if (!project) return null;
-    const name = projectLabel(project);
     const milestone = milestoneId ? project.milestones?.find(m => m.id === milestoneId) : undefined;
-    return milestone ? `${name} · ${milestoneLabel(milestone)}` : name;
+    return assignmentLabel(project, milestone);
   };
 
   // Keyed by assignment slot, not label: distinct projects can share a name.
@@ -60,7 +55,7 @@ export function exportAllocationCsv(state: Pick<PlanState, 'people' | 'projects'
   const cellText = (key: string): string => {
     const slots = cells.get(key);
     if (!slots) return '';
-    if ([...slots.keys()].some(k => k.startsWith(`${UNAVAILABLE_ID}\u0000`))) return SENTINEL_LABELS[UNAVAILABLE_ID];
+    if ([...slots.keys()].some(k => k.startsWith(`${UNAVAILABLE_ID}\u0000`))) return assignmentLabel({ id: UNAVAILABLE_ID, name: '' });
     return [...slots.values()].join('; ');
   };
 
