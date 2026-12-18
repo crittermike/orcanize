@@ -59,7 +59,7 @@ import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { NEXT_QUARTER_TOO_LATE_MESSAGE, nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
-import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage } from './slugInput';
+import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
@@ -417,7 +417,7 @@ function UnlockPrompt({
           </svg>
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Password required</span>
         </div>
-        <h1 className="text-[18px] font-semibold text-ink-900">
+        <h1 className="text-[18px] font-semibold text-ink-900 [overflow-wrap:anywhere]">
           {name || slug}
         </h1>
         <p className="mt-1 text-[12.5px] text-ink-500">
@@ -541,6 +541,16 @@ function PlanView({
   const redoStackRef = useRef<UndoEntry[]>([]);
   const [undoLen, setUndoLen] = useState(0);
   const [redoLen, setRedoLen] = useState(0);
+  const toolbarUndoRef = useRef<HTMLButtonElement>(null);
+  const toolbarRedoRef = useRef<HTMLButtonElement>(null);
+  // A focused toolbar Undo / Redo that empties its stack is disabled, which drops focus to the
+  // page; focus moves to the other button instead.
+  const toolbarFocusAfterRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const target = toolbarFocusAfterRef.current;
+    toolbarFocusAfterRef.current = null;
+    if (target?.isConnected && !target.disabled) target.focus();
+  }, [undoLen, redoLen]);
   // Undo reverts only this tab's edits: local updates are recorded into the open entry
   // (the one started this tick, else the focused text field's), and undo/redo merge the
   // entry's change onto the current plan, so collaborators' edits made since are kept.
@@ -594,6 +604,7 @@ function PlanView({
       Object.assign(redoEntry, { before: next, after: s });
       return next;
     });
+    if (stack.length === 0 && document.activeElement === toolbarUndoRef.current) toolbarFocusAfterRef.current = toolbarRedoRef.current;
     setUndoLen(stack.length);
     setRedoLen(redoStackRef.current.length);
   }, [setPlanState]);
@@ -609,6 +620,7 @@ function PlanView({
       Object.assign(undoEntry, { before: s, after: next });
       return next;
     });
+    if (stack.length === 0 && document.activeElement === toolbarRedoRef.current) toolbarFocusAfterRef.current = toolbarUndoRef.current;
     setUndoLen(undoStackRef.current.length);
     setRedoLen(stack.length);
   }, [setPlanState]);
@@ -644,8 +656,6 @@ function PlanView({
     setNoticeStatus(prev => offline ? repeatSafeStatus(prev, OFFLINE_MESSAGE) : clearedStatus(prev, OFFLINE_MESSAGE));
   }, [offline]);
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
-  const toolbarUndoRef = useRef<HTMLButtonElement>(null);
-  const toolbarRedoRef = useRef<HTMLButtonElement>(null);
   // Where focus goes once the toast, and its focused Undo button, unmount.
   const toastFocusReturnRef = useRef<{ from: HTMLElement | null } | null>(null);
   const undoFromToast = (focusReturn?: { from: HTMLElement | null }) => {
@@ -1407,7 +1417,7 @@ function PlanView({
     let suggested = slug;
     for (;;) {
       const input = window.prompt(
-        "Change this plan's URL slug. Use lowercase letters, numbers, and hyphens (up to 80 characters):",
+        `Change this plan's URL slug. ${SLUG_RULE_MESSAGE}`,
         suggested,
       );
       if (input === null) return;
@@ -1415,7 +1425,7 @@ function PlanView({
       if (suggested === slug) return;
       const newSlug = parseSlugInput(input);
       if (newSlug === null) {
-        window.alert('Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+        window.alert(SLUG_RULE_MESSAGE);
         continue;
       }
       const reserved = reservedSlugMessage(newSlug);
@@ -1429,7 +1439,7 @@ function PlanView({
         if (result.error === 'missing') return;
         if (result.error === 'slug_exists' || result.error === 'invalid_slug') {
           window.alert(result.error === 'slug_exists' ? 'That URL is already in use.'
-            : 'Use lowercase letters, numbers, and hyphens, up to 80 characters.');
+            : SLUG_RULE_MESSAGE);
           continue;
         }
         window.alert(
@@ -1868,6 +1878,7 @@ function PlanView({
                   descopedEM={cap.descopedEM}
                   restoreInitiative={id => removeDescoped('restore', id)}
                   removeInitiative={id => removeDescoped('delete', id)}
+                  onEdit={editProject}
                 />
               )}
             </div>
@@ -2043,8 +2054,8 @@ const IconLink = () => iconSvg(<>
   <path d="M9.25 6.75a2.75 2.75 0 0 0-3.9 0l-2.1 2.1a2.75 2.75 0 0 0 3.9 3.9l.85-.85" />
 </>);
 const IconGear = () => iconSvg(<>
-  <circle cx="8" cy="8" r="2.25" />
-  <path d="M8 1.5v1.7M8 12.8v1.7M14.5 8h-1.7M3.2 8H1.5M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2M12.6 12.6l-1.2-1.2M4.6 4.6L3.4 3.4" />
+  <path d="M6.86 3.24L7.08 1.56L8.92 1.56L9.14 3.24L10.56 3.82L11.9 2.8L13.2 4.1L12.18 5.44L12.76 6.86L14.44 7.08L14.44 8.92L12.76 9.14L12.18 10.56L13.2 11.9L11.9 13.2L10.56 12.18L9.14 12.76L8.92 14.44L7.08 14.44L6.86 12.76L5.44 12.18L4.1 13.2L2.8 11.9L3.82 10.56L3.24 9.14L1.56 8.92L1.56 7.08L3.24 6.86L3.82 5.44L2.8 4.1L4.1 2.8L5.44 3.82z" />
+  <circle cx="8" cy="8" r="2" />
 </>);
 const IconAlert = () => iconSvg(<>
   <path d="M8 2.5L14.5 13.5h-13L8 2.5z" />
@@ -2289,13 +2300,14 @@ function PasswordDialog(props: {
         role="dialog"
         aria-modal="true"
         aria-labelledby="password-dialog-title"
+        aria-describedby={mode === 'change' ? undefined : 'password-dialog-desc'}
         tabIndex={-1}
         className="w-full max-w-sm rounded-2xl border border-ink-200 bg-white p-6 shadow-2xl shadow-backdrop/30 outline-none"
       >
         <form onSubmit={submit}>
         <h2 id="password-dialog-title" className="text-[16px] font-semibold text-ink-900">{title}</h2>
         {mode === 'set' && (
-          <p className="mt-1 text-[12.5px] text-ink-500">
+          <p id="password-dialog-desc" className="mt-1 text-[12.5px] text-ink-500">
             Anyone visiting this plan will need the password before they can view or edit it.
             <span className="mt-2 block rounded-md bg-amber-50 px-2.5 py-1.5 text-[11.5px] text-amber-800">
               ⚠ There is no recovery if forgotten — choose something memorable or save it somewhere safe.
@@ -2303,7 +2315,7 @@ function PasswordDialog(props: {
           </p>
         )}
         {mode === 'remove' && (
-          <p className="mt-1 text-[12.5px] text-ink-500">
+          <p id="password-dialog-desc" className="mt-1 text-[12.5px] text-ink-500">
             Anyone with the plan URL will be able to view and edit it again.
           </p>
         )}
@@ -5197,6 +5209,7 @@ function ProjectPicker(props: {
                 }`}
                 onClick={() => props.onPick(p.id, m.id)}
                 title={`${projectLabel(p)} · ${milestoneLabel(m)}`}
+                aria-label={`${projectLabel(p)} · ${milestoneLabel(m)}${m.releaseDate ? `, ships ${fmtReleaseDate(m.releaseDate)}` : ''}`}
               >
                 <span
                   className="palette-dot inline-block h-2 w-2 shrink-0 rotate-45 rounded-[1px] border border-black/10"
@@ -5224,6 +5237,7 @@ function ProjectPicker(props: {
             }`}
             onClick={() => props.onPick(opt.id)}
             title={opt.title}
+            aria-label={opt.name}
           >
             {opt.swatch}
             {opt.label}
@@ -5234,16 +5248,18 @@ function ProjectPicker(props: {
   );
 }
 
-const SENTINEL_PICKS: { id: ID; label: string; title: string; swatch: React.ReactNode }[] = [
+const SENTINEL_PICKS: { id: ID; label: string; name: string; title: string; swatch: React.ReactNode }[] = [
   {
     id: PTO_ID,
     label: 'PTO',
+    name: 'PTO (time off)',
     title: 'Mark this week as PTO (not a project)',
     swatch: <span className="inline-block h-3 w-3 rounded-full border border-ink-300/70 pattern-stripe-dense" aria-hidden />,
   },
   {
     id: FR_ID,
     label: 'FR',
+    name: 'First responder (FR)',
     title: 'Mark this week as first-responder (on-call) duty',
     swatch: (
       <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-amber-400/80 bg-amber-100 text-[7px] text-amber-700" aria-hidden>
@@ -5254,6 +5270,7 @@ const SENTINEL_PICKS: { id: ID; label: string; title: string; swatch: React.Reac
   {
     id: UNAVAILABLE_ID,
     label: 'N/A',
+    name: 'Not available (N/A)',
     title: 'Mark this person as not available this week',
     swatch: <span className="inline-block h-3 w-3 rounded-full border border-ink-400/70 bg-ink-300" aria-hidden />,
   },

@@ -934,13 +934,13 @@ function InitiativeRow({
   let emBadgeTitle = 'Click to set estimate';
   if (est != null) {
     emBadgeText = plannedEM > 0.01 ? `${fmtNum(plannedEM)} / ${fmtNum(est)}` : fmtNum(est);
-    emBadgeClass = 'border-ink-200 bg-white text-ink-800 font-semibold';
+    emBadgeClass = 'border-ink-200 dark:border-ink-400 dark:hover:border-ink-500 bg-white text-ink-800 font-semibold';
     if (plannedEM > est + 0.01) emBadgeClass = 'border-rose-200 bg-rose-50 text-rose-700 font-semibold';
     else if (Math.abs(plannedEM - est) <= 0.01 && plannedEM > 0) emBadgeClass = 'border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold';
     emBadgeTitle = `Estimated ${fmtNum(est)} EM · planned ${fmtNum(plannedEM)} EM — click to edit`;
   } else if (plannedEM > 0.01) {
     emBadgeText = `${fmtNum(plannedEM)} / —`;
-    emBadgeClass = 'border-ink-200 bg-white text-ink-600';
+    emBadgeClass = 'border-ink-200 dark:border-ink-400 dark:hover:border-ink-500 bg-white text-ink-600';
     emBadgeTitle = `Planned ${fmtNum(plannedEM)} EM, no estimate — click to set`;
   }
 
@@ -1166,12 +1166,15 @@ export function DescopedDrawer({
   descopedEM,
   restoreInitiative,
   removeInitiative,
+  onEdit,
 }: {
   descoped: Project[];
   /** From `deriveCapacity`'s `descopedEM`. */
   descopedEM: number;
   restoreInitiative: (id: ID) => void;
   removeInitiative: (id: ID) => void;
+  /** Opens the project editor for a descoped project. */
+  onEdit: (id: ID) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -1201,18 +1204,25 @@ export function DescopedDrawer({
                 style={fillVars(p.color)}
                 aria-hidden
               />
-              <span className="flex min-w-0 flex-1 items-baseline gap-2" title={descopedTitle(p)}>
+              <button
+                type="button"
+                onClick={() => onEdit(p.id)}
+                data-edit-descoped
+                title={descopedTitle(p)}
+                aria-label={`${projectLabel(p)}, descoped`}
+                className="flex min-w-0 flex-1 items-baseline gap-2 rounded text-left"
+              >
                 <span className="min-w-0 truncate text-[13px] text-ink-600 line-through">{projectLabel(p)}</span>
                 {p.estimateEM != null && (
                   <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM)} EM</span>
                 )}
-              </span>
+              </button>
               <button
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
                 data-restore-descoped
                 aria-label={`Restore ${projectLabel(p)}`}
-                className="print:hidden inline-flex h-6 items-center rounded border border-ink-200 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 dark:hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                className="print:hidden inline-flex h-6 items-center rounded border border-ink-200 dark:border-ink-400 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 dark:hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
               >
                 ↩ Restore
               </button>

@@ -220,8 +220,10 @@ body {
 .palette-dot {
   background-color: var(--cc, #888);
 }
+@media screen {
 .dark .palette-dot {
   background-color: var(--cc-dark, #334155);
+}
 }
 
 /* Solid project color fills (capacity bar segments, Projects table chips):

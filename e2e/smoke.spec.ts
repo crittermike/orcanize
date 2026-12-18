@@ -1856,6 +1856,41 @@ test('the project picker and chip milestone menu show a ship date in another yea
   await check();
 });
 
+test('the project picker names milestone rows with their project and the PTO / FR / N/A buttons in full, in both orientations', async ({ page, request }) => {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const year = new Date().getFullYear();
+  const state = {
+    title: 'Picker names',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'a', name: 'Alpha', color: 'blue', milestones: [{ id: 'm1', name: 'M1', releaseDate: `${year}-12-23` }] },
+      { id: 'b', name: 'Beta', color: 'green', milestones: [{ id: 'm2', name: 'M1', releaseDate: `${year}-12-23` }, { id: 'm3', name: 'M2' }] },
+    ],
+    iterations: [{ id: 'i1', startDate }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Picker names', state } })).json();
+  await page.goto(`/${slug}`);
+  const filter = page.getByRole('textbox', { name: 'Filter projects' });
+  const picker = page.locator('div.fixed', { has: filter });
+  for (const transposed of [false, true]) {
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await page.locator('td[data-cell][data-pid="p1"][data-wid="i1:0"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(filter).toBeVisible();
+    for (const name of ['Alpha · M1, ships Dec 23', 'Beta · M1, ships Dec 23', 'Beta · M2', 'PTO (time off)', 'First responder (FR)', 'Not available (N/A)']) {
+      await expect(picker.getByRole('button', { name, exact: true })).toHaveCount(1);
+    }
+    await expect(picker.getByRole('button', { name: 'Alpha · M1, ships Dec 23', exact: true })).toHaveText(/^M1Dec 23$/);
+    await expect(picker.getByRole('button', { name: 'First responder (FR)', exact: true })).toHaveText(/FR$/);
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeHidden();
+  }
+});
+
 for (const dark of [false, true]) {
   test(`project color dots and milestone marks use the chips' ${dark ? 'dark' : 'light'} mode color`, async ({ page, request }) => {
     const monday = new Date();
@@ -2782,6 +2817,19 @@ test('the tab title names an untitled plan, the unlock screen and Plan not found
   await expect(page).toHaveTitle('Plan not found — Orcanize');
 });
 
+test('a long unbroken plan name wraps inside the unlock card on a phone', async ({ page, request }) => {
+  const name = 'Supercalifragilisticexpialidocious_Quarterly_Allocation_Planning_2027';
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } });
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto(`/${slug}`);
+  const heading = page.getByRole('heading', { level: 1, name });
+  await expect(heading).toBeVisible();
+  const box = await heading.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Flaky' } })).json();
 
@@ -3210,6 +3258,52 @@ test('form field borders are visible in dark mode', async ({ page, request }) =>
   const name = page.getByRole('textbox').first();
   await expect(name).toBeVisible();
   await expect.poll(async () => (await name.evaluate(borderContrast)).ratio).toBeGreaterThanOrEqual(3);
+});
+
+test('the neutral estimate badges and the Restore button show their outline in dark mode', async ({ page, request }) => {
+  const state = {
+    title: 'Badge borders',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'est', name: 'Estimated', color: 'blue', estimateEM: 2 },
+      { id: 'planned', name: 'Planned', color: 'green' },
+      { id: 'gone', name: 'Gone', color: 'red', descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'planned' }],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Badge borders', state } })).json();
+  await page.addInitScript(() => localStorage.setItem('gantt-maker-dark-v1', '1'));
+  const borderContrast = (el: Element) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const lum = (c: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const s = getComputedStyle(el);
+    const [hi, lo] = [lum(s.borderTopColor), lum(s.backgroundColor)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  await page.goto(`/${slug}`);
+  const estimated = page.getByRole('button', { name: /EM: estimate for Estimated,/ });
+  const plannedOnly = page.getByRole('button', { name: /EM: no estimate for Planned,/ });
+  const restore = page.getByRole('button', { name: 'Restore Gone' });
+  for (const el of [estimated, plannedOnly]) {
+    await expect(el).toBeVisible();
+    await expect.poll(() => el.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
+    await el.hover();
+    await expect.poll(() => el.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
+  }
+  if (!(await restore.isVisible())) await page.getByRole('button', { name: /Descoped/ }).first().click();
+  await expect(restore).toBeVisible();
+  await expect.poll(() => restore.evaluate(borderContrast)).toBeGreaterThanOrEqual(3);
 });
 
 for (const dark of [false, true]) {
@@ -3963,6 +4057,45 @@ test('restoring or deleting a descoped project keeps keyboard focus', async ({ p
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-descoped-drawer]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add project', exact: true })).toBeFocused();
+});
+
+test('a descoped project opens the project editor from the Descoped drawer', async ({ page, request }) => {
+  const state = {
+    title: 'Descoped edit',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [
+      { id: 'x', name: 'Exports', color: 'blue', priority: 1 },
+      { id: 'y', name: 'Imports', color: 'green', priority: 2, estimateEM: 3, descoped: true },
+    ],
+    iterations: [{ id: 'i1', startDate: '2026-01-05' }],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped edit', state } })).json();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: /^Descoped/ }).click();
+  const name = page.getByRole('button', { name: 'Imports, descoped', exact: true });
+  await expect(name).toHaveAttribute('title', 'Imports — 3 EM');
+
+  await name.click();
+  await expect(page).toHaveURL(new RegExp(`/${slug}/p/y$`));
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('Imports');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(name).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/${slug}/p/y$`));
+  await page.keyboard.press('Escape');
+  await expect(name).toBeFocused();
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(name).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Restore Imports', exact: true })).toBeFocused();
 });
 
 test('restoring a descoped project shows an undo toast', async ({ page, request }) => {
@@ -4873,6 +5006,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Set password' }).click();
   const set = page.getByRole('dialog', { name: 'Set a password' });
+  await expect(set).toHaveAccessibleDescription(/Anyone visiting this plan will need the password.*There is no recovery if forgotten/);
   await set.getByLabel('New password', { exact: true }).fill('hunter2');
   await set.getByLabel('Confirm new password', { exact: true }).fill('hunter2');
   await set.getByRole('button', { name: 'Set password' }).click();
@@ -4884,6 +5018,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   const locked = page.getByTitle('Password-protected — click to change or remove');
   await locked.click();
   const change = page.getByRole('dialog', { name: 'Change password' });
+  await expect(change).not.toHaveAttribute('aria-describedby');
   await change.getByRole('button', { name: 'Cancel' }).click();
   await expect(change).toHaveCount(0);
   await expect(pill).toHaveCount(0);
@@ -4900,6 +5035,7 @@ test('setting, changing and removing a password confirms it, while Cancel does n
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Remove password' }).click();
   const remove = page.getByRole('dialog', { name: 'Remove password' });
+  await expect(remove).toHaveAccessibleDescription('Anyone with the plan URL will be able to view and edit it again.');
   await remove.getByLabel('Current password', { exact: true }).fill('hunter3');
   await remove.getByRole('button', { name: 'Remove password' }).click();
   await expect(status).toHaveText('Password removed');
@@ -6088,6 +6224,29 @@ test("the undo toast's Undo keeps keyboard focus on the page", async ({ page, re
   await expect(toolbarUndo).toBeFocused();
 });
 
+test('toolbar Undo and Redo keep keyboard focus when their stack runs out', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Toolbar focus' } })).json();
+  await page.goto(`/${slug}`);
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  await expect(names.first()).toHaveValue('Person 1');
+  const count = await names.count();
+  const toolbarUndo = page.getByRole('banner').getByRole('button', { name: 'Undo', exact: true });
+  const toolbarRedo = page.getByRole('banner').getByRole('button', { name: 'Redo', exact: true });
+
+  await page.getByRole('button', { name: 'Add person' }).first().click();
+  await expect(names).toHaveCount(count + 1);
+  await toolbarUndo.focus();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(count);
+  await expect(toolbarUndo).toBeDisabled();
+  await expect(toolbarRedo).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveCount(count + 1);
+  await expect(toolbarRedo).toBeDisabled();
+  await expect(toolbarUndo).toBeFocused();
+});
+
 test('first responder work in a collapsed iteration uses the dark mode amber', async ({ page, request }) => {
   // A past iteration renders collapsed.
   const state = {
@@ -6851,8 +7010,9 @@ for (const transposed of [false, true]) {
     // Light colors, even though dark mode is on.
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-white').trim())).toBe('#fff');
-    // Capacity bar segments and Projects table chips print in their light project color, not the dark-mode tint.
-    const fills = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.palette-fill')].map(el => {
+    // Capacity bar segments, Projects table chips and the Descoped drawer's dots print in their light project
+    // color, not the dark-mode tint.
+    const fills = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.palette-fill, .palette-dot')].map(el => {
       const probe = document.createElement('span');
       probe.style.backgroundColor = el.style.getPropertyValue('--cc');
       document.body.append(probe);
@@ -6861,6 +7021,7 @@ for (const transposed of [false, true]) {
       return { light, actual: getComputedStyle(el).backgroundColor };
     }));
     expect(fills.length).toBeGreaterThan(0);
+    expect(await page.locator('[data-descoped-drawer] .palette-dot').count()).toBeGreaterThan(0);
     for (const { light, actual } of fills) expect(actual).toBe(light);
 
     // Interactive-only controls are hidden.
