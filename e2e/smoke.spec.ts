@@ -4170,6 +4170,45 @@ test('projects table cells open the editor focused on their field', async ({ pag
   await opensFocused(charlie.getByRole('button', { name: 'Charlie', exact: true }), dialog.locator('input[placeholder="Untitled project"]'));
 });
 
+test('the project editor opens with its header in view on a phone, even with milestones', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = {
+    title: 'Phone editor',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue', priority: 1, driId: null,
+      milestones: Array.from({ length: 5 }, (_, i) => ({ id: `m${i}`, name: `M${i + 1}` })),
+    }],
+    iterations: [],
+    assignments: [],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Phone editor', state } })).json();
+  await page.goto(`/${slug}`);
+
+  const dialog = page.getByRole('dialog');
+  const row = page.locator('tr', { hasText: 'Exports' });
+  const opensAtTop = async (cell: Locator, field: Locator) => {
+    await cell.click();
+    await expect(field).toBeFocused();
+    // Let the pop-in animation finish.
+    await dialog.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    expect(await dialog.evaluate(el => el.scrollHeight > innerHeight)).toBe(true);
+    // The overlay's py-12 padding: not scrolled past the header.
+    expect(Math.round((await dialog.boundingBox())!.y)).toBe(48);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  };
+  await opensAtTop(row.getByRole('button', { name: 'Exports', exact: true }), dialog.locator('input[placeholder="Untitled project"]'));
+  await opensAtTop(row.getByRole('button', { name: 'DRI for Exports: none', exact: true }), dialog.getByRole('combobox', { name: 'DRI' }));
+  await opensAtTop(row.getByRole('button', { name: /^— EM: no estimate for Exports/ }), dialog.getByRole('button', { name: '0.5 EM', exact: true }));
+
+  // A field below the fold is still scrolled into view once the editor has opened.
+  await row.getByRole('button', { name: 'Notes for Exports: none', exact: true }).click();
+  const notes = dialog.getByRole('textbox', { name: 'Notes' });
+  await expect(notes).toBeFocused();
+  await expect(notes).toBeInViewport({ ratio: 1 });
+});
+
 test('restoring or deleting a descoped project keeps keyboard focus', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Descoped focus' } })).json();
   const { state } = await (await request.get(`/api/plans/${slug}`)).json();

@@ -11,7 +11,9 @@ export function useModalFocus(ref: RefObject<HTMLElement | null>, active = true)
     const dialog = ref.current;
     if (!dialog) return;
     const previous = document.activeElement as HTMLElement | null;
-    if (!dialog.contains(document.activeElement)) dialog.focus();
+    // preventScroll: Chrome scrolls a dialog taller than the window (e.g. the
+    // project editor with milestones on a phone) past its header to focus it.
+    if (!dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
