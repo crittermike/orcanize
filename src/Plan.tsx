@@ -3273,7 +3273,7 @@ function CollapsedIterationCell(props: {
   const summary = props.assignments;
   const entries = summary.map(s => {
     const project = lookupProject(props.projectsById, s.projectId);
-    const name = project ? projectLabel(project) : 'Unknown';
+    const name = project ? assignmentLabel(project) : 'Unknown';
     const milestones = s.milestoneIds
       .map(id => milestoneOf(project, id))
       .filter((m): m is Milestone => !!m)
