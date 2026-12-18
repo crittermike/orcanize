@@ -4719,6 +4719,16 @@ test('quarter setup keeps each buffer\'s "%" on the same line as its input', asy
     const signBox = (await sign.boundingBox())!;
     expect(signBox.y, `at ${width}px`).toBeLessThan(box.y + box.height);
     expect(signBox.x, `at ${width}px`).toBeGreaterThanOrEqual(box.x + box.width);
+    for (const value of ['12.5', '100', '33.33']) {
+      await input.fill(value);
+      await input.blur();
+      const { client, scroll } = await input.evaluate(el => ({ client: el.clientWidth, scroll: el.scrollWidth }));
+      expect(scroll, `${value} at ${width}px`).toBeLessThanOrEqual(client);
+    }
+    const fitted = (await input.boundingBox())!;
+    const fittedSign = (await sign.boundingBox())!;
+    expect(fittedSign.y, `at ${width}px`).toBeLessThan(fitted.y + fitted.height);
+    expect(fittedSign.x + fittedSign.width, `at ${width}px`).toBeLessThanOrEqual((await dialog.boundingBox())!.x + (await dialog.boundingBox())!.width);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect.poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.quarter?.buffers?.length ?? 0).toBe(1);
   }
