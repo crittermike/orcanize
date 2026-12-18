@@ -657,9 +657,9 @@ export function QuarterModal({
                     })}
                     <tr className="bg-ink-50/60 text-[12px]">
                       <td className="px-1 py-1.5 sm:px-3 text-right font-semibold text-ink-600">Subtotal remaining</td>
-                      <td className={`px-1 py-1.5 sm:px-3 text-right font-semibold tabular-nums ${warnings.buffers ? 'text-amber-700' : 'text-ink-900'}`}>{fmtNum(remainingPct)}%</td>
+                      <td className={`px-1 py-1.5 sm:px-3 text-right font-semibold tabular-nums ${warnings.buffers ? 'text-amber-700' : 'text-ink-900'}`}>{fmtNum(remainingPct, 2)}%</td>
                       <td className={`px-1 py-1.5 sm:px-3 text-[11px] ${warnings.buffers ? 'text-amber-700' : 'text-ink-500'}`}>
-                        {fmtNum(bufferPctSum)}% subtracted
+                        {fmtNum(bufferPctSum, 2)}% subtracted
                         {warnings.buffers && <span className="block font-medium">{warnings.buffers}</span>}
                       </td>
                       <td />
@@ -684,7 +684,7 @@ export function QuarterModal({
                   )}{' '}
                   = <span className={`tabular-nums${warnings.firstResponder ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(minusFR, 2)}</span> person-wk
                   {bufferPctSum > 0 && (
-                    <> × <span className={`tabular-nums${warnings.buffers ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(remainingPct)}%</span></>
+                    <> × <span className={`tabular-nums${warnings.buffers ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(remainingPct, 2)}%</span></>
                   )}{' '}
                   ÷ <span className="tabular-nums">{quarter.weeksPerEM}</span> wk/EM
                 </div>

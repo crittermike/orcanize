@@ -64,7 +64,7 @@ export function exportPlanMarkdown(
       const names = bufferRowNames(quarter.buffers);
       quarter.buffers.forEach((b, i) => {
         const note = b.note?.trim() ? ` — ${b.note.trim()}` : '';
-        lines.push(`  - ${escapeMdText(names[i])}: ${fmtNum(b.pct)}%${note}`);
+        lines.push(`  - ${escapeMdText(names[i])}: ${fmtNum(b.pct, 2)}%${note}`);
       });
     }
     lines.push('');
