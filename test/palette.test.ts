@@ -27,6 +27,24 @@ test('inkFor uses black on a mid-tone custom color where neither ink reaches 4.5
   assert.equal(inkFor('#ef4444'), '#000000');
 });
 
+test('inkFor composites a translucent custom color on the white surface', () => {
+  assert.equal(inkFor('rgba(0,0,0,0.1)'), '#1e293b');
+  assert.equal(inkFor('#0000001a'), '#1e293b');
+  assert.equal(inkFor('rgba(0, 0, 0, 0.9)'), '#f1f5f9');
+});
+
+test('darkInkFor composites a translucent custom color on the dark surface', () => {
+  assert.equal(darkInkFor('rgba(255,255,255,0.1)'), '#f1f5f9');
+  assert.equal(darkInkFor('rgba(0,0,0,0.1)'), '#f1f5f9');
+});
+
+test('fillVars darkens over-capacity stripes under light ink', () => {
+  const vars = fillVars('#1e40af');
+  assert.equal(vars['--cc-ink'], '#f1f5f9');
+  assert.equal(vars['--cc-stripe'], 'rgb(0 0 0 / 0.3)');
+  assert.equal(vars['--cc-dark-stripe'], 'rgb(0 0 0 / 0.3)');
+});
+
 test('inkFor keeps dark text on a custom color it cannot parse', () => {
   assert.equal(inkFor('navy'), '#1e293b');
 });
@@ -61,6 +79,8 @@ test('fillVars pairs a palette color with its dark chart color and light ink', (
     '--cc-ink': '#7f1d1d',
     '--cc-dark': '#7f1d1d',
     '--cc-dark-ink': '#f1f5f9',
+    '--cc-stripe': 'rgb(255 255 255 / 0.6)',
+    '--cc-dark-stripe': 'rgb(0 0 0 / 0.3)',
   });
 });
 
@@ -70,6 +90,8 @@ test('fillVars keeps a custom color and its ink in dark mode', () => {
     '--cc-ink': '#1e293b',
     '--cc-dark': '#ffeeaa',
     '--cc-dark-ink': '#1e293b',
+    '--cc-stripe': 'rgb(255 255 255 / 0.6)',
+    '--cc-dark-stripe': 'rgb(255 255 255 / 0.6)',
   });
 });
 

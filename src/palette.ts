@@ -24,11 +24,11 @@ export function colorName(bg: string): string {
 
 /** Text color on a project color in light mode: the palette's paired ink for
  *  a palette color; for a custom hex or rgb() color, whichever of dark or light
- *  ink contrasts more (`contrastInk`); `#1e293b` for anything else (e.g. color
- *  names). */
+ *  ink contrasts more (`contrastInk`, a translucent color composited on the
+ *  white light-mode surface); `#1e293b` for anything else (e.g. color names). */
 export function inkFor(bg: string): string {
   const m = PALETTE.find(p => p.bg.toLowerCase() === bg.toLowerCase());
-  return m ? m.ink : (contrastInk(bg) ?? DARK_TEXT);
+  return m ? m.ink : (contrastInk(bg, LIGHT_SURFACE) ?? DARK_TEXT);
 }
 
 /** Look up the dark-mode equivalent for a chip color; falls back to the
@@ -43,29 +43,43 @@ export const DARK_INK = '#f1f5f9';
 
 const DARK_TEXT = '#1e293b';
 
+/** The page surfaces a project color is drawn on (`--surface` in styles.css),
+ *  under which a translucent custom color is composited. */
+const LIGHT_SURFACE = [1, 1, 1];
+const DARK_SURFACE = [0x1e / 255, 0x29 / 255, 0x3b / 255];
+
+/** A color's red, green, blue and alpha, each 0–1, or `null` if it isn't a
+ *  hex or rgb() color. */
 function channels(color: string): number[] | null {
   const c = color.trim();
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(c);
   if (hex) {
     const h = hex[1].length <= 4 ? hex[1].replace(/./g, d => d + d) : hex[1];
-    return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+    const out = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+    return [...out, h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1];
   }
   const rgb = /^rgba?\(\s*([^)]*)\)$/i.exec(c);
   if (!rgb) return null;
-  const parts = rgb[1].split(/\s*[,/]\s*|\s+/).slice(0, 3);
-  if (parts.length < 3) return null;
-  const out = parts.map(v => {
+  const parts = rgb[1].split(/\s*[,/]\s*|\s+/);
+  if (parts.length < 3 || parts.length > 4) return null;
+  const out = parts.map((v, i) => {
     const m = /^(\d*\.?\d+)(%?)$/.exec(v);
     if (!m) return NaN;
-    return Math.min(1, Number(m[1]) / (m[2] ? 100 : 255));
+    return Math.min(1, Number(m[1]) / (m[2] ? 100 : i === 3 ? 1 : 255));
   });
-  return out.some(Number.isNaN) ? null : out;
+  if (out.some(Number.isNaN)) return null;
+  return out.length === 3 ? [...out, 1] : out;
 }
 
-function luminance(color: string): number | null {
+/** Relative luminance of a color as drawn on `surface` (its alpha composited
+ *  over that surface's red, green and blue). */
+function luminance(color: string, surface: number[] = LIGHT_SURFACE): number | null {
   const ch = channels(color);
   if (!ch) return null;
-  const [r, g, b] = ch.map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const a = ch[3];
+  const [r, g, b] = ch.slice(0, 3)
+    .map((c, i) => c * a + surface[i] * (1 - a))
+    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
@@ -73,11 +87,11 @@ function contrast(a: number, b: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-/** For a custom hex or rgb() color (alpha ignored): whichever of the dark or
- *  light ink contrasts more with it, or black or white when neither reaches
+/** For a custom hex or rgb() color drawn on `surface`: whichever of the dark
+ *  or light ink contrasts more with it, or black or white when neither reaches
  *  4.5:1; `null` when the color can't be parsed. */
-function contrastInk(bg: string): string | null {
-  const l = luminance(bg);
+function contrastInk(bg: string, surface: number[]): string | null {
+  const l = luminance(bg, surface);
   if (l === null) return null;
   const dark = contrast(l, luminance(DARK_TEXT)!);
   const light = contrast(l, luminance(DARK_INK)!);
@@ -87,23 +101,37 @@ function contrastInk(bg: string): string | null {
 }
 
 /** Text color on a project color's dark-mode background (`darkBgFor`): light
- *  for palette colors; a custom color keeps itself in dark mode, so it gets the
- *  same ink as in light mode (`inkFor`). */
+ *  for palette colors; a custom color keeps itself in dark mode, so it gets
+ *  whichever ink contrasts more, like `inkFor`, with a translucent color
+ *  composited on the dark-mode surface instead. */
 export function darkInkFor(bg: string): string {
   if (PALETTE.some(p => p.bg.toLowerCase() === bg.toLowerCase())) return DARK_INK;
-  return inkFor(bg);
+  return contrastInk(bg, DARK_SURFACE) ?? DARK_TEXT;
+}
+
+/** The over-capacity stripe tint for `.palette-fill-over` under `ink`:
+ *  darkening stripes under light text, lightening ones under dark text, so the
+ *  stripes never lower the text's contrast. */
+function stripeFor(ink: string): string {
+  const l = luminance(ink);
+  return l !== null && l > 0.5 ? 'rgb(0 0 0 / 0.3)' : 'rgb(255 255 255 / 0.6)';
 }
 
 /** CSS variables for `.palette-fill`: a project color's background and ink in
  *  light mode (`--cc`, `--cc-ink`) and dark mode (`--cc-dark`, `--cc-dark-ink`),
- *  matching the chart chips' dark colors. A custom color keeps itself and its
- *  ink in dark mode, since light text may not be readable on it. */
+ *  matching the chart chips' dark colors, plus `.palette-fill-over`'s stripe
+ *  tint for each (`--cc-stripe`, `--cc-dark-stripe`). A custom color keeps
+ *  itself in dark mode, with its own contrasting ink. */
 export function fillVars(bg: string): Record<string, string> {
+  const ink = inkFor(bg);
+  const darkInk = darkInkFor(bg);
   return {
     '--cc': bg,
-    '--cc-ink': inkFor(bg),
+    '--cc-ink': ink,
     '--cc-dark': darkBgFor(bg),
-    '--cc-dark-ink': darkInkFor(bg),
+    '--cc-dark-ink': darkInk,
+    '--cc-stripe': stripeFor(ink),
+    '--cc-dark-stripe': stripeFor(darkInk),
   };
 }
 
