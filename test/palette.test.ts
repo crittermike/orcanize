@@ -78,6 +78,12 @@ test('darkInkFor reads #rgba, #rrggbbaa and rgb() colors', () => {
   assert.equal(darkInkFor('rgb(1, 2, 3)'), '#f1f5f9');
 });
 
+test('darkInkFor uses black or white on a mid-tone custom color', () => {
+  assert.equal(darkInkFor('#808080'), '#000000');
+  assert.equal(darkInkFor('#727272'), '#ffffff');
+  assert.equal(darkInkFor('#6f6f6f'), '#f1f5f9');
+});
+
 test('darkInkFor falls back to inkFor for a custom color it cannot parse', () => {
   assert.equal(darkInkFor('white'), '#1e293b');
   assert.equal(darkInkFor('rgb(nope)'), '#1e293b');

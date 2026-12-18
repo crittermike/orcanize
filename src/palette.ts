@@ -73,13 +73,17 @@ function contrast(a: number, b: number): number {
 /** Text color on a project color's dark-mode background (`darkBgFor`): light
  *  for palette colors; for a custom hex or rgb() color (alpha ignored),
  *  whichever of the light or dark ink contrasts more with it, so a light custom
- *  color gets dark text. Other custom values (e.g. color names) get `inkFor`'s
- *  dark text, as in light mode. */
+ *  color gets dark text, or black or white when neither reaches 4.5:1. Other
+ *  custom values (e.g. color names) get `inkFor`'s dark text, as in light mode. */
 export function darkInkFor(bg: string): string {
   if (PALETTE.some(p => p.bg.toLowerCase() === bg.toLowerCase())) return DARK_INK;
   const l = luminance(bg);
   if (l === null) return inkFor(bg);
-  return contrast(l, luminance(DARK_TEXT)!) > contrast(l, luminance(DARK_INK)!) ? DARK_TEXT : DARK_INK;
+  const dark = contrast(l, luminance(DARK_TEXT)!);
+  const light = contrast(l, luminance(DARK_INK)!);
+  if (Math.max(dark, light) >= 4.5) return dark > light ? DARK_TEXT : DARK_INK;
+  // Mid-tones (e.g. #808080) reach 4.5:1 only with pure black or white.
+  return contrast(l, 0) > contrast(l, 1) ? '#000000' : '#ffffff';
 }
 
 /** CSS variables for `.palette-fill`: a project color's background and ink in
