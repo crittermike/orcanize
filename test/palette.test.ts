@@ -114,6 +114,13 @@ test('darkInkFor reads #rgba, #rrggbbaa and rgb() colors', () => {
   assert.equal(darkInkFor('rgb(1, 2, 3)'), '#f1f5f9');
 });
 
+test('ink helpers read rgb() and rgba() with spaces before the closing parenthesis', () => {
+  assert.equal(inkFor('rgb(15, 118, 110 )'), '#f1f5f9');
+  assert.equal(darkInkFor('rgb(15, 118, 110 )'), '#f1f5f9');
+  assert.equal(inkFor('rgba( 0, 0, 0, 0.1 )'), '#1e293b');
+  assert.equal(darkInkFor('rgba(0 0 0 / 0.1  )'), '#f1f5f9');
+});
+
 test('darkInkFor uses black or white on a mid-tone custom color', () => {
   assert.equal(darkInkFor('#808080'), '#000000');
   assert.equal(darkInkFor('#727272'), '#ffffff');

@@ -60,7 +60,7 @@ function channels(color: string): number[] | null {
   }
   const rgb = /^rgba?\(\s*([^)]*)\)$/i.exec(c);
   if (!rgb) return null;
-  const parts = rgb[1].split(/\s*[,/]\s*|\s+/);
+  const parts = rgb[1].trim().split(/\s*[,/]\s*|\s+/);
   if (parts.length < 3 || parts.length > 4) return null;
   const out = parts.map((v, i) => {
     const m = /^(\d*\.?\d+)(%?)$/.exec(v);
