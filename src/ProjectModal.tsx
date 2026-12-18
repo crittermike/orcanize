@@ -15,6 +15,7 @@ import { placePopover } from './popoverPosition';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { isImeEnter, isPlainEscape } from './ime';
 import { fmtReleaseDate } from './releaseDate';
+import { fmtNum } from './capacityShared';
 
 /** Chip-style EM values offered in the picker. */
 export const EM_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
@@ -199,10 +200,12 @@ function EmPicker({
   value,
   onChange,
   labelledBy,
+  groupRef,
 }: {
   value: number | undefined;
   onChange: (n: number | undefined) => void;
   labelledBy?: string;
+  groupRef?: React.Ref<HTMLDivElement>;
 }) {
   const [customStr, setCustomStr] = useState<string>(() => customEmText(value, EM_CHIPS));
   const customRef = useRef<HTMLInputElement>(null);
@@ -225,7 +228,7 @@ function EmPicker({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div role="group" aria-labelledby={labelledBy} className="flex flex-wrap items-center gap-1">
+      <div ref={groupRef} role="group" aria-labelledby={labelledBy} className="flex flex-wrap items-center gap-1">
         {EM_CHIPS.map(v => (
           <button
             key={v}
@@ -261,7 +264,7 @@ function EmPicker({
           aria-label="Custom estimate in EM"
           title="Custom EM value (e.g. 6, 7.5)"
           className={
-            'ml-0.5 h-7 w-[60px] rounded border px-2 text-right text-[12px] font-semibold tabular-nums outline-none transition placeholder:text-ink-500 focus:border-brand-400 focus:ring-2 focus:ring-brand-200 ' +
+            'ml-0.5 h-7 w-[76px] rounded border px-2 text-right text-[12px] font-semibold tabular-nums outline-none transition placeholder:text-ink-500 focus:border-brand-400 focus:ring-2 focus:ring-brand-200 ' +
             (customStr !== ''
               ? 'border-brand-600 bg-brand-50 text-brand-700'
               : 'border-ink-200 bg-white text-ink-700 hover:border-ink-400')
@@ -351,7 +354,7 @@ function MilestonesSection(props: {
                     : m.github ? `${m.name} (synced from GitHub)` : m.name || undefined}
                   placeholder="Milestone name"
                   aria-label={`Name of milestone ${i + 1}`}
-                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'bg-ink-50 ' : '') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-800 outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
+                  className={(m.goneFromGitHub ? 'line-through decoration-amber-500 !border-amber-300 !bg-amber-50 ' : '') + (m.github && !m.goneFromGitHub ? 'cursor-default bg-ink-50 ' : 'bg-white hover:border-ink-300 ') + "h-8 min-w-0 grow shrink basis-[calc(100%-1rem)] sm:basis-0 rounded-md border border-ink-200 px-2.5 text-[12.5px] text-ink-800 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"}
                 />
                 <div className="ml-4 w-[124px] shrink-0 sm:ml-0">
                   <ReleaseDatePicker
@@ -422,8 +425,13 @@ function MilestonesSection(props: {
 /* ProjectEditModal                                              */
 /* ============================================================ */
 
+/** A field the editor can open focused on, instead of the name. */
+export type ProjectEditField = 'dri' | 'estimate' | 'notes';
+
 export function ProjectEditModal(props: {
   project: Project;
+  /** Focus this field on open (e.g. the projects table cell that opened it); the name otherwise. */
+  initialField?: ProjectEditField;
   people: Person[];
   /** Planned engineering-months, from `deriveCapacity`'s `plannedEMByProject`. */
   plannedEM: number;
@@ -452,11 +460,28 @@ export function ProjectEditModal(props: {
   const [colorRect, setColorRect] = useState<DOMRect | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const estimateRef = useRef<HTMLDivElement>(null);
+  const driRef = useRef<HTMLSelectElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
   useModalFocus(dialogRef);
   // Focus the name with the caret at its start, so a long name reads from
   // its first word instead of opening scrolled to its end. A passive effect
   // after useModalFocus, so the focus trap records the opener to return to.
   useEffect(() => {
+    const field = props.initialField;
+    if (field) {
+      const group = estimateRef.current;
+      const target: HTMLElement | null | undefined =
+        field === 'dri' ? driRef.current
+        : field === 'notes' ? notesRef.current
+        : group?.querySelector<HTMLElement>('button[aria-pressed="true"]')
+          ?? (project.estimateEM != null ? group?.querySelector<HTMLElement>('input') : null)
+          ?? group?.querySelector<HTMLElement>('button');
+      if (target) {
+        target.focus();
+        return;
+      }
+    }
     const input = nameRef.current;
     if (!input) return;
     input.focus();
@@ -497,9 +522,9 @@ export function ProjectEditModal(props: {
   const ink = inkFor(project.color);
   const est = project.estimateEM;
   let badgeClass = 'bg-ink-100 text-ink-600 border-ink-200';
-  let badgeText = fmtWk(plannedEM);
+  let badgeText = fmtNum(plannedEM, 2);
   if (est != null && est > 0) {
-    badgeText = `${fmtWk(plannedEM)} / ${fmtWk(est)}`;
+    badgeText = `${fmtNum(plannedEM, 2)} / ${fmtNum(est, 2)}`;
     if (plannedEM > est + 0.01) badgeClass = 'bg-rose-50 text-rose-700 border-rose-200 font-semibold';
     else if (Math.abs(plannedEM - est) <= 0.01) badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold';
     else badgeClass = 'bg-ink-100 text-ink-700 border-ink-200';
@@ -608,7 +633,7 @@ export function ProjectEditModal(props: {
                 <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Planned</span>
                 <span
                   className={'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-[2px] text-[11.5px] tabular-nums ' + badgeClass}
-                  title={est != null && est > 0 ? `${fmtWk(plannedEM)} planned / ${fmtWk(est)} estimated EM` : 'Planned EM across all assignments'}
+                  title={est != null && est > 0 ? `${fmtNum(plannedEM, 2)} planned / ${fmtNum(est, 2)} estimated EM` : 'Planned EM across all assignments'}
                 >
                   {badgeText} <span className="text-[10px]">EM</span>
                 </span>
@@ -618,12 +643,14 @@ export function ProjectEditModal(props: {
               value={project.estimateEM}
               onChange={n => props.onUpdate({ estimateEM: n })}
               labelledBy={estimateLabelId}
+              groupRef={estimateRef}
             />
           </div>
 
           <label className="flex flex-col gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">DRI</span>
             <select
+              ref={driRef}
               className="h-9 rounded-md border border-ink-200 bg-white px-2 text-[13px] outline-none transition hover:border-ink-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
               value={project.driId ?? ''}
               onChange={e => props.onUpdate({ driId: e.target.value || null })}
@@ -692,6 +719,7 @@ export function ProjectEditModal(props: {
           <label className="flex flex-col gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Notes</span>
             <textarea
+              ref={notesRef}
               value={project.notes ?? ''}
               onChange={e => props.onUpdate({ notes: e.target.value || undefined })}
               onFocus={props.onTextFocus}

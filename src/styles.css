@@ -145,10 +145,12 @@ body {
  * get ink-400 (3:1 on the dark surface), and ink-500 on hover. In the
  * utilities layer with low specificity, so focus:/! border classes still win. */
 @layer utilities {
-  :where(.dark) :where(input, select, textarea, .form-field).border-ink-200 {
-    border-color: var(--color-ink-400);
+  @media screen {
+    :where(.dark) :where(input, select, textarea, .form-field).border-ink-200 {
+      border-color: var(--color-ink-400);
+    }
   }
-  @media (hover: hover) {
+  @media screen and (hover: hover) {
     :where(.dark) :where(input, select, textarea, .form-field).hover\:border-ink-300:hover:not(:focus, :focus-within) {
       border-color: var(--color-ink-500);
     }
@@ -239,14 +241,15 @@ body {
   color: var(--cc-dark-ink, #f1f5f9);
 }
 }
-/* Over capacity: stripes on the background only, lighter in light mode and
- * darker in dark mode, so the ink keeps its contrast. */
+/* Over capacity: stripes on the background only, lighter under dark ink and
+ * darker under light ink (`--cc-stripe` / `--cc-dark-stripe` from `fillVars`),
+ * so the ink keeps its contrast. */
 .palette-fill-over {
-  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.6) 0 4px, transparent 4px 8px);
+  background-image: repeating-linear-gradient(135deg, var(--cc-stripe, rgb(255 255 255 / 0.6)) 0 4px, transparent 4px 8px);
 }
 @media screen {
 .dark .palette-fill-over {
-  background-image: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.3) 0 4px, transparent 4px 8px);
+  background-image: repeating-linear-gradient(135deg, var(--cc-dark-stripe, rgb(0 0 0 / 0.3)) 0 4px, transparent 4px 8px);
 }
 }
 

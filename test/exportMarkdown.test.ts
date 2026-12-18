@@ -57,6 +57,12 @@ test('unconfigured quarter shows committed EM without a capacity number or gap',
   assert.ok(!md.includes('**Gap:**'));
 });
 
+test('unconfigured quarter keeps two decimals on the Committed total', () => {
+  const p = project('p1', { estimateEM: 0.25 });
+  const md = exportOf(state({ projects: [p] }), [p]);
+  assert.equal(md.split('\n')[2], '**Capacity:** not set up  ·  **Committed:** 0.25 EM');
+});
+
 test('configured quarter keeps the capacity and gap line', () => {
   const p = project('p1', { estimateEM: 6 });
   const s = state({
@@ -66,7 +72,16 @@ test('configured quarter keeps the capacity and gap line', () => {
   assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 3 EM  ·  **Committed:** 6 EM  ·  **Gap:** -3 EM');
 });
 
-test('a tiny non-zero gap exports as <0.1 with its sign, never 0 or +0', () => {
+test('the Committed total keeps two decimals, like the rows it sums', () => {
+  const p = project('p1', { estimateEM: 0.25 });
+  const s = state({
+    projects: [p],
+    quarter: { engineers: 2, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] },
+  });
+  assert.equal(exportOf(s, [p]).split('\n')[2], '**Capacity:** 6 EM  ·  **Committed:** 0.25 EM  ·  **Gap:** +5.75 EM');
+});
+
+test('a tiny non-zero gap exports as <0.01 with its sign, never 0 or +0', () => {
   const quarter = {
     engineers: 2,
     weeksInQuarter: 12,
@@ -78,9 +93,10 @@ test('a tiny non-zero gap exports as <0.1 with its sign, never 0 or +0', () => {
     const ps = estimates.map((e, i) => project(`p${i}`, { estimateEM: e }));
     return exportOf(state({ projects: ps, quarter }), ps).split('\n')[2];
   };
-  assert.equal(gapLine([3, 2]), '**Capacity:** 5 EM  ·  **Committed:** 5 EM  ·  **Gap:** -<0.1 EM');
-  assert.equal(gapLine([3, 1.9]), '**Capacity:** 5 EM  ·  **Committed:** 4.9 EM  ·  **Gap:** +<0.1 EM');
-  assert.equal(gapLine([3, 1]), '**Capacity:** 5 EM  ·  **Committed:** 4 EM  ·  **Gap:** +1 EM');
+  assert.equal(gapLine([3, 1.953]), '**Capacity:** 4.95 EM  ·  **Committed:** 4.95 EM  ·  **Gap:** -<0.01 EM');
+  assert.equal(gapLine([3, 1.947]), '**Capacity:** 4.95 EM  ·  **Committed:** 4.95 EM  ·  **Gap:** +<0.01 EM');
+  assert.equal(gapLine([3, 2]), '**Capacity:** 4.95 EM  ·  **Committed:** 5 EM  ·  **Gap:** -0.05 EM');
+  assert.equal(gapLine([3, 1]), '**Capacity:** 4.95 EM  ·  **Committed:** 4 EM  ·  **Gap:** +0.95 EM');
 });
 
 test('configured quarter lists setup, first-responder weeks only when > 0, and buffers', () => {
@@ -101,6 +117,13 @@ test('configured quarter lists setup, first-responder weeks only when > 0, and b
   assert.ok(noFR.includes('## Quarter setup'));
   assert.ok(!noFR.includes('First responder weeks'));
   assert.ok(!noFR.includes('- Buffers:'));
+});
+
+test('engineers keep quarter steps like 2.25 instead of rounding to one decimal', () => {
+  const quarter = { weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] };
+  assert.match(exportOf(state({ quarter: { ...quarter, engineers: 2.25 } })), /- Engineers: 2\.25\n/);
+  assert.match(exportOf(state({ quarter: { ...quarter, engineers: 2.5 } })), /- Engineers: 2\.5\n/);
+  assert.match(exportOf(state({ quarter: { ...quarter, engineers: 2 } })), /- Engineers: 2\n/);
 });
 
 test('buffers use the Quarter setup row names: blank labels fall back, padding is trimmed', () => {
@@ -149,6 +172,20 @@ test('committed rows use planned weeks / WEEKS_PER_EM, dash for missing estimate
   assert.ok(md.includes('| 1 | Pipe \\| name | — | 2 | 0.5 | 2026-09-01 | line1 line2 |'));
   assert.ok(md.includes('| 2 | Project b | — | — | 0 | — |  |'));
   assert.ok(!md.includes('_None yet._'));
+});
+
+test('project estimates and planned EM keep two decimals, like the editor shows them', () => {
+  const a = project('a', { estimateEM: 0.25 });
+  const d = project('d', { estimateEM: 1.75, descoped: true });
+  const s = state({
+    projects: [a, d],
+    iterations: [{ id: 'it1', startDate: '2026-07-06' }],
+    assignments: [{ id: 'x1', personId: 'p1', weekId: 'it1:0', projectId: 'a' }],
+  });
+  const md = exportOf(s, [a], [d]);
+  assert.ok(md.includes('| 1 | Project a | — | 0.25 | 0.25 | — |  |'));
+  assert.ok(md.includes('| 1 | Project d | — | 1.75 | — |  |'));
+  assert.match(md, /\*\*Committed:\*\* 0\.25 EM/);
 });
 
 test('milestones and descoped sections appear only when they have rows', () => {

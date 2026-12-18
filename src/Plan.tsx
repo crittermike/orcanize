@@ -14,8 +14,9 @@ import {
 import { exportPlanMarkdown } from './exportMarkdown';
 import { exportReleasesIcs } from './exportIcs';
 import { exportAllocationCsv, noAllocationMessage } from './exportCsv';
+import { withPersonMoved, withProjectMovedToIndex } from './reorder';
 import { FR_ID, PTO_ID, UNAVAILABLE_ID, activeProjects, addProjectToList, deriveCapacity, DEFAULT_QUARTER, fitCutoffIndex, isSentinel, milestoneWeeks, restoreProjectInList } from './capacityShared';
-import { ProjectEditModal } from './ProjectModal';
+import { ProjectEditModal, type ProjectEditField } from './ProjectModal';
 import { LoadError, OFFLINE_MESSAGE, OfflineBanner, useOffline } from './ConnectionStatus';
 import { presenceLabel } from './offline';
 import { useDoneProjects, useReleaseForecasts } from './releaseForecasts';
@@ -40,11 +41,12 @@ import type { Assignment, Milestone, PlanState, Project } from './types';
 import type { TargetStatus } from './scope';
 import { UndoToast } from './Toast';
 import { CopyMarkdownDialog } from './CopyMarkdownDialog';
-import { addedPastIterationMessage, canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
+import { addedPastIterationMessage, canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, removedMilestoneMessage, toastName, type UndoToast as UndoToastState } from './undoToast';
 import { reapplyEntry, recordLocalEdit, revertEntry, startEntry, type UndoEntry } from './undoHistory';
 import { cellAssignments, indexAssignments, personAssignments } from './assignmentIndex';
 import { layoutRuns, type PersonLanes, type RunLayout, type RunSlot } from './runs';
 import { summarizeIterationAssignments, type CollapsedAssignmentSummary } from './collapsedSummary';
+import { assignmentLabel, cellLabel } from './cellLabel';
 import { completeDateInput, currentWeekId as findCurrentWeekId, shiftedDay, startDateTitle, withIterationStart } from './weeks';
 import { useToday } from './useToday';
 import { darkBgFor, darkInkFor, fillVars, inkFor, nextProjectColor } from './palette';
@@ -354,7 +356,7 @@ function PlanNotFound({ slug }: { slug: string }) {
       <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
         <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
         <p className="mt-2 text-[13px] text-ink-500">
-          No plan exists at <span className="font-mono">/{slug}</span>.
+          No plan exists at <span className="font-mono [overflow-wrap:anywhere]">/{slug}</span>.
         </p>
         <a
           href="/"
@@ -796,21 +798,15 @@ function PlanView({
       const message = movedMessage(personLabel(people[from]), from + dir, people.length);
       setPersonMoveStatus(prev => repeatSafeStatus(prev, message));
     }
+    if (withPersonMoved(stateRef.current, id, dir) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const idx = s.people.findIndex(p => p.id === id);
-      if (idx === -1) return s;
-      const newIdx = idx + dir;
-      if (newIdx < 0 || newIdx >= s.people.length) return s;
-      const next = [...s.people];
-      [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
-      return { ...s, people: next };
-    });
+    setState(s => withPersonMoved(s, id, dir));
   };
   const removePerson = (id: ID) => {
     const person = stateRef.current.people.find(p => p.id === id);
+    if (!person) return;
     pushUndo();
-    showUndoToast(`Removed ${person ? personLabel(person) : 'person'}`);
+    showUndoToast(`Removed ${personLabel(person)}`);
     setState(s => ({
       ...s,
       people: s.people.filter(p => p.id !== id),
@@ -831,8 +827,9 @@ function PlanView({
   };
   const removeProject = (id: ID) => {
     const project = stateRef.current.projects.find(p => p.id === id);
+    if (!project) return;
     pushUndo();
-    showUndoToast(`Deleted ${toastName(project?.name, 'Untitled project')}`);
+    showUndoToast(`Deleted ${toastName(project.name, 'Untitled project')}`);
     setState(s => ({
       ...s,
       projects: s.projects.filter(p => p.id !== id),
@@ -869,8 +866,9 @@ function PlanView({
   }, [setPlanState]);
   const removeMilestone = (projectId: ID, milestoneId: ID) => {
     const milestone = milestoneOf(stateRef.current.projects.find(p => p.id === projectId), milestoneId);
+    if (!milestone) return;
     pushUndo();
-    showUndoToast(`Removed ${milestone ? milestoneLabel(milestone) : 'milestone'}`);
+    showUndoToast(removedMilestoneMessage(milestone.name));
     setState(s => removeMilestoneFromState(s, projectId, milestoneId));
   };
   const setAssignmentMilestone = (assignmentId: ID, milestoneId: ID | undefined) => {
@@ -879,8 +877,8 @@ function PlanView({
     setState(s => setAssignmentMilestoneInState(s, assignmentId, milestoneId));
   };
   const descopeProject = (id: ID) => {
-    const proj = state.projects.find(p => p.id === id);
-    if (!proj) return;
+    const proj = stateRef.current.projects.find(p => p.id === id);
+    if (!proj || proj.descoped) return;
     pushUndo();
     showUndoToast(`Descoped ${toastName(proj.name, 'Untitled project')}`);
     setState(s => ({
@@ -890,28 +888,15 @@ function PlanView({
   };
   const restoreProject = (id: ID) => {
     const proj = stateRef.current.projects.find(p => p.id === id);
+    if (!proj?.descoped) return;
     pushUndo();
-    showUndoToast(`Restored ${toastName(proj?.name, 'Untitled project')}`);
+    showUndoToast(`Restored ${toastName(proj.name, 'Untitled project')}`);
     setState(s => ({ ...s, projects: restoreProjectInList(s.projects, id) }));
   };
   const moveProjectToIndex = (id: ID, targetIndex: number) => {
+    if (withProjectMovedToIndex(stateRef.current, id, targetIndex) === stateRef.current) return;
     pushUndo();
-    setState(s => {
-      const active = activeProjects(s.projects);
-      const fromIdx = active.findIndex(p => p.id === id);
-      if (fromIdx === -1) return s;
-      let toIdx = Math.max(0, Math.min(active.length - 1, targetIndex));
-      if (fromIdx === toIdx) return s;
-      const reordered = [...active];
-      const [moved] = reordered.splice(fromIdx, 1);
-      reordered.splice(toIdx, 0, moved);
-      const renumbered = reordered.map((p, i) => ({ ...p, priority: i + 1 }));
-      const byId = new Map(renumbered.map(p => [p.id, p]));
-      return {
-        ...s,
-        projects: s.projects.map(p => byId.get(p.id) ?? p),
-      };
-    });
+    setState(s => withProjectMovedToIndex(s, id, targetIndex));
   };
   // Text edits; undo is captured via onTextFocus / onTextBlur
   const editQuarterText = (patch: Partial<NonNullable<State['quarter']>>) =>
@@ -965,8 +950,9 @@ function PlanView({
   };
   const removeBuffer = (bufferId: ID) => {
     const buffer = ensureQuarter(stateRef.current).buffers.find(b => b.id === bufferId);
+    if (!buffer) return;
     pushUndo();
-    showUndoToast(removedBufferMessage(buffer?.label));
+    showUndoToast(removedBufferMessage(buffer.label));
     setState(s => {
       const current = ensureQuarter(s);
       return {
@@ -1032,6 +1018,7 @@ function PlanView({
     });
   };
   const removeIteration = (iterationId: ID) => {
+    if (!stateRef.current.iterations.some(i => i.id === iterationId)) return;
     pushUndo();
     showUndoToast(removedIterationMessage(stateRef.current.iterations, iterationId));
     setState(s => {
@@ -1118,6 +1105,7 @@ function PlanView({
     setState(s => withAssignmentMoved(s, assignmentId, personId, weekId));
   };
   const removeAssignment = (id: ID) => {
+    if (!stateRef.current.assignments.some(a => a.id === id)) return;
     pushUndo();
     setState(s => ({ ...s, assignments: s.assignments.filter(a => a.id !== id) }));
   };
@@ -1267,8 +1255,14 @@ function PlanView({
     return () => clearTimeout(timer);
   }, [renamedTo]);
 
-  const editProject = (id: ID) => {
+  // The field the editor opens focused on, when a projects table cell opened it.
+  const [editingField, setEditingField] = useState<ProjectEditField | undefined>(undefined);
+  useEffect(() => {
+    if (!editingProjectId) setEditingField(undefined);
+  }, [editingProjectId]);
+  const editProject = (id: ID, field?: ProjectEditField) => {
     setIsAddingProject(false);
+    setEditingField(field);
     setEditingProjectId(id);
   };
 
@@ -1884,6 +1878,19 @@ function PlanView({
             </div>
           )}
         </div>
+        {/* One bottom-center stack, so the undo toast sits above the offline banner instead of covering it.
+            Inside <main> so landmark navigation reaches the toast's Undo; it's fixed, so layout is unchanged. */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] print:hidden flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
+          {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
+            <UndoToast
+              id={undoToast.id}
+              message={undoToast.message}
+              onUndo={undoFromToast}
+              onDismiss={dismissUndoToast}
+            />
+          )}
+          <OfflineBanner offline={offline} />
+        </div>
       </main>
     </div>
     {quarterModalOpen && (
@@ -1908,6 +1915,7 @@ function PlanView({
     {editingProject && (
       <ProjectEditModal
         project={editingProject}
+        initialField={editingField}
         people={state.people}
         plannedEM={cap.plannedEMByProject[editingProject.id] ?? 0}
         onUpdate={patch => updateProject(editingProject.id, patch)}
@@ -1948,18 +1956,6 @@ function PlanView({
     {markdownToCopy !== null && (
       <CopyMarkdownDialog markdown={markdownToCopy} onClose={closeCopyMarkdown} />
     )}
-    {/* One bottom-center stack, so the undo toast sits above the offline banner instead of covering it. */}
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] print:hidden flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
-      {undoToast && canUndoToast(undoStackRef.current, undoToast) && (
-        <UndoToast
-          id={undoToast.id}
-          message={undoToast.message}
-          onUndo={undoFromToast}
-          onDismiss={dismissUndoToast}
-        />
-      )}
-      <OfflineBanner offline={offline} />
-    </div>
     </>
   );
 }
@@ -2670,11 +2666,26 @@ function movePersonKeepingFocus(
 /**
  * Removes an iteration from its header's Remove button and, once it's gone,
  * moves focus to the Remove button that took its place, else the previous one,
- * else Add iteration, so keyboard users aren't dropped to the page.
+ * else Add iteration, so keyboard users aren't dropped to the page. After Add
+ * iteration, scrolls the new iteration's header and the Add button into view.
  */
-function useIterationRemovalFocus(iterationCount: number, remove: (id: ID) => void) {
+function useIterationRemovalFocus(iterationCount: number, remove: (id: ID) => void, add: () => void) {
   const addIterationRef = useRef<HTMLButtonElement>(null);
   const removedAt = useRef<number | null>(null);
+  // The iteration count when Add iteration was pressed, so only the render
+  // showing that add scrolls (not a later remote or undo change).
+  const addedFrom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const from = addedFrom.current;
+    addedFrom.current = null;
+    if (from === null || iterationCount <= from) return;
+    const button = addIterationRef.current;
+    const headers = button?.closest('table')?.querySelectorAll('button[data-remove-iteration]');
+    const header = headers?.[headers.length - 1]?.closest('th, td');
+    const nearest = { block: 'nearest', inline: 'nearest' } as const;
+    header?.scrollIntoView(nearest);
+    button?.scrollIntoView(nearest);
+  }, [iterationCount]);
   useEffect(() => {
     if (removedAt.current === null) return;
     const i = removedAt.current;
@@ -2686,7 +2697,11 @@ function useIterationRemovalFocus(iterationCount: number, remove: (id: ID) => vo
     removedAt.current = index;
     remove(id);
   };
-  return { addIterationRef, removeIteration };
+  const addIteration = () => {
+    addedFrom.current = iterationCount;
+    add();
+  };
+  return { addIterationRef, removeIteration, addIteration };
 }
 
 /**
@@ -2741,7 +2756,7 @@ function Chart(props: {
   const { state, allWeeks, projectsById } = props;
   const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
-  const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
+  const { addIterationRef, removeIteration, addIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration, props.addIteration);
   const [picker, setPicker] = useState<{ personId: ID; weekId: string; rect: DOMRect } | null>(null);
   const pickerCellGone = !!picker && !isChartCell(state, picker.personId, picker.weekId);
   useEffect(() => {
@@ -2968,7 +2983,7 @@ function Chart(props: {
               <button
                 type="button"
                 ref={addIterationRef}
-                onClick={props.addIteration}
+                onClick={addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
                 className="inline-flex h-6 w-6 print:hidden items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
@@ -3247,7 +3262,7 @@ function CollapsedIterationCell(props: {
   const summary = props.assignments;
   const entries = summary.map(s => {
     const project = lookupProject(props.projectsById, s.projectId);
-    const name = project ? projectLabel(project) : 'Unknown';
+    const name = project ? assignmentLabel(project) : 'Unknown';
     const milestones = s.milestoneIds
       .map(id => milestoneOf(project, id))
       .filter((m): m is Milestone => !!m)
@@ -3255,14 +3270,16 @@ function CollapsedIterationCell(props: {
     return { label: `${name}${milestones.length ? ` (${milestones.join(', ')})` : ''}`, weeks: s.weeks };
   });
   const tooltipLines = entries.map(e => `${e.label} · ${e.weeks} ${e.weeks === 1 ? 'wk' : 'wks'}`);
+  const who = props.personName ? `${props.personName}: ` : '';
+  const collapsedWord = who ? 'iteration' : 'Iteration';
   const tooltip =
     summary.length === 0
-      ? 'Iteration is collapsed. Click to expand.'
-      : `${props.personName ? props.personName + ': ' : ''}${tooltipLines.join('\n')}\n(Click to expand)`;
+      ? `${who}${collapsedWord} is collapsed. Click to expand.`
+      : `${who}${tooltipLines.join('\n')}\n(Click to expand)`;
   const srText =
     entries.length === 0
-      ? 'Iteration collapsed, no assignments'
-      : `Iteration collapsed: ${entries.map(e => `${e.label}, ${e.weeks} ${e.weeks === 1 ? 'week' : 'weeks'}`).join('; ')}`;
+      ? `${who}${collapsedWord} collapsed, no assignments`
+      : `${who}${collapsedWord} collapsed with ${entries.map(e => `${e.label}, ${e.weeks} ${e.weeks === 1 ? 'week' : 'weeks'}`).join('; ')}`;
 
   return (
     <td
@@ -3892,7 +3909,7 @@ function ChartTransposed(props: {
   const { state, allWeeks, projectsById } = props;
   const focusAfterPersonRemoval = usePersonRemovalFocus(state.people.length);
   const assignmentIndex = useMemo(() => indexAssignments(state.assignments), [state.assignments]);
-  const { addIterationRef, removeIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration);
+  const { addIterationRef, removeIteration, addIteration } = useIterationRemovalFocus(state.iterations.length, props.removeIteration, props.addIteration);
   // Collapsed and expanded iterations render different header trees, so the
   // chevron remounts on toggle; move focus to the new one, as `Chart` keeps it.
   const refocusIterationToggle = useRef<ID | null>(null);
@@ -4129,7 +4146,7 @@ function ChartTransposed(props: {
                   >
                     <Chevron open={!isCollapsed} />
                   </button>
-                  <span>Iter {iterIdx + 1}</span>
+                  <span className="shrink-0 whitespace-nowrap">Iter {iterIdx + 1}</span>
                   {isCurrent && (
                     <span
                       className="rounded-full bg-[#b45309] px-1.5 py-px text-[8px] font-bold uppercase tracking-[0.08em] text-[#fff]"
@@ -4199,7 +4216,7 @@ function ChartTransposed(props: {
                 >
                   <Chevron open={!isCollapsed} />
                 </button>
-                <span>Iter {iterIdx + 1}</span>
+                <span className="shrink-0 whitespace-nowrap">Iter {iterIdx + 1}</span>
                 {isCurrent && (
                   <span
                     className="rounded-full bg-[#b45309] px-1.5 py-px text-[8px] font-bold uppercase tracking-[0.08em] text-[#fff]"
@@ -4394,7 +4411,7 @@ function ChartTransposed(props: {
               <button
                 type="button"
                 ref={addIterationRef}
-                onClick={props.addIteration}
+                onClick={addIteration}
                 title="Add iteration"
                 aria-label="Add iteration"
                 className="inline-flex h-6 w-6 print:hidden items-center justify-center rounded-md border border-ink-200 bg-white text-[14px] font-semibold leading-none text-ink-600 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
@@ -4544,7 +4561,14 @@ function Cell(props: {
         if (!hasUnavailable && cellRef.current) props.onPick(cellRef.current.getBoundingClientRect());
       }}
       tabIndex={0}
-      aria-label={hasUnavailable ? `Not on the team: ${cellWhere}` : `Add a project for ${cellWhere}`}
+      aria-label={cellLabel(
+        cellWhere,
+        props.assignments.flatMap(a => {
+          const proj = lookupProject(props.projectsById, a.projectId);
+          return proj ? [assignmentLabel(proj, milestoneOf(proj, a.milestoneId))] : [];
+        }),
+        hasUnavailable,
+      )}
       title={hasUnavailable ? 'Not on the team this week' : 'Click to add a project, or drag one in'}
     >
       <div
@@ -4762,13 +4786,7 @@ function AssignChip(props: {
   const ink = isSentinelChip ? 'var(--color-ink-700)' : undefined;
   const joined = !!(joinPrev || joinNext);
   const twoLine = !!props.milestone && !isSentinelChip;
-  const chipLabel = pto
-    ? 'PTO'
-    : fr
-    ? 'First responder duty'
-    : unavail
-    ? 'Not available'
-    : projectLabel(project) + (props.milestone ? ` · ${milestoneLabel(props.milestone)}` : '');
+  const chipLabel = assignmentLabel(project, props.milestone);
   // Joined segments reach past the cell padding so a run reads as one bar; within an
   // iteration they also cover the previous cell's border (1 px right, or 2 px bottom when vertical).
   const prevReach = props.coverPrevBorder ? (vertical ? 2 : 1) : 0;

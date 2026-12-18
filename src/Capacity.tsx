@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
 import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
-import { ReleaseDatePicker } from './ProjectModal';
+import { ReleaseDatePicker, type ProjectEditField } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { isPlainEscape } from './ime';
 import { fillVars } from './palette';
@@ -121,8 +121,8 @@ function BarRow({
 
   const breakdownId = useId();
   const barLabel =
-    `${label}: ${fmtNum(total, 1)} EM` +
-    (hasConfiguredQuarter ? ` of ${fmtNum(capacity, 1)} EM capacity` : '') +
+    `${label}: ${fmtNum(total, 2)} EM` +
+    (hasConfiguredQuarter ? ` of ${fmtNum(capacity, 2)} EM capacity` : '') +
     (onClick ? '. Edit the quarter' : '');
 
   const handleSegmentEnter = (id: ID) => {
@@ -170,7 +170,7 @@ function BarRow({
             : labelOnRight
               ? { marginLeft: `calc(${split * 100}% + 2px)`, width: `calc(${(1 - split) * 100}% - 2px)` }
               : { maxWidth: `calc(${split * 100}% - 8px)` };
-          const numberText = fmtNum(seg.em, 1);
+          const numberText = fmtNum(seg.em, 2);
           const show = segmentLabelParts(roomPct, barWidth, numberText, split == null ? 0 : 8);
           return (
             <div
@@ -212,7 +212,7 @@ function BarRow({
                   : '-top-1 -bottom-1')
             }
             style={{ left: `calc(${capacityPct}% - 1px)` }}
-            title={`Capacity: ${fmtNum(capacityEM, 1)} EM`}
+            title={`Capacity: ${fmtNum(capacityEM, 2)} EM`}
           >
             {markerVariant !== 'bottom' && (
               <div
@@ -220,7 +220,7 @@ function BarRow({
                 style={capacityPct > 90 ? { right: 0 } : { left: '50%', transform: 'translateX(-50%)' }}
                 title={onClick ? 'Quarter setup' : undefined}
               >
-                {fmtNum(capacityEM, 1)} EM
+                {fmtNum(capacityEM, 2)} EM
               </div>
             )}
           </div>
@@ -235,7 +235,7 @@ function BarRow({
       <span id={breakdownId} className="sr-only">
         {segments.length === 0
           ? emptyMessage
-          : segments.map(seg => `${seg.name}: ${fmtNum(seg.em)} EM${seg.overCapacity ? ', over capacity' : ''}`).join('; ')}
+          : segments.map(seg => `${seg.name}: ${fmtNum(seg.em, 2)} EM${seg.overCapacity ? ', over capacity' : ''}`).join('; ')}
       </span>
       {hovered && tooltipBox && (
         <div
@@ -252,7 +252,7 @@ function BarRow({
         >
           <span>{hovered.name}</span>
           <span className="ml-1.5 text-[10px] font-normal opacity-80">
-            {fmtNum(hovered.em)} EM{hovered.overCapacity ? ' · over capacity' : ''}
+            {fmtNum(hovered.em, 2)} EM{hovered.overCapacity ? ' · over capacity' : ''}
           </span>
           <span
             className={
@@ -589,10 +589,10 @@ export function QuarterModal({
                 <table className="w-full">
                   <thead>
                     <tr className="bg-ink-50 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-500">
-                      <th className="px-3 py-1.5 text-left">Label</th>
-                      <th className="w-[96px] px-3 py-1.5 text-right">%</th>
-                      <th className="px-3 py-1.5 text-left">Note</th>
-                      <th className="w-[40px] px-3 py-1.5">
+                      <th className="px-1 py-1.5 sm:px-3 text-left">Label</th>
+                      <th className="w-[72px] sm:w-[108px] px-1 py-1.5 sm:px-3 text-right">%</th>
+                      <th className="w-[110px] sm:w-auto px-1 py-1.5 sm:px-3 text-left">Note</th>
+                      <th className="w-[32px] sm:w-[40px] px-1 py-1.5 sm:px-3">
                         <span className="sr-only">Remove</span>
                       </th>
                     </tr>
@@ -602,7 +602,7 @@ export function QuarterModal({
                       const rowName = bufferNames[i];
                       return (
                       <tr key={b.id}>
-                        <td className="px-3 py-1.5">
+                        <td className="px-1 py-1.5 sm:px-3">
                           <input
                             aria-label={`Label for buffer ${i + 1}`}
                             data-buffer-label
@@ -611,10 +611,11 @@ export function QuarterModal({
                             onFocus={onTextFocus}
                             onBlur={onTextBlur}
                             placeholder={`Buffer ${i + 1}`}
-                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                            title={b.label || undefined}
+                            className="w-full text-ellipsis rounded-md border border-transparent bg-transparent px-1 py-1 sm:px-1.5 text-[13px] text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
-                        <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                        <td className="whitespace-nowrap px-1 py-1.5 sm:px-3 text-right">
                           <BufferPctInput
                             label={`Percent for ${rowName}`}
                             value={b.pct}
@@ -624,7 +625,7 @@ export function QuarterModal({
                           />
                           <span className="ml-0.5 text-[11px] text-ink-500">%</span>
                         </td>
-                        <td className="px-3 py-1.5">
+                        <td className="px-1 py-1.5 sm:px-3">
                           <input
                             aria-label={`Note for ${rowName}`}
                             value={b.note ?? ''}
@@ -632,10 +633,11 @@ export function QuarterModal({
                             onFocus={onTextFocus}
                             onBlur={onTextBlur}
                             placeholder="optional note"
-                            className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
+                            title={b.note || undefined}
+                            className="w-full text-ellipsis rounded-md border border-transparent bg-transparent px-1 py-1 sm:px-1.5 text-[12.5px] text-ink-600 outline-none transition placeholder:text-ink-500 hover:bg-ink-50 focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
                           />
                         </td>
-                        <td className="px-3 py-1.5">
+                        <td className="px-1 py-1.5 sm:px-3">
                           <button
                             type="button"
                             data-remove-buffer
@@ -654,9 +656,9 @@ export function QuarterModal({
                       );
                     })}
                     <tr className="bg-ink-50/60 text-[12px]">
-                      <td className="px-3 py-1.5 text-right font-semibold text-ink-600">Subtotal remaining</td>
-                      <td className={`px-3 py-1.5 text-right font-semibold tabular-nums ${warnings.buffers ? 'text-amber-700' : 'text-ink-900'}`}>{fmtNum(remainingPct)}%</td>
-                      <td className={`px-3 py-1.5 text-[11px] ${warnings.buffers ? 'text-amber-700' : 'text-ink-500'}`}>
+                      <td className="px-1 py-1.5 sm:px-3 text-right font-semibold text-ink-600">Subtotal remaining</td>
+                      <td className={`px-1 py-1.5 sm:px-3 text-right font-semibold tabular-nums ${warnings.buffers ? 'text-amber-700' : 'text-ink-900'}`}>{fmtNum(remainingPct)}%</td>
+                      <td className={`px-1 py-1.5 sm:px-3 text-[11px] ${warnings.buffers ? 'text-amber-700' : 'text-ink-500'}`}>
                         {fmtNum(bufferPctSum)}% subtracted
                         {warnings.buffers && <span className="block font-medium">{warnings.buffers}</span>}
                       </td>
@@ -675,12 +677,12 @@ export function QuarterModal({
                   Engineering months of capacity
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-ink-500">
-                  <span className="tabular-nums">{fmtNum(quarter.engineers)}</span> eng ×{' '}
+                  <span className="tabular-nums">{fmtNum(quarter.engineers, 2)}</span> eng ×{' '}
                   <span className="tabular-nums">{quarter.weeksInQuarter}</span> wk
                   {quarter.firstResponderWeeks > 0 && (
                     <> − <span className="tabular-nums">{quarter.firstResponderWeeks}</span> FR</>
                   )}{' '}
-                  = <span className={`tabular-nums${warnings.firstResponder ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(minusFR)}</span> person-wk
+                  = <span className={`tabular-nums${warnings.firstResponder ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(minusFR, 2)}</span> person-wk
                   {bufferPctSum > 0 && (
                     <> × <span className={`tabular-nums${warnings.buffers ? ' font-semibold text-amber-700' : ''}`}>{fmtNum(remainingPct)}%</span></>
                   )}{' '}
@@ -689,7 +691,7 @@ export function QuarterModal({
               </div>
               <div className="text-right">
                 <div className="text-[32px] font-bold leading-none tabular-nums text-ink-900">
-                  {fmtNum(quarterEM, 1)}
+                  {fmtNum(quarterEM, 2)}
                 </div>
                 <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-ink-500">EM</div>
                 {!hasConfiguredQuarter && (
@@ -756,7 +758,7 @@ export function PrioritizationTable({
   moveProjectToIndex: (id: ID, targetIndex: number) => void;
   plannedEMByProject: Record<ID, number>;
   doneProjectIds?: Set<ID>;
-  onEdit: (id: ID) => void;
+  onEdit: (id: ID, field?: ProjectEditField) => void;
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
 }) {
@@ -827,7 +829,7 @@ export function PrioritizationTable({
             dropIndicator={dragOverIdx === idx ? dragOverPos : null}
             onHover={onHoverProject ? () => onHoverProject(p.id) : undefined}
             onUpdate={patch => updateProject(p.id, patch)}
-            onEdit={() => onEdit(p.id)}
+            onEdit={field => onEdit(p.id, field)}
             onDescope={() => descopeInitiative(p.id)}
             onDelete={() => removeInitiative(p.id)}
             onDragStart={() => setDraggingId(p.id)}
@@ -903,7 +905,7 @@ function InitiativeRow({
   dropIndicator: 'before' | 'after' | null;
   onHover?: () => void;
   onUpdate: (patch: Partial<Project>) => void;
-  onEdit: () => void;
+  onEdit: (field?: ProjectEditField) => void;
   onDescope: () => void;
   onDelete: () => void;
   onDragStart: () => void;
@@ -933,22 +935,22 @@ function InitiativeRow({
   let emBadgeText = '—';
   let emBadgeTitle = 'Click to set estimate';
   if (est != null) {
-    emBadgeText = plannedEM > 0.01 ? `${fmtNum(plannedEM)} / ${fmtNum(est)}` : fmtNum(est);
+    emBadgeText = plannedEM > 0.01 ? `${fmtNum(plannedEM, 2)} / ${fmtNum(est, 2)}` : fmtNum(est, 2);
     emBadgeClass = 'border-ink-200 dark:border-ink-400 dark:hover:border-ink-500 bg-white text-ink-800 font-semibold';
     if (plannedEM > est + 0.01) emBadgeClass = 'border-rose-200 bg-rose-50 text-rose-700 font-semibold';
     else if (Math.abs(plannedEM - est) <= 0.01 && plannedEM > 0) emBadgeClass = 'border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold';
-    emBadgeTitle = `Estimated ${fmtNum(est)} EM · planned ${fmtNum(plannedEM)} EM — click to edit`;
+    emBadgeTitle = `Estimated ${fmtNum(est, 2)} EM · planned ${fmtNum(plannedEM, 2)} EM — click to edit`;
   } else if (plannedEM > 0.01) {
-    emBadgeText = `${fmtNum(plannedEM)} / —`;
+    emBadgeText = `${fmtNum(plannedEM, 2)} / —`;
     emBadgeClass = 'border-ink-200 dark:border-ink-400 dark:hover:border-ink-500 bg-white text-ink-600';
-    emBadgeTitle = `Planned ${fmtNum(plannedEM)} EM, no estimate — click to set`;
+    emBadgeTitle = `Planned ${fmtNum(plannedEM, 2)} EM, no estimate — click to set`;
   }
 
   const label = projectLabel(project);
   // Starts with the badge's visible text (WCAG 2.5.3 Label in Name), so speech input can target it.
   const emLabel =
-    `${emBadgeText} EM: ${est != null ? `estimate for ${label}, ${fmtNum(est)} EM` : `no estimate for ${label}`}` +
-    (plannedEM > 0.01 ? `, ${fmtNum(plannedEM)} EM planned` : '');
+    `${emBadgeText} EM: ${est != null ? `estimate for ${label}, ${fmtNum(est, 2)} EM` : `no estimate for ${label}`}` +
+    (plannedEM > 0.01 ? `, ${fmtNum(plannedEM, 2)} EM planned` : '');
 
   const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>) => {
     if (!e.dataTransfer.types.includes('application/x-reorder-project')) return;
@@ -1022,7 +1024,7 @@ function InitiativeRow({
         <td className="px-2 py-2">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit()}
             data-edit-project
             title={`${label} — click to edit`}
             aria-label={label + (showWhatFits && pastFitLine ? ', over capacity' : '') + (isDone ? ', done' : '')}
@@ -1055,7 +1057,7 @@ function InitiativeRow({
         <td className="px-2 py-2 align-middle">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit('dri')}
             title={dri ? `DRI: ${personLabel(dri)} — click to edit` : 'No DRI — click to set'}
             aria-label={`DRI for ${label}: ${dri ? personLabel(dri) : 'none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px]"
@@ -1068,7 +1070,7 @@ function InitiativeRow({
         <td className="px-2 py-2 text-right align-middle">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit('estimate')}
             title={emBadgeTitle}
             aria-label={emLabel}
             className={
@@ -1090,7 +1092,7 @@ function InitiativeRow({
         <td className="px-2 py-2 align-middle">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit('notes')}
             title={project.notes || 'Click to add notes'}
             aria-label={`Notes for ${label}${project.notes ? `: ${project.notes}` : ': none'}`}
             className="block w-full truncate rounded-md px-1.5 py-1 text-left text-[12.5px] text-ink-600"
@@ -1142,18 +1144,24 @@ function InitiativeRow({
               aria-label={`Delete ${label}`}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-700"
             >
-              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 4.5h10" />
-                <path d="M6 4.5V3a1 1 0 011-1h2a1 1 0 011 1v1.5" />
-                <path d="M4.5 4.5l.7 8.5a1 1 0 001 .9h3.6a1 1 0 001-.9l.7-8.5" />
-                <path d="M7 7.5v4" />
-                <path d="M9 7.5v4" />
-              </svg>
+              <TrashIcon />
             </button>
           </div>
         </td>
       </tr>
     </>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 4.5h10" />
+      <path d="M6 4.5V3a1 1 0 011-1h2a1 1 0 011 1v1.5" />
+      <path d="M4.5 4.5l.7 8.5a1 1 0 001 .9h3.6a1 1 0 001-.9l.7-8.5" />
+      <path d="M7 7.5v4" />
+      <path d="M9 7.5v4" />
+    </svg>
   );
 }
 
@@ -1190,7 +1198,7 @@ export function DescopedDrawer({
           {descoped.length}
         </span>
         {descopedEM > 0 && (
-          <span className="text-[12px] text-ink-500">≈ {fmtNum(descopedEM, 1)} EM cut</span>
+          <span className="text-[12px] text-ink-500">≈ {fmtNum(descopedEM, 2)} EM cut</span>
         )}
         <span className="flex-1" />
         <span className="text-[12px] text-ink-500">{open ? 'Hide' : 'Show'}</span>
@@ -1214,13 +1222,14 @@ export function DescopedDrawer({
               >
                 <span className="min-w-0 truncate text-[13px] text-ink-600 line-through">{projectLabel(p)}</span>
                 {p.estimateEM != null && (
-                  <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM)} EM</span>
+                  <span className="shrink-0 text-[11px] tabular-nums text-ink-500 line-through">{fmtNum(p.estimateEM, 2)} EM</span>
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => restoreInitiative(p.id)}
                 data-restore-descoped
+                title="Restore (shows on chart again)"
                 aria-label={`Restore ${projectLabel(p)}`}
                 className="print:hidden inline-flex h-6 items-center rounded border border-ink-200 dark:border-ink-400 bg-white px-2 text-[11px] font-medium text-ink-600 transition hover:border-emerald-300 dark:hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
               >
@@ -1234,7 +1243,7 @@ export function DescopedDrawer({
                 aria-label={`Delete ${projectLabel(p)}`}
                 className="print:hidden inline-flex h-6 w-6 items-center justify-center rounded text-ink-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:text-rose-400"
               >
-                ×
+                <TrashIcon />
               </button>
             </li>
           ))}
@@ -1321,7 +1330,7 @@ function BufferPctInput({
       aria-label={label}
       {...field}
       onFocus={onFocus}
-      className="w-[60px] rounded-md border border-ink-200 bg-white px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+      className="w-[52px] sm:w-[72px] max-sm:[appearance:textfield] max-sm:[&::-webkit-inner-spin-button]:appearance-none max-sm:[&::-webkit-outer-spin-button]:appearance-none rounded-md border border-ink-200 bg-white px-1 sm:px-1.5 py-1 text-right text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
     />
   );
 }

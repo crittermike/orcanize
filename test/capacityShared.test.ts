@@ -400,7 +400,7 @@ test('bufferRowNames keeps names unique when a label matches a generated name', 
 
 test('descopedTitle shows the full name and the estimate when set', () => {
   assert.equal(descopedTitle({ name: 'Customer billing export overhaul', estimateEM: 3 }), 'Customer billing export overhaul — 3 EM');
-  assert.equal(descopedTitle({ name: 'Search', estimateEM: 1.25 }), 'Search — 1.3 EM');
+  assert.equal(descopedTitle({ name: 'Search', estimateEM: 1.25 }), 'Search — 1.25 EM');
   assert.equal(descopedTitle({ name: 'Search' }), 'Search');
   assert.equal(descopedTitle({ name: '  ' }), 'Untitled project');
 });
@@ -440,6 +440,13 @@ test('quarterInputWarnings flags buffers over 100% and first-responder weeks ove
   });
 
   assert.equal(quarterInputWarnings(deriveCapacity(state({ quarter: { ...quarter, firstResponderWeeks: 39 } }))).firstResponder, null);
+
+  // Quarter-step engineers keep both decimals of their person-weeks (2.25 × 13 = 29.25).
+  const quarterStep = { ...quarter, engineers: 2.25, firstResponderWeeks: 30 };
+  assert.equal(
+    quarterInputWarnings(deriveCapacity(state({ quarter: quarterStep }))).firstResponder,
+    "More than the team's 29.25 person-weeks, so capacity is 0",
+  );
 });
 
 test('segment labels show only the parts that fit the segment in pixels', () => {
@@ -460,19 +467,32 @@ test('segment labels show only the parts that fit the segment in pixels', () => 
 });
 
 test('fmtGap never shows a non-zero gap as 0', () => {
-  assert.equal(fmtGap(-0.0499), '<0.1');
-  assert.equal(fmtGap(0.0499), '<0.1');
+  assert.equal(fmtGap(-0.00499), '<0.01');
+  assert.equal(fmtGap(0.00499), '<0.01');
   const cap = deriveCapacity({
     title: '', people: [], iterations: [], assignments: [],
     projects: [
       { id: 'a', name: 'A', color: '#000', estimateEM: 3 },
-      { id: 'b', name: 'B', color: '#000', estimateEM: 2 },
+      { id: 'b', name: 'B', color: '#000', estimateEM: 1.953 },
     ],
     quarter: { engineers: 2, weeksInQuarter: 12, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [{ id: 'x', label: 'x', pct: 10 }] },
   } as PlanState);
-  assert.ok(cap.gap < 0 && cap.gap > -0.05);
-  assert.equal(fmtGap(cap.gap), '<0.1');
-  assert.equal(fmtGap(-0.05), '0.1');
-  assert.equal(fmtGap(1.24), '1.2');
+  assert.ok(cap.gap < 0 && cap.gap > -0.005);
+  assert.equal(fmtGap(cap.gap), '<0.01');
+  assert.equal(fmtGap(-0.05), '0.05');
+  assert.equal(fmtGap(1.24), '1.24');
+  assert.equal(fmtGap(1.244), '1.24');
   assert.equal(fmtGap(0), '0');
+});
+
+test('2.25 engineers × 12 weeks is 6.75 EM of capacity, and a 6.5 EM plan leaves 0.25', () => {
+  const cap = deriveCapacity({
+    title: '', people: [], iterations: [], assignments: [],
+    projects: [{ id: 'a', name: 'A', color: '#000', estimateEM: 6.5 }],
+    quarter: { engineers: 2.25, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: 4, buffers: [] },
+  } as PlanState);
+  assert.equal(fmtNum(cap.capacityEM, 2), '6.75');
+  assert.equal(fmtGap(cap.gap), '0.25');
+  assert.equal(fmtNum(16, 2), '16');
+  assert.equal(fmtNum(14.4, 2), '14.4');
 });

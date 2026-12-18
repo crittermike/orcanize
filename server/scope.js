@@ -25,7 +25,7 @@ const MAX_CONTEXT_CHILDREN = 30;
 /** Project (v2) field holding an issue's size. Issues without a numeric value count as DEFAULT_POINTS in the browser. */
 const POINTS_FIELD = 'Points';
 
-const ISSUE_URL = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)\/?(?:[?#].*)?$/i;
+const ISSUE_URL = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)\/?(?:[?#].*)?$/i;
 
 export function parseIssueUrl(url) {
   const m = typeof url === 'string' ? url.trim().match(ISSUE_URL) : null;

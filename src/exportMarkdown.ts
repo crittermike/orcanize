@@ -41,15 +41,15 @@ export function exportPlanMarkdown(
   // Without a quarter, capacity is unknown rather than zero, so there's no gap to report.
   lines.push(
     hasConfiguredQuarter
-      ? `**Capacity:** ${fmtNum(capacityEM, 1)} EM  ·  **Committed:** ${fmtNum(demandEM, 1)} EM  ·  ` +
+      ? `**Capacity:** ${fmtNum(capacityEM, 2)} EM  ·  **Committed:** ${fmtNum(demandEM, 2)} EM  ·  ` +
           `**Gap:** ${gap < 0 ? '-' : '+'}${fmtGap(gap)} EM`
-      : `**Capacity:** not set up  ·  **Committed:** ${fmtNum(demandEM, 1)} EM`,
+      : `**Capacity:** not set up  ·  **Committed:** ${fmtNum(demandEM, 2)} EM`,
   );
   lines.push('');
 
   if (hasConfiguredQuarter) {
     lines.push('## Quarter setup');
-    lines.push(`- Engineers: ${fmtNum(quarter.engineers)}`);
+    lines.push(`- Engineers: ${fmtNum(quarter.engineers, 2)}`);
     const noteLines = (quarter.engineersNote ?? '')
       .split(/\r\n|\r|\n/)
       .map((l) => l.trimEnd())
@@ -77,9 +77,9 @@ export function exportPlanMarkdown(
     lines.push('| # | Project | DRI | EM est | EM planned | Release date | Notes |');
     lines.push('|---|---------|-----|-------:|-----------:|--------------|-------|');
     activeInitiatives.forEach((p, i) => {
-      const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
+      const est = p.estimateEM != null ? fmtNum(p.estimateEM, 2) : '—';
       const plannedEMVal = plannedEMByProject[p.id] ?? 0;
-      const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal) : '0';
+      const planned = plannedEMVal > 0 ? fmtNum(plannedEMVal, 2) : '0';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
       lines.push(`| ${i + 1} | ${projectName(p)} | ${driName(state, p)} | ${est} | ${planned} | ${releaseDate} | ${notes} |`);
@@ -106,7 +106,7 @@ export function exportPlanMarkdown(
     lines.push('| # | Project | DRI | EM est | Release date | Notes |');
     lines.push('|---|---------|-----|-------:|--------------|-------|');
     descopedInitiatives.forEach((p, i) => {
-      const est = p.estimateEM != null ? fmtNum(p.estimateEM) : '—';
+      const est = p.estimateEM != null ? fmtNum(p.estimateEM, 2) : '—';
       const releaseDate = p.releaseDate ? escapeMd(p.releaseDate) : '—';
       const notes = p.notes ? escapeMd(p.notes) : '';
       lines.push(`| ${i + 1} | ${projectName(p)} | ${driName(state, p)} | ${est} | ${releaseDate} | ${notes} |`);

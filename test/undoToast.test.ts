@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addedPastIterationMessage, canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, toastName } from '../src/undoToast.ts';
+import { addedPastIterationMessage, canUndoToast, duplicatedIterationMessage, removedBufferMessage, removedIterationMessage, removedMilestoneMessage, toastName } from '../src/undoToast.ts';
 
 test('toast can undo while its checkpoint is the newest undo entry', () => {
   const before = { people: ['Alice', 'Bob'] };
@@ -28,6 +28,14 @@ test('removed buffer toast names the buffer and reads well when its label is bla
   assert.equal(removedBufferMessage('  On-call  '), 'Removed buffer "On-call"');
   assert.equal(removedBufferMessage(''), 'Removed buffer');
   assert.equal(removedBufferMessage(undefined), 'Removed buffer');
+});
+
+test('removed milestone toast says a milestone was removed', () => {
+  assert.equal(removedMilestoneMessage('M1'), 'Removed milestone "M1"');
+  assert.equal(removedMilestoneMessage('  Beta  '), 'Removed milestone "Beta"');
+  assert.equal(removedMilestoneMessage('   '), 'Removed milestone');
+  assert.equal(removedMilestoneMessage(''), 'Removed milestone');
+  assert.equal(removedMilestoneMessage(undefined), 'Removed milestone');
 });
 
 test('removed iteration toast names its position like the Remove button', () => {

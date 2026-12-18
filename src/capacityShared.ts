@@ -181,7 +181,7 @@ export function quarterInputWarnings(info: CapacityInfo): { buffers: string | nu
   return {
     buffers: info.bufferPctSum > 100 ? 'Buffers add up to more than 100%, so capacity is 0' : null,
     firstResponder: fr > info.teamWeeks
-      ? `More than the team's ${fmtNum(info.teamWeeks)} person-weeks, so capacity is 0`
+      ? `More than the team's ${fmtNum(info.teamWeeks, 2)} person-weeks, so capacity is 0`
       : null,
   };
 }
@@ -197,19 +197,19 @@ export function fmtNum(n: number, maxDecimals = 1): string {
 }
 
 /**
- * The capacity pill's gap size: like `fmtNum(n, 1)`, but a non-zero gap that
- * would round to 0 reads "<0.1", so the pill never says "0 EM over".
+ * The capacity pill's gap size: like `fmtNum(n, 2)`, but a non-zero gap that
+ * would round to 0 reads "<0.01", so the pill never says "0 EM over".
  */
 export function fmtGap(n: number): string {
   const abs = Math.abs(n);
-  const text = fmtNum(abs, 1);
-  return text === '0' && abs > 0 ? '<0.1' : text;
+  const text = fmtNum(abs, 2);
+  return text === '0' && abs > 0 ? '<0.01' : text;
 }
 
 /** Hover text for a descoped project's row: its full name, plus its estimate when set. */
 export function descopedTitle(p: Pick<Project, 'name' | 'estimateEM'>): string {
   const name = projectLabel(p);
-  return p.estimateEM != null ? `${name} — ${fmtNum(p.estimateEM)} EM` : name;
+  return p.estimateEM != null ? `${name} — ${fmtNum(p.estimateEM, 2)} EM` : name;
 }
 
 export function estimateEmptyMessage(hasConfiguredQuarter: boolean, hasActiveProjects: boolean): string {

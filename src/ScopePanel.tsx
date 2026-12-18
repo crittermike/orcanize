@@ -35,6 +35,7 @@ import {
 import { timeAgo } from './editedTime';
 import { finishCellText, fmtDay, mondayOf, parseDay, weekOf } from './finishLabel';
 import { useNow } from './useNow';
+import { BREAK_EVEN_TITLE, creepValueText, fmtMult } from './creepSlider';
 import { URL_SETTLE_MS, lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
 import { DEMO_ISSUE_NOTE, issueLinkTitle } from './issueLinkTitle';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
@@ -53,7 +54,6 @@ const fmtWhen = (ms: number) =>
   new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const fmtRate = (n: number) => `${Math.round(n * 10) / 10}`;
-const fmtMult = (n: number) => `${Math.round(n * 100) / 100}×`;
 const roundWeeks = (w: number) => Math.max(1, Math.round(w));
 
 
@@ -550,8 +550,10 @@ function MilestoneTable({ analysis, names, selectedId, onSelect, targetFor }: {
 }) {
   return (
     <div>
-      <div className="overflow-hidden rounded-lg border border-ink-200">
-        <table className="w-full table-fixed text-[12.5px]">
+      {/* The name column keeps at least 140 px beside the 408 px of fixed
+          columns; a narrower scope column scrolls sideways instead. */}
+      <div className="overflow-x-auto rounded-lg border border-ink-200">
+        <table className="w-full min-w-[548px] table-fixed text-[12.5px]">
           <colgroup>
             <col />
             <col className="w-[96px]" />
@@ -561,7 +563,7 @@ function MilestoneTable({ analysis, names, selectedId, onSelect, targetFor }: {
           </colgroup>
           <thead>
             <tr className="border-b border-ink-200 bg-ink-50/60 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-500">
-              <th scope="col" className="px-3 py-1.5">Milestone</th>
+              <th scope="col" className="truncate px-3 py-1.5">Milestone</th>
               <th scope="col" className="px-2 py-1.5">Done</th>
               <th scope="col" className="px-2 py-1.5" title="New points per week, not counting splits or moves between milestones">Creep</th>
               <th scope="col" className="px-2 py-1.5" title="Week the remaining work finishes at the current creep rate">Finish</th>
@@ -1130,16 +1132,18 @@ function CreepSlider({ value, onChange, creepRate, breakEven }: {
           value={value}
           disabled={none}
           onChange={e => onChange(Number(e.target.value))}
-          aria-valuetext={value === 0 ? 'No new scope' : `${fmtMult(value)} the current creep rate`}
+          aria-valuetext={creepValueText(value, breakEven)}
           className="h-4 w-full cursor-pointer accent-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
         />
         {breakEven != null && (
           <span
-            className="pointer-events-none absolute top-[17px] h-2 w-px -translate-x-1/2 bg-brand-500"
+            className="absolute top-[17px] flex h-2 w-3 -translate-x-1/2 justify-center"
             style={{ left: at(breakEven) }}
-            title="Highest creep that still hits the target"
+            title={`${BREAK_EVEN_TITLE} (${fmtMult(breakEven)})`}
             aria-hidden
-          />
+          >
+            <span className="h-full w-px bg-brand-500" />
+          </span>
         )}
       </div>
       <div className="relative mt-1 h-3.5 text-[10.5px] text-ink-500">

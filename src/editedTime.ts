@@ -7,7 +7,14 @@ export function editedLabel(ms: number, now = Date.now()): string {
   if (diff < 3600_000) return `Edited ${Math.floor(diff / 60_000)}m ago`;
   if (diff < DAY_MS) return `Edited ${Math.floor(diff / 3600_000)}h ago`;
   if (diff < 7 * DAY_MS) return `Edited ${Math.floor(diff / DAY_MS)}d ago`;
-  return `Edited ${new Date(ms).toLocaleDateString()}`;
+  return `Edited ${editedDate(ms, now)}`;
+}
+
+// Written out like ship dates ("Nov 18", or "Nov 18, 2025" outside `now`'s year), not the browser's numeric locale date.
+function editedDate(ms: number, now: number): string {
+  const date = new Date(ms);
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return date.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 // How long ago something happened, in the same short units as `editedLabel`
