@@ -5,6 +5,7 @@ import { useModalFocus } from './useModalFocus';
 import { isPlainEscape } from './ime';
 import { fillVars } from './palette';
 import { safeHref } from './safeHref';
+import { openLinkLabel, openLinkTitle } from './openLink';
 import { personLabel } from './personLabel';
 import { projectLabel } from './milestones';
 import { movedMessage, repeatSafeStatus } from './moveAnnouncement';
@@ -1101,8 +1102,8 @@ function InitiativeRow({
                 href={safeHref(project.url)}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={`Open link: ${project.url}`}
-                aria-label={`Open link for ${label}`}
+                title={openLinkTitle(project.url ?? '')}
+                aria-label={openLinkLabel(label, project.url ?? '')}
                 className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 dark:hover:text-brand-300"
                 onClick={e => e.stopPropagation()}
               >
