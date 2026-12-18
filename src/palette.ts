@@ -25,7 +25,7 @@ export function colorName(bg: string): string {
 /** Find a sensible ink (text) color for a given chip bg. */
 export function inkFor(bg: string): string {
   const m = PALETTE.find(p => p.bg.toLowerCase() === bg.toLowerCase());
-  return m ? m.ink : '#1e293b';
+  return m ? m.ink : DARK_TEXT;
 }
 
 /** Look up the dark-mode equivalent for a chip color; falls back to the
@@ -38,17 +38,44 @@ export function darkBgFor(bg: string): string {
 /** Light text for the palette's dark-mode backgrounds. */
 export const DARK_INK = '#f1f5f9';
 
+const DARK_TEXT = '#1e293b';
+
+function luminance(hex: string): number | null {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const h = m[1].length === 3 ? m[1].replace(/./g, c => c + c) : m[1];
+  const [r, g, b] = [0, 2, 4].map(i => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: number, b: number): number {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/** Text color on a project color's dark-mode background (`darkBgFor`): light
+ *  for palette colors; for a custom hex color, whichever of the light or dark
+ *  ink contrasts more with it, so a light custom color gets dark text. Other
+ *  custom values (names, rgb()) keep the light ink. */
+export function darkInkFor(bg: string): string {
+  if (PALETTE.some(p => p.bg.toLowerCase() === bg.toLowerCase())) return DARK_INK;
+  const l = luminance(bg);
+  if (l === null) return DARK_INK;
+  return contrast(l, luminance(DARK_TEXT)!) > contrast(l, luminance(DARK_INK)!) ? DARK_TEXT : DARK_INK;
+}
+
 /** CSS variables for `.palette-fill`: a project color's background and ink in
  *  light mode (`--cc`, `--cc-ink`) and dark mode (`--cc-dark`, `--cc-dark-ink`),
  *  matching the chart chips' dark colors. A custom color keeps itself and its
  *  ink in dark mode, since light text may not be readable on it. */
 export function fillVars(bg: string): Record<string, string> {
-  const known = PALETTE.some(p => p.bg.toLowerCase() === bg.toLowerCase());
   return {
     '--cc': bg,
     '--cc-ink': inkFor(bg),
     '--cc-dark': darkBgFor(bg),
-    '--cc-dark-ink': known ? DARK_INK : inkFor(bg),
+    '--cc-dark-ink': darkInkFor(bg),
   };
 }
 
