@@ -534,6 +534,40 @@ test('removing an iteration by keyboard keeps focus on the iteration headers in 
   }
 });
 
+test('Add iteration scrolls the new iteration and the focused Add button into view in both orientations', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Whether the element's box lies inside its chart scroll pane's box.
+  const inPane = (name: string) =>
+    page.getByRole('button', { name, exact: true }).evaluate(el => {
+      let pane = el.parentElement;
+      while (pane && getComputedStyle(pane).overflow !== 'auto') pane = pane.parentElement;
+      if (!pane) return false;
+      const r = el.getBoundingClientRect();
+      const p = pane.getBoundingClientRect();
+      return r.left >= p.left - 1 && r.right <= p.right + 1 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1;
+    });
+
+  for (const transposed of [false, true]) {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Add iterations' } })).json();
+    await page.goto(`/${slug}`);
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    // Focusing waits for the chart to mount, so the count below isn't read before the plan loads.
+    await page.getByRole('button', { name: 'Add iteration', exact: true }).focus();
+    const count = await page.locator('button[data-remove-iteration]').count();
+    for (let i = 1; i <= 3; i++) {
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('button', { name: `Remove iteration ${count + i}`, exact: true })).toHaveCount(1);
+      await expect(page.getByRole('button', { name: 'Add iteration', exact: true })).toBeFocused();
+      await expect.poll(() => inPane('Add iteration')).toBe(true);
+      // The header's Remove button is revealed on hover, but its box is laid out either way.
+      await expect.poll(() => inPane(`Remove iteration ${count + i}`)).toBe(true);
+    }
+  }
+});
+
 test('collapsing and expanding an iteration by keyboard keeps focus on its chevron in both orientations', async ({ page, request }) => {
   const state = {
     title: 'Iteration toggles',
