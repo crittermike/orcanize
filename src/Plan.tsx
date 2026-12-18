@@ -353,7 +353,7 @@ function PlanNotFound({ slug }: { slug: string }) {
       <div className="max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-sm">
         <h1 className="text-[20px] font-semibold text-ink-900">Plan not found</h1>
         <p className="mt-2 text-[13px] text-ink-500">
-          No plan exists at <span className="font-mono">/{slug}</span>.
+          No plan exists at <span className="font-mono [overflow-wrap:anywhere]">/{slug}</span>.
         </p>
         <a
           href="/"

@@ -2823,6 +2823,22 @@ test('a long unbroken plan name wraps inside the unlock card on a phone', async 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('a long one-word URL wraps inside the Plan not found card', async ({ page }) => {
+  const slug = 'orcanizeengineeringplatformroadmap2027planningxxyyzzorcanizeplanningroadmap';
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(`/${slug}`);
+    await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+    const path = page.getByText(`/${slug}`, { exact: true });
+    const card = page.getByRole('main').locator('> div');
+    const [pathBox, cardBox] = [await path.boundingBox(), await card.boundingBox()];
+    expect(pathBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
+    expect(pathBox!.x + pathBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+    expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  }
+});
+
 test('a tab reconnects when the post-close probe hits a transient server error', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Flaky' } })).json();
 
