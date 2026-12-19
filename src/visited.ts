@@ -50,6 +50,12 @@ export function getVisited(): VisitedRecord[] {
     .sort((a, b) => b.visitedAt - a.visitedAt);
 }
 
+/** When this browser last opened the plan at `slug`, or null if it isn't in the recent plans. */
+export function visitedAtOf(slug: string): number | null {
+  const s = read();
+  return Object.prototype.hasOwnProperty.call(s, slug) ? s[slug] : null;
+}
+
 export function forgetVisit(slug: string) {
   const s = read();
   if (slug in s) {

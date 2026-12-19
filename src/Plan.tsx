@@ -1447,6 +1447,13 @@ function PlanView({
   }, [state, hasPassword, createPlanFrom]);
   const [deletingPlan, setDeletingPlan] = useState(false);
   const deletingPlanRef = useRef(false);
+  // A reply arriving after this view unmounted belongs to a page the user already left, even when a
+  // plan opened since sits at the same slug.
+  const planViewMountedRef = useRef(true);
+  useEffect(() => {
+    planViewMountedRef.current = true;
+    return () => { planViewMountedRef.current = false; };
+  }, []);
   // Deleting and changing the URL wait for each other: a rename landing first would
   // leave the DELETE aimed at the old, now-missing slug.
   const [renamingPlan, setRenamingPlan] = useState(false);
@@ -1463,7 +1470,7 @@ function PlanView({
     setDeletingPlan(true);
     const result = await deletePlan();
     // The user may have left for Home or another plan while the request ran.
-    if (!isPlanPath(window.location.pathname, slug)) return;
+    if (!planViewMountedRef.current || !isPlanPath(window.location.pathname, slug)) return;
     if (result.ok) {
       // Replace the deleted plan's history entry, so Back doesn't land on Plan not found.
       navigate('/', { replace: true });

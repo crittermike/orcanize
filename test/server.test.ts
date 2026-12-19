@@ -833,21 +833,32 @@ test('deletes unprotected plans without a token and ignores missing ones', async
   assert.deepEqual(await api('DELETE', '/api/plans/does-not-exist'), { status: 200, body: { ok: true } });
 });
 
-test('a DELETE with createdAt deletes only the plan created then', async () => {
+test('a DELETE with id deletes only the confirmed plan, and reports it deleted once it is gone', async () => {
   const slug = await createPlan('Confirmed');
-  const { createdAt } = (await api('GET', `/api/plans/${slug}`)).body as { createdAt: number };
-  assert.equal(typeof createdAt, 'number');
-  assert.deepEqual(await api('DELETE', `/api/plans/${slug}?createdAt=${createdAt + 1}`), { status: 409, body: { error: 'plan_changed' } });
+  const { id } = (await api('GET', `/api/plans/${slug}`)).body as { id: string };
+  assert.equal(typeof id, 'string');
+  const other = await createPlan('Other');
+  const { id: otherId } = (await api('GET', `/api/plans/${other}`)).body as { id: string };
+  assert.notEqual(id, otherId);
+  assert.deepEqual(await api('DELETE', `/api/plans/${slug}?id=${otherId}`), { status: 409, body: { error: 'plan_changed' } });
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 200);
 
-  // Renamed away: the old slug no longer names the confirmed plan.
+  // Renamed away: the old slug no longer names the confirmed plan, which lives on elsewhere.
   const renamed = `${slug}-moved`;
   assert.equal((await api('POST', `/api/plans/${slug}/rename`, { slug: renamed })).status, 200);
-  assert.deepEqual(await api('DELETE', `/api/plans/${slug}?createdAt=${createdAt}`), { status: 409, body: { error: 'plan_changed' } });
+  assert.deepEqual(await api('DELETE', `/api/plans/${slug}?id=${id}`), { status: 409, body: { error: 'plan_changed' } });
+  // Another plan took the old slug: it isn't the confirmed plan, so it stays.
+  assert.equal((await api('POST', `/api/plans/${other}/rename`, { slug })).status, 200);
+  assert.deepEqual(await api('DELETE', `/api/plans/${slug}?id=${id}`), { status: 409, body: { error: 'plan_changed' } });
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 200);
   assert.equal((await api('GET', `/api/plans/${renamed}`)).status, 200);
 
-  assert.deepEqual(await api('DELETE', `/api/plans/${renamed}?createdAt=${createdAt}`), { status: 200, body: { ok: true } });
+  assert.deepEqual(await api('DELETE', `/api/plans/${renamed}?id=${id}`), { status: 200, body: { ok: true } });
   assert.equal((await api('GET', `/api/plans/${renamed}`)).status, 404);
+  // Repeated after a lost reply, at either slug, it is already deleted; the plan now at the old slug stays.
+  assert.deepEqual(await api('DELETE', `/api/plans/${renamed}?id=${id}`), { status: 200, body: { ok: true } });
+  assert.deepEqual(await api('DELETE', `/api/plans/${slug}?id=${id}`), { status: 200, body: { ok: true } });
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 200);
 });
 
 test('deleting a plan closes its open sockets with 4404', { timeout: 5000 }, async () => {

@@ -2779,7 +2779,7 @@ test('deletes a plan from the overflow menu after typing its slug', async ({ pag
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
 });
 
-/** Matches the plan's own API URL with any query, such as a DELETE's `?createdAt=`. */
+/** Matches the plan's own API URL with any query, such as a DELETE's `?id=`. */
 const planApiMatchers = new Map<string, (url: URL) => boolean>();
 const planApi = (slug: string) => {
   let matcher = planApiMatchers.get(slug);
@@ -2916,11 +2916,11 @@ test('Delete plan… whose reply is lost still finishes, from the server or a la
   expect(await visited(later.slug)).toBe(false);
   expect(await storedToken(later.slug)).toBeNull();
 
-  // The request never reaches the server and the check gets a server error: still unknown, so a later 4404 finishes it.
+  // A gateway answers both the request and its retry with a server error: still unknown, so a later 4404 finishes it.
   const unsure = await open('Unsure check');
   await page.route(planApi(unsure.slug), route => {
-    if (route.request().method() === 'DELETE') return route.abort();
-    return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' });
+    if (route.request().method() === 'DELETE') return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' });
+    return route.continue();
   });
   await deleteFromMenu(unsure.slug);
   await expect.poll(() => alerts.length).toBe(2);
@@ -2959,11 +2959,54 @@ test('Delete plan… finishes on the 4404 while its reply stalls, and never dele
   expect((await request.delete(`/api/plans/${slug}`)).status()).toBe(200);
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
-  // A new plan takes the slug before the stalled request reaches the server; it isn't deleted.
+  // A new plan takes the slug before the stalled request reaches the server; it isn't deleted (the confirmed
+  // plan is already gone, so the server reports success without touching it).
   const replacement = await (await request.post('/api/plans', { data: { name } })).json();
   expect(replacement.slug).toBe(slug);
   release();
-  expect(await reply).toBe(409);
+  expect(await reply).toBe(200);
+  expect((await request.get(`/api/plans/${slug}`)).status()).toBe(200);
+});
+
+test('a late Delete plan… reply keeps the visit of a plan that took its slug and stays on it', async ({ page, request }) => {
+  const name = `Replaced delete ${Date.now()}`;
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'alert') alerts.push(dialog.message());
+    void dialog.accept(dialog.type() === 'prompt' ? slug : undefined);
+  });
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let replied!: (status: number) => void;
+  const reply = new Promise<number>(resolve => { replied = resolve; });
+  await page.route(planApi(slug), async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    await held;
+    const response = await route.fetch();
+    replied(response.status());
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await page.getByRole('link', { name: '← Plans' }).click();
+  // Deleted elsewhere, then a new plan takes the slug and is opened here before the old reply arrives.
+  expect((await request.delete(`/api/plans/${slug}`)).status()).toBe(200);
+  const replacement = await (await request.post('/api/plans', { data: { name } })).json();
+  expect(replacement.slug).toBe(slug);
+  await page.evaluate(path => {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new Event('app-navigate'));
+  }, `/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  release();
+  expect(await reply).toBe(200);
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  expect(alerts).toEqual([]);
+  expect(await page.evaluate(k => localStorage.getItem('allocation-planner.visited.v1')?.includes(`"${k}"`) ?? false, slug)).toBe(true);
   expect((await request.get(`/api/plans/${slug}`)).status()).toBe(200);
 });
 

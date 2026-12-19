@@ -39,6 +39,16 @@ if (!planCols.has('password_hash')) {
 if (!planCols.has('password_version')) {
   db.exec('ALTER TABLE plans ADD COLUMN password_version INTEGER NOT NULL DEFAULT 0');
 }
+// A plan's permanent identity: unlike its slug it survives renames, and unlike its creation time it is
+// never shared, so Delete plan… removes only the plan the user confirmed.
+if (!planCols.has('uid')) {
+  db.exec('ALTER TABLE plans ADD COLUMN uid TEXT');
+}
+{
+  const setUid = db.prepare('UPDATE plans SET uid = ? WHERE slug = ?');
+  for (const { slug } of db.prepare('SELECT slug FROM plans WHERE uid IS NULL').all()) setUid.run(crypto.randomUUID(), slug);
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS plans_uid ON plans (uid)');
 
 // --- GitHub scope tracking (enabled when GITHUB_TOKEN is set). ---
 const scope = createScopeService({
@@ -90,7 +100,7 @@ const uniqueSlug = (base) => {
 
 const getPlan = (slug) =>
   db.prepare(
-    'SELECT slug, name, state, created_at, updated_at, password_hash, password_version FROM plans WHERE slug = ?',
+    'SELECT slug, name, state, uid, updated_at, password_hash, password_version FROM plans WHERE slug = ?',
   ).get(slug);
 const listPlans = () =>
   db.prepare('SELECT slug, name, updated_at FROM plans ORDER BY updated_at DESC LIMIT 100').all();
@@ -102,8 +112,9 @@ const plansBySlug = (slugs) =>
         .prepare(`SELECT slug, name, updated_at FROM plans WHERE slug IN (${slugs.map(() => '?').join(',')})`)
         .all(...slugs);
 const insertPlan = db.prepare(
-  'INSERT INTO plans (slug, name, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+  'INSERT INTO plans (slug, name, state, created_at, updated_at, uid) VALUES (?, ?, ?, ?, ?, ?)',
 );
+const planUidExists = db.prepare('SELECT 1 FROM plans WHERE uid = ?');
 const updatePlan = db.prepare(
   // A null name (the update's title is missing or not a string) keeps the stored one;
   // a blank string is a cleared title and is saved as the blank name.
@@ -241,7 +252,7 @@ app.post('/api/plans', (req, res) => {
   if (given !== undefined && !isStartingState(given)) return res.status(400).json({ error: 'invalid state' });
   const now = Date.now();
   const state = given === undefined ? freshState(name, req.body?.today) : { ...given, title: name };
-  insertPlan.run(slug, name, JSON.stringify(state), now, now);
+  insertPlan.run(slug, name, JSON.stringify(state), now, now, crypto.randomUUID());
   res.json({ slug, name });
 });
 
@@ -260,7 +271,7 @@ app.get('/api/plans/:slug', (req, res) => {
     name: row.name,
     state: JSON.parse(row.state),
     updated_at: row.updated_at,
-    createdAt: row.created_at,
+    id: row.uid,
     hasPassword,
   });
 });
@@ -368,18 +379,19 @@ app.post('/api/plans/:slug/rename', (req, res) => {
 
 app.delete('/api/plans/:slug', (req, res) => {
   const row = getPlan(req.params.slug);
-  // `createdAt` names the plan the client confirmed; a slug renamed away or taken by another plan since
-  // then isn't that plan, so nothing is deleted.
-  const expected = req.query.createdAt;
-  if (!row) return expected === undefined ? res.json({ ok: true }) : res.status(409).json({ error: 'plan_changed' });
+  // `id` names the plan the client confirmed; a slug renamed away or taken by another plan since then
+  // isn't that plan, so nothing is deleted. When that plan is gone everywhere it was already deleted (a
+  // retry after a lost reply), which is success; when it lives on at another slug, it was renamed.
+  const expected = req.query.id;
+  if (expected !== undefined && (!row || row.uid !== String(expected))) {
+    return planUidExists.get(String(expected)) ? res.status(409).json({ error: 'plan_changed' }) : res.json({ ok: true });
+  }
+  if (!row) return res.json({ ok: true });
   if (row.password_hash) {
     const token = tokenFromReq(req);
     if (!verifyToken(row.slug, row.password_version, token)) {
       return res.status(401).json({ error: 'auth_required' });
     }
-  }
-  if (expected !== undefined && String(row.created_at) !== String(expected)) {
-    return res.status(409).json({ error: 'plan_changed' });
   }
   deletePlan.run(req.params.slug);
   closeRoom(row.slug);
@@ -662,7 +674,7 @@ server.on('upgrade', (req, socket, head) => {
     join(slug, ws);
     // Send hello with current state + presence count
     const set = rooms.get(slug);
-    ws.send(JSON.stringify({ type: 'hello', state: JSON.parse(row.state), name: row.name, createdAt: row.created_at, peers: set.size }));
+    ws.send(JSON.stringify({ type: 'hello', state: JSON.parse(row.state), name: row.name, id: row.uid, peers: set.size }));
     // Notify others of new presence
     broadcast(slug, ws, { type: 'peers', peers: set.size });
 
