@@ -208,6 +208,12 @@ test('fmtNum rounds exact halves up despite floating-point noise', () => {
     quarter: { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [{ id: 'b', label: 'x', pct: 18 }] },
   })).capacityEM;
   assert.equal(fmtNum(capacity, 2), '8');
+  const gap = deriveCapacity(state({
+    projects: [{ id: 'p', name: 'P', color: '#000', estimateEM: 7 }],
+    quarter: { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [{ id: 'b', label: 'x', pct: 18 }] },
+  })).gap;
+  assert.notEqual(gap, 0.995);
+  assert.equal(fmtGap(gap), '1');
 });
 
 test('fmtNum honors a custom maxDecimals', () => {

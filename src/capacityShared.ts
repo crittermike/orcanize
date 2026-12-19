@@ -192,9 +192,11 @@ export function fmtNum(n: number, maxDecimals = 1): string {
   if (!Number.isFinite(n)) return '—';
   const f = Math.pow(10, maxDecimals);
   // Round halves away from zero so a negative gap rounds like a positive one.
-  // toPrecision(15) strips binary noise first, so an exact half like 7.995
-  // (stored as 7.99499…) rounds up instead of down.
-  const rounded = (Math.sign(n) * Math.round(Number((Math.abs(n) * f).toPrecision(15)))) / f || 0;
+  // toPrecision(12) strips binary noise first, so an exact half like 7.995
+  // (stored as 7.99499…) rounds up instead of down. Twelve digits, not 15,
+  // also absorb the larger error a subtraction leaves (a gap of 7.995 − 7 is
+  // 0.99499999999999922…).
+  const rounded = (Math.sign(n) * Math.round(Number((Math.abs(n) * f).toPrecision(12)))) / f || 0;
   if (Number.isInteger(rounded)) return `${rounded}`;
   return rounded.toString();
 }
