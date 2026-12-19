@@ -35,7 +35,7 @@ import {
 import { timeAgo } from './editedTime';
 import { finishCellText, fmtDay, mondayOf, parseDay, weekOf } from './finishLabel';
 import { useNow } from './useNow';
-import { BREAK_EVEN_TITLE, creepValueText, fmtMult } from './creepSlider';
+import { BREAK_EVEN_TITLE, creepValueText, fmtMult, fmtRate } from './creepSlider';
 import { URL_SETTLE_MS, lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
 import { DEMO_ISSUE_NOTE, issueLinkTitle } from './issueLinkTitle';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
@@ -53,7 +53,6 @@ type Target = { date: string; source: string };
 const fmtWhen = (ms: number) =>
   new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const fmtRate = (n: number) => `${Math.round(n * 10) / 10}`;
 const roundWeeks = (w: number) => Math.max(1, Math.round(w));
 
 

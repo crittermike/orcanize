@@ -4,6 +4,12 @@ export function fmtMult(n: number): string {
   return n > 0 && rounded === 0 ? '<0.01×' : `${rounded}×`;
 }
 
+/** A points-per-week rate with one decimal; a positive one that would round to 0 reads "<0.1". */
+export function fmtRate(n: number): string {
+  const rounded = Math.round(n * 10) / 10;
+  return n > 0 && rounded === 0 ? '<0.1' : `${rounded}`;
+}
+
 export const BREAK_EVEN_TITLE = 'Highest creep that still hits the target';
 
 /** The scope creep slider's `aria-valuetext`, naming the break-even when it's on the slider. */
