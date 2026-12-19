@@ -737,12 +737,16 @@ export function usePlan(slug: string | null): UsePlan {
   // server's answer about the confirmed plan's id finishes the deletion.
   const deletionConfirmedById = async () => {
     if (!deletingRef.current || !deleteTargetRef.current.id) return false;
+    // A deletion started since (e.g. of a plan loaded after a reconnect) has its own target: this reply
+    // is only about the one it was sent for, so it must not settle the newer one.
+    const target = deleteTargetRef.current;
     let outcome;
     try {
       outcome = await sendDelete();
     } catch {
       return false;
     }
+    if (deleteTargetRef.current !== target) return false;
     if (outcome === 'deleted') return deletionFoundGone();
     if (outcome === 'changed' && !deleteInFlightRef.current) deletingRef.current = false;
     return false;
