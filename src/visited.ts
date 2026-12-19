@@ -66,3 +66,15 @@ export function renameVisit(oldSlug: string, newSlug: string) {
     write(s);
   }
 }
+
+/**
+ * Puts back a visit `forgetVisit` removed, with its original time, so Home's Recent plans
+ * lists it in its old place. A newer visit made meanwhile (the plan was opened again) wins.
+ */
+export function restoreVisit({ slug, visitedAt }: VisitedRecord) {
+  if (!slug || !Number.isFinite(visitedAt)) return;
+  const s = read();
+  if (slug in s && s[slug] >= visitedAt) return;
+  s[slug] = visitedAt;
+  write(s);
+}
