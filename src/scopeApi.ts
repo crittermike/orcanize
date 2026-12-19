@@ -81,6 +81,14 @@ export function scopePollStep(stored: ScopeResponse | undefined, res: ScopeRespo
   return { store, again };
 }
 
+/** What the project editor's scope view shows after a poll: the response, or the stored ready scope it didn't
+ *  replace. Once polling stops, nothing will update it, so a still-refreshing scope is shown as settled and
+ *  Refresh can try again. */
+export function polledScope(stored: ScopeResponse | undefined, res: ScopeResponse, store: boolean, again: boolean): ScopeResponse {
+  const shown = store ? res : stored ?? res;
+  return !again && shown.status === 'ready' && shown.refreshing ? { ...shown, refreshing: false } : shown;
+}
+
 export function onScopeStored(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

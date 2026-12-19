@@ -14,7 +14,7 @@ registerHooks({
 
 // The module fetches /api/config when it loads.
 globalThis.fetch = (async () => new Response('{}', { status: 404 })) as typeof fetch;
-const { lastScope, storeScope, onScopeStored, replacesStoredScope, scopePollStep } = await import('../src/scopeApi.ts');
+const { lastScope, storeScope, onScopeStored, replacesStoredScope, scopePollStep, polledScope } = await import('../src/scopeApi.ts');
 type ScopeResponse = Parameters<typeof storeScope>[2];
 
 const unreadable = (at: string): ScopeResponse => ({ status: 'unreadable', at });
@@ -106,4 +106,16 @@ test('scopePollStep keeps stored ready scope over a failed poll and polls on whi
   assert.deepEqual(scopePollStep(undefined, error, 0, 15), { store: true, again: false });
   assert.deepEqual(scopePollStep(refreshing, refreshing, 0, 15), { store: true, again: true });
   assert.deepEqual(scopePollStep(refreshing, ready, 0, 15), { store: true, again: false });
+});
+
+test('polledScope shows stored ready scope over a failed poll, settled once polling stops', () => {
+  const ready = { status: 'ready', refreshing: false } as ScopeResponse;
+  const refreshing = { status: 'ready', refreshing: true } as ScopeResponse;
+  const error: ScopeResponse = { status: 'error', message: "Couldn't reach the planner's server." };
+  assert.equal(polledScope(refreshing, error, false, true), refreshing);
+  assert.deepEqual(polledScope(refreshing, error, false, false), ready);
+  assert.equal(polledScope(undefined, error, true, false), error);
+  assert.equal(polledScope(refreshing, refreshing, true, true), refreshing);
+  assert.deepEqual(polledScope(ready, refreshing, true, false), ready);
+  assert.equal(refreshing.status === 'ready' && refreshing.refreshing, true);
 });
