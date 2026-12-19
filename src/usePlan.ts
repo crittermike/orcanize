@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlanState } from './types';
-import { recordVisit, renameVisit } from './visited';
+import { forgetVisit, recordVisit, renameVisit } from './visited';
 import { renameCollapsedIterations } from './collapsedIterations';
 import { migrateState } from './migrate';
 import { replaceSlug } from './router';
@@ -34,6 +34,8 @@ export type UsePlan = {
   renameSlug: (newSlug: string) => Promise<
     { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
+  /** Delete the plan for everyone; on success this browser forgets its visit and token. */
+  deletePlan: () => Promise<{ ok: true } | { ok: false; error: 'auth_required' | 'unknown' }>;
 };
 
 const SEND_DEBOUNCE_MS = 120;
@@ -103,6 +105,10 @@ export function usePlan(slug: string | null): UsePlan {
   const passwordCloseSkippedRef = useRef(false);
   // Set when the server's rename close arrives, so a failed request still follows it.
   const renameClosedToRef = useRef<string | null>(null);
+  // Set while this tab deletes the plan, so its own socket's 4404 close isn't shown as Plan not found.
+  const deletingRef = useRef(false);
+  // Set when that close arrives, so a request whose reply was lost still counts as deleted.
+  const deleteClosedRef = useRef(false);
   // Bumped to trigger the load/connect effect to re-run (e.g. after unlock).
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -256,6 +262,10 @@ export function usePlan(slug: string | null): UsePlan {
           return;
         }
         if (ev.code === PLAN_MISSING_CLOSE) {
+          if (deletingRef.current) {
+            deleteClosedRef.current = true;
+            return;
+          }
           setConn('missing');
           return;
         }
@@ -602,6 +612,37 @@ export function usePlan(slug: string | null): UsePlan {
     [slug, carryPending],
   );
 
+  const deletePlan = useCallback(async () => {
+    if (!slug) return { ok: false as const, error: 'unknown' as const };
+    deletingRef.current = true;
+    deleteClosedRef.current = false;
+    const deleted = () => {
+      // Edits not yet sent would only reach a missing plan.
+      if (sendTimerRef.current != null) window.clearTimeout(sendTimerRef.current);
+      sendTimerRef.current = null;
+      pendingRef.current = null;
+      pendingBaseRef.current = null;
+      writeToken(slug, null);
+      tokenRef.current = null;
+      forgetVisit(slug);
+      return { ok: true as const };
+    };
+    const failed = (error: 'auth_required' | 'unknown') => {
+      deletingRef.current = false;
+      return { ok: false as const, error };
+    };
+    let r: Response;
+    try {
+      const headers: Record<string, string> = {};
+      if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
+      r = await fetch(`/api/plans/${encodeURIComponent(slug)}`, { method: 'DELETE', headers });
+    } catch {
+      return deleteClosedRef.current ? deleted() : failed('unknown');
+    }
+    if (r.ok || deleteClosedRef.current) return deleted();
+    return failed(r.status === 401 ? 'auth_required' : 'unknown');
+  }, [slug]);
+
   return {
     state,
     setState,
@@ -615,5 +656,6 @@ export function usePlan(slug: string | null): UsePlan {
     submitPassword,
     changePassword,
     renameSlug,
+    deletePlan,
   };
 }

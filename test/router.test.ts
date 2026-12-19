@@ -90,6 +90,17 @@ test('navigate pushes one history entry and dispatches app-navigate when the pat
   assert.equal(browser.url.pathname, '/plan/p/abc');
 });
 
+test('navigate with replace replaces the current history entry instead of pushing one', () => {
+  const browser = withWindow('https://example.test/plan', () => {
+    navigate('/', { replace: true });
+  });
+
+  assert.deepEqual(browser.pushedUrls, []);
+  assert.deepEqual(browser.replacements.map(({ url }) => url), ['/']);
+  assert.deepEqual(browser.events, ['app-navigate']);
+  assert.equal(browser.url.pathname, '/');
+});
+
 test('navigate to the current path neither pushes history nor dispatches an event', () => {
   const browser = withWindow('https://example.test/plan?milestone=42', () => {
     navigate('/plan');

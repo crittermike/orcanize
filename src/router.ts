@@ -15,9 +15,11 @@ export function usePathname(): string {
   return path;
 }
 
-export function navigate(path: string) {
+/** Goes to `path`; with `replace`, the current history entry is replaced, so Back skips it. */
+export function navigate(path: string, options?: { replace?: boolean }) {
   if (window.location.pathname !== path) {
-    window.history.pushState(null, '', path);
+    if (options?.replace) window.history.replaceState(null, '', path);
+    else window.history.pushState(null, '', path);
     window.dispatchEvent(new Event('app-navigate'));
   }
 }

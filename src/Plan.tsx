@@ -62,6 +62,7 @@ import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textE
 import { NEXT_QUARTER_TOO_LATE_MESSAGE, nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, DUPLICATE_PLAN_FALLBACK, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
 import { duplicatePlanName, duplicatePlanState } from './duplicatePlan';
+import { confirmsDelete, deleteMismatchMessage, deletePlanErrorMessage, deletePlanPrompt, type DeletePlanError } from './deletePlan';
 import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
@@ -295,6 +296,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     submitPassword,
     changePassword,
     renameSlug,
+    deletePlan,
   } = usePlan(slug);
   // Keeps `LoadError` (and its focused Retry button) mounted while a retry runs.
   const [retrying, setRetrying] = useState(false);
@@ -346,6 +348,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
       hasPassword={hasPassword}
       changePassword={changePassword}
       renameSlug={renameSlug}
+      deletePlan={deletePlan}
     />
   );
 }
@@ -479,6 +482,7 @@ function PlanView({
   hasPassword,
   changePassword,
   renameSlug,
+  deletePlan,
 }: {
   slug: string;
   /** Project to open on load, from a /<slug>/p/<projectId> link. */
@@ -494,6 +498,7 @@ function PlanView({
   renameSlug: (newSlug: string) => Promise<
     { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
+  deletePlan: () => Promise<{ ok: true } | { ok: false; error: DeletePlanError }>;
 }) {
   useDocumentTitle(planLabel(state.title));
 
@@ -1440,6 +1445,28 @@ function PlanView({
     if (!ok) return;
     await createPlanFrom('copy', name, copy, DUPLICATE_PLAN_FALLBACK);
   }, [state, hasPassword, createPlanFrom]);
+  const [deletingPlan, setDeletingPlan] = useState(false);
+  const deletingPlanRef = useRef(false);
+  const deleteThisPlan = useCallback(async () => {
+    if (deletingPlanRef.current) return;
+    const input = window.prompt(deletePlanPrompt(slug), '');
+    if (input === null) return;
+    if (!confirmsDelete(input, slug)) {
+      window.alert(deleteMismatchMessage(slug));
+      return;
+    }
+    deletingPlanRef.current = true;
+    setDeletingPlan(true);
+    const result = await deletePlan();
+    if (result.ok) {
+      // Replace the deleted plan's history entry, so Back doesn't land on Plan not found.
+      navigate('/', { replace: true });
+      return;
+    }
+    deletingPlanRef.current = false;
+    setDeletingPlan(false);
+    window.alert(deletePlanErrorMessage(result.error));
+  }, [slug, deletePlan]);
   const changeUrl = useCallback(async () => {
     // After a rejected slug the prompt reopens with what was typed, so it can be fixed.
     let suggested = slug;
@@ -1685,6 +1712,9 @@ function PlanView({
             creatingPlan === 'copy'
               ? { label: 'Duplicating plan…', icon: <IconDuplicate />, onClick: duplicatePlan, disabled: true, title: 'Creating a copy of this plan' }
               : { label: 'Duplicate plan', icon: <IconDuplicate />, onClick: duplicatePlan, disabled: creatingPlan != null, title: 'Create a separate copy of this plan to try a different allocation' },
+            deletingPlan
+              ? { label: 'Deleting plan…', icon: <IconTrash />, onClick: deleteThisPlan, disabled: true, title: 'Deleting this plan' }
+              : { label: 'Delete plan…', icon: <IconTrash />, onClick: deleteThisPlan, danger: true, title: 'Delete this plan for everyone with the link' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },

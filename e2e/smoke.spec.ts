@@ -2730,6 +2730,82 @@ test('duplicates a plan into a separate copy with the same chart and notes', asy
   expect(copy.state).toEqual({ ...sourceState, title: 'Whatif (copy)' });
 });
 
+test('deletes a plan from the overflow menu after typing its slug', async ({ page, context, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Delete me' } })).json();
+  const other = await context.newPage();
+  await other.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+
+  await page.goto('/');
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+
+  // Cancel and a mismatched slug delete nothing.
+  await page.getByRole('button', { name: 'More options' }).click();
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  const messages: string[] = [];
+  const answers = ['delete-me-not', ''];
+  const answer = (dialog: { message(): string; accept(text?: string): Promise<void> }) => {
+    messages.push(dialog.message());
+    void dialog.accept(answers.shift());
+  };
+  page.on('dialog', answer);
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await expect.poll(() => messages.length).toBe(2);
+  page.off('dialog', answer);
+  expect(messages[1]).toContain("wasn't deleted");
+  expect((await request.get(`/api/plans/${slug}`)).status()).toBe(200);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  let prompt = '';
+  page.once('dialog', dialog => { prompt = dialog.message(); void dialog.accept(slug); });
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(prompt).toContain(slug);
+  expect(prompt).toContain("can't be undone");
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Recent plans' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Delete me' })).toHaveCount(0);
+  expect((await request.get(`/api/plans/${slug}`)).status()).toBe(404);
+  await expect(other.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  expect(await page.evaluate(key => localStorage.getItem('allocation-planner.visited.v1')?.includes(`"${key}"`) ?? false, slug)).toBe(false);
+
+  // The deleted plan's history entry was replaced, so Back skips it; its URL shows Plan not found.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+});
+
+test('Delete plan… with a stale password token alerts and keeps the plan', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Locked delete' } })).json();
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [`plan-token:${slug}`, token]);
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  // Fail the delete request as the server does for a token that no longer matches.
+  await page.route(`**/api/plans/${slug}`, route => route.request().method() === 'DELETE'
+    ? route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"auth_required"}' })
+    : route.continue());
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  const messages: string[] = [];
+  const answers = [slug, ''];
+  page.on('dialog', dialog => {
+    messages.push(dialog.message());
+    void dialog.accept(answers.shift());
+  });
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await expect.poll(() => messages.length).toBe(2);
+  expect(messages[1]).toContain('password');
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  expect((await request.get(`/api/plans/${slug}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(200);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await expect(page.getByRole('button', { name: 'Delete plan…' })).toBeEnabled();
+});
+
 test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Change URL' } })).json();
 
