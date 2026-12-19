@@ -31,3 +31,18 @@ export function finishCellText(f: FinishForecast): string {
   if (!f.slowest?.date) return `${weekOf(f.fastest.date)}+`;
   return weekSpan(f.fastest.date, f.slowest.date);
 }
+
+const roundWeeks = (w: number) => Math.max(1, Math.round(w));
+
+/**
+ * A not-started milestone's forecast length: "5–6 wks" / "5–6 weeks", "3+ wks" when some
+ * scenario doesn't finish, and a single value pluralized like "1 wk" / "1 week".
+ */
+export function weekRange(f: FinishForecast, unit: 'wk' | 'week'): string {
+  const lo = f.fastest ? roundWeeks(f.fastest.weeks) : null;
+  const hi = f.slowest ? roundWeeks(f.slowest.weeks) : null;
+  if (lo == null) return '—';
+  if (hi == null) return `${lo}+ ${unit}s`;
+  if (lo === hi) return `${lo} ${unit}${lo === 1 ? '' : 's'}`;
+  return `${lo}–${hi} ${unit}s`;
+}

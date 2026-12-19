@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { finishCellText, fmtDay, mondayOf, parseDay, weekOf } from '../src/finishLabel.ts';
+import { finishCellText, fmtDay, mondayOf, parseDay, weekOf, weekRange } from '../src/finishLabel.ts';
 import type { FinishForecast, Projection } from '../src/scope.ts';
 
 const p = (date: string | null, weeks = 4): Projection => ({ weeks, date });
@@ -140,4 +140,18 @@ test('a range within one week reads as that week where DST skips a midnight', ()
   inZones((zone) => {
     assert.equal(finishCellText(range(p('2026-04-20'), p('2026-04-24'))), 'Apr 20', zone);
   });
+});
+
+test('a not-started week range says one week in the singular', () => {
+  assert.equal(weekRange(range(p(null, 1), p(null, 1.2)), 'wk'), '1 wk');
+  assert.equal(weekRange(range(p(null, 0.3), p(null, 0.4)), 'week'), '1 week');
+});
+
+test('a not-started week range keeps ranges, open ends and larger values plural', () => {
+  assert.equal(weekRange(range(p(null, 1), p(null, 2)), 'wk'), '1–2 wks');
+  assert.equal(weekRange(range(p(null, 1), p(null, 2)), 'week'), '1–2 weeks');
+  assert.equal(weekRange(range(p(null, 1), null), 'wk'), '1+ wks');
+  assert.equal(weekRange(range(p(null, 1), null), 'week'), '1+ weeks');
+  assert.equal(weekRange(range(p(null, 3), p(null, 3)), 'week'), '3 weeks');
+  assert.equal(weekRange(range(null, null), 'wk'), '—');
 });
