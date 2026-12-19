@@ -1579,13 +1579,20 @@ test('Today scrolls the chart back to the current iteration in both orientations
     await expect(current).toBeInViewport();
     const start = await scroller.evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
     expect(start.left + start.top).toBeGreaterThan(0);
-    await scroller.evaluate(el => el.scrollTo({ left: 0, top: 0 }));
-    await expect(current).not.toBeInViewport();
-    await today.focus();
-    await page.keyboard.press('Enter');
-    await expect(current).toBeInViewport();
-    await expect(today).toBeFocused();
-    expect(await scroller.evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }))).toEqual(start);
+    // From the start and from the far end, so a nonzero offset can't skew where Today lands.
+    for (const edge of ['start', 'end'] as const) {
+      await scroller.evaluate((el, e) => el.scrollTo(e === 'start'
+        ? { left: 0, top: 0 }
+        : { left: el.scrollWidth, top: el.scrollHeight }), edge);
+      await expect(current).not.toBeInViewport();
+      await today.focus();
+      await page.keyboard.press('Enter');
+      await expect(current).toBeInViewport();
+      await expect(today).toBeFocused();
+      const end = await scroller.evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
+      expect(Math.abs(end.left - start.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(end.top - start.top)).toBeLessThanOrEqual(1);
+    }
   }
 
   const future = { ...state, iterations: iterationsFrom(-5) };

@@ -1498,7 +1498,8 @@ function PlanView({
     if (!target) return false;
     const t = target.getBoundingClientRect();
     if (transposed) {
-      const header = scroller.querySelector('thead')?.getBoundingClientRect();
+      // Measure a sticky header cell: the thead itself scrolls away, so its bottom moves with scrollTop.
+      const header = scroller.querySelector('thead th')?.getBoundingClientRect();
       if (!header) return false;
       // The no-people hint sticks below the header, so start the iteration below it too.
       const hint = scroller.querySelector('[data-sticky-hint]')?.getBoundingClientRect();
