@@ -1,6 +1,7 @@
 import { UNAVAILABLE_ID, isSentinel } from './capacityShared.ts';
 import type { ReleaseForecast } from './scope';
 import type { Assignment, ID, Milestone, PlanState, Project } from './types';
+import { shiftedDay } from './weeks.ts';
 
 /* Project milestones: plannable slices of a project. An assignment may name one
  * through `milestoneId`, but it still belongs to `projectId`, so capacity (see
@@ -240,8 +241,9 @@ export function releasesByWeek(
     return forecast ? { ...r, forecast } : r;
   });
   return Object.fromEntries(weeks.map(week => {
-    const end = addCalendarDays(week.startDate, 7);
-    return [week.id, releases.filter(r => r.releaseDate >= week.startDate && r.releaseDate < end)];
+    // The week of 9999-12-27 ends past year 9999, so it runs to the end of time.
+    const end = shiftedDay(week.startDate, 7);
+    return [week.id, releases.filter(r => r.releaseDate >= week.startDate && (end === null || r.releaseDate < end))];
   }));
 }
 
