@@ -5218,6 +5218,7 @@ function ProjectPicker(props: {
   const enterChoice = pickerEnterChoice(filtered);
   const enterHintId = useId();
   const enterHint = enterChoice ? `Enter picks ${enterChoice.label}` : sentinelMatch ? `Enter picks ${sentinelMatch.label}` : '';
+  const noMatch = !sentinelMatch && filtered.length === 0 && props.projects.length > 0;
   const enterHighlight = 'bg-ink-100 ring-2 ring-brand-300';
 
   const w = 280;
@@ -5259,13 +5260,15 @@ function ProjectPicker(props: {
           className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[13px] outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
         />
         <span id={enterHintId} className="sr-only">{enterHint}</span>
+        {/* Always mounted, so screen readers announce a filter that matches nothing. */}
+        <span role="status" className="sr-only">{noMatch ? 'No projects match.' : ''}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
         {sentinelMatch ? (
           <div className="px-3 py-6 text-center text-[12px] text-ink-500">
             Press Enter for <span className="font-semibold text-ink-700">{sentinelMatch.label}</span>
           </div>
-        ) : filtered.length === 0 && props.projects.length > 0 && (
+        ) : noMatch && (
           <div className="px-3 py-6 text-center text-[12px] text-ink-500">No projects match.</div>
         )}
         {props.projects.length === 0 && (
