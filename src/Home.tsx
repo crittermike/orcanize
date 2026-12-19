@@ -332,7 +332,7 @@ export function Home() {
                         onClick={() => removeRecent(p, i)}
                         aria-label={`Remove ${planLabel(p.name)} from recent plans`}
                         title={REMOVE_RECENT_TITLE}
-                        className="flex w-11 shrink-0 items-center justify-center text-[16px] leading-none text-ink-400 transition hover:bg-ink-50 hover:text-ink-700 focus-visible:bg-ink-50 focus-visible:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400"
+                        className="flex w-11 shrink-0 items-center justify-center text-[16px] leading-none text-ink-500 transition hover:bg-ink-50 hover:text-ink-700 focus-visible:bg-ink-50 focus-visible:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400"
                       >
                         <span aria-hidden="true">×</span>
                       </button>
