@@ -2088,6 +2088,7 @@ const IconTrash = () => iconSvg(<>
 
 function OverflowMenu(props: { items: OverflowItem[] }) {
   const [open, setOpen] = useState(false);
+  const idBase = useId();
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   // Indexes of items whose label still doesn't fit (e.g. at a larger font size); their tooltip leads with the full label.
@@ -2148,15 +2149,26 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
           ref={popRef}
           className="anim-pop-in absolute right-0 top-9 z-50 w-68 max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-ink-200 bg-white py-1.5 shadow-xl shadow-backdrop/10"
         >
-          {props.items.map((item, i) => {
-            if (item.divider) return <div key={i} className="my-1 border-t border-ink-100" />;
-            if (item.sectionLabel) {
-              return (
-                <div key={i} className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">
-                  {item.sectionLabel}
+          {menuSections(props.items).map(section => {
+            const buttons = section.entries.map(({ item, i }) => renderItem(item, i));
+            if (section.divider) return <div key={section.key} className="my-1 border-t border-ink-100" />;
+            if (section.label === undefined) return <React.Fragment key={section.key}>{buttons}</React.Fragment>;
+            const headingId = `${idBase}-section-${section.key}`;
+            return (
+              <div key={section.key} role="group" aria-labelledby={headingId}>
+                <div id={headingId} className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">
+                  {section.label}
                 </div>
-              );
-            }
+                {buttons}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  function renderItem(item: OverflowItem, i: number) {
             return (
               <button
                 key={i}
@@ -2186,11 +2198,31 @@ function OverflowMenu(props: { items: OverflowItem[] }) {
                 <span className="flex-1 truncate" data-menu-label={i}>{item.label}</span>
               </button>
             );
-          })}
-        </div>
-      )}
-    </div>
-  );
+  }
+}
+
+type MenuSection = { key: number; label?: string; divider?: boolean; entries: { item: OverflowItem; i: number }[] };
+
+// Splits the menu into its headed sections, so each heading can label a group of the items under it.
+function menuSections(items: OverflowItem[]): MenuSection[] {
+  const sections: MenuSection[] = [];
+  let current: MenuSection | null = null;
+  items.forEach((item, i) => {
+    if (item.divider) {
+      sections.push({ key: i, divider: true, entries: [] });
+      current = null;
+    } else if (item.sectionLabel) {
+      current = { key: i, label: item.sectionLabel, entries: [] };
+      sections.push(current);
+    } else {
+      if (!current) {
+        current = { key: i, entries: [] };
+        sections.push(current);
+      }
+      current.entries.push({ item, i });
+    }
+  });
+  return sections;
 }
 
 function PasswordDialog(props: {

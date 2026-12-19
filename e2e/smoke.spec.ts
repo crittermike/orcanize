@@ -195,6 +195,19 @@ test('Home focuses the Recent plans heading after a successful Retry with no pla
   await expect(page.getByRole('heading', { name: 'Recent plans' })).toBeFocused();
 });
 
+test('More options menu groups its items under their section headings', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Menu groups' } })).json();
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await expect(page.getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Past iteration' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Plan' }).getByRole('button', { name: 'Copy markdown' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Dark mode' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Sharing' }).getByRole('button', { name: 'Change URL' })).toBeVisible();
+  await expect(page.getByRole('group').getByRole('button', { name: 'Clear chart' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Clear chart' })).toBeVisible();
+});
+
 test('person names and buffer fields have accessible names', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Names' } })).json();
 
