@@ -289,7 +289,7 @@ export function usePlan(slug: string | null): UsePlan {
           }
           carryPending(renamedTo);
           renameVisit(slug, renamedTo);
-          renamePlanId(slug, renamedTo);
+          renamePlanId(slug, renamedTo, socketPlanId ?? planIdRef.current);
           renameCollapsedIterations(slug, renamedTo);
           replaceSlug(renamedTo);
           return;
@@ -608,7 +608,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (renameClosedToRef.current !== newSlug) return false;
         carryPending(newSlug);
         renameVisit(slug, newSlug);
-        renamePlanId(slug, newSlug);
+        renamePlanId(slug, newSlug, planIdRef.current);
         renameCollapsedIterations(slug, newSlug);
         return true;
       };
@@ -653,7 +653,7 @@ export function usePlan(slug: string | null): UsePlan {
       }
       carryPending(newSlug);
       renameVisit(slug, newSlug);
-      renamePlanId(slug, newSlug);
+      renamePlanId(slug, newSlug, planIdRef.current);
       renameCollapsedIterations(slug, newSlug);
       return { ok: true as const };
     },
@@ -683,8 +683,8 @@ export function usePlan(slug: string | null): UsePlan {
       pendingBaseRef.current = null;
       if (tokenRef.current === target.token) tokenRef.current = null;
     }
-    // Tokens are signed for a slug and password version, so a plan that took the slug since can hold
-    // the same token: the plan id this browser last saw there tells whose token and visit they are.
+    // The plan id this browser last saw at the slug tells whose token and visit they are, since a plan
+    // that took the slug since may have been opened or unlocked here before this reply arrived.
     // Without one on record, only the token and visit this deletion started with are removed.
     const known = knownPlanId(slug);
     const ours = target.id != null && known === target.id;
@@ -756,8 +756,12 @@ export function usePlan(slug: string | null): UsePlan {
     };
     const deleted = () => {
       settle();
+      const replaced = !showsDeleteTarget();
+      // A view that shows another plan now isn't left away from, so a later 4404 or 404 for that plan
+      // must show Plan not found rather than confirm this deletion.
+      if (replaced) deletingRef.current = false;
       forgetDeleted();
-      return { ok: true as const, replaced: !showsDeleteTarget() };
+      return { ok: true as const, replaced };
     };
     const failed = (error: DeletePlanError, maybeDeleted = false) => {
       settle();

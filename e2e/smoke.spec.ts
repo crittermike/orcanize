@@ -3180,19 +3180,23 @@ test('a late Delete plan… reply keeps the token of a password-protected plan t
   expect((await request.delete(`/api/plans/${slug}`, { headers: { authorization: `Bearer ${token}` } })).status()).toBe(200);
   const replacement = await (await request.post('/api/plans', { data: { name } })).json();
   expect(replacement.slug).toBe(slug);
-  // Same slug and password version, so the server signs the same token for it.
+  // Same slug and password version, but tokens are signed over the plan's id, so the deleted
+  // plan's token doesn't open the replacement.
   const second = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'other-pw' } })).json();
-  expect(second.token).toBe(token);
+  expect(second.token).not.toBe(token);
+  expect((await request.get(`/api/plans/${slug}`, { headers: { authorization: `Bearer ${token}` } })).status()).toBe(401);
   await page.evaluate(path => {
     window.history.pushState(null, '', path);
     window.dispatchEvent(new Event('app-navigate'));
   }, `/${slug}`);
-  // The token this browser kept opens it, and now belongs to it.
+  await page.getByLabel('Password', { exact: true }).fill('other-pw');
+  await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  expect(await page.evaluate(k => localStorage.getItem(k), `plan-token:${slug}`)).toBe(second.token);
   release();
   await expect.poll(() => replies).toEqual([200]);
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
-  expect(await page.evaluate(k => localStorage.getItem(k), `plan-token:${slug}`)).toBe(token);
+  expect(await page.evaluate(k => localStorage.getItem(k), `plan-token:${slug}`)).toBe(second.token);
   await page.reload();
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
 });

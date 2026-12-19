@@ -29,13 +29,22 @@ test('records the plan id last seen at a slug, including a slug like constructor
 test('follows a rename and forgets a slug only while it names the given id', () => {
   withStorage(() => {
     notePlanId('alpha', 'id-1');
-    renamePlanId('alpha', 'beta');
+    renamePlanId('alpha', 'beta', 'id-1');
     assert.equal(knownPlanId('alpha'), null);
     assert.equal(knownPlanId('beta'), 'id-1');
     forgetPlanId('beta', 'id-2');
     assert.equal(knownPlanId('beta'), 'id-1');
     forgetPlanId('beta', 'id-1');
     assert.equal(knownPlanId('beta'), null);
+  });
+});
+
+test('a late rename leaves a replacement recorded at the old slug alone', () => {
+  withStorage(() => {
+    notePlanId('alpha', 'id-2');
+    renamePlanId('alpha', 'beta', 'id-1');
+    assert.equal(knownPlanId('alpha'), 'id-2');
+    assert.equal(knownPlanId('beta'), 'id-1');
   });
 });
 

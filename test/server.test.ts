@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -641,6 +642,17 @@ test('password protects HTTP and WebSocket access', async () => {
 
   assert.equal((await api('DELETE', `/api/plans/${slug}`, undefined, changed.body.token)).status, 200);
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
+
+  // A new plan at the same slug, at the same password version, doesn't accept the deleted plan's token.
+  const replacement = await api('POST', '/api/plans', { name: 'Secret' });
+  assert.equal(replacement.body.slug, slug);
+  await api('POST', `/api/plans/${slug}/password`, { newPassword: 'other' });
+  const second = await api('POST', `/api/plans/${slug}/password`, { newPassword: 'other2', currentPassword: 'other' });
+  assert.notEqual(second.body.token, changed.body.token);
+  assert.equal((await api('GET', `/api/plans/${slug}`, undefined, changed.body.token)).status, 401);
+  assert.equal((await api('DELETE', `/api/plans/${slug}`, undefined, changed.body.token)).status, 401);
+  await assert.rejects(connect(slug, changed.body.token));
+  assert.equal((await api('GET', `/api/plans/${slug}`, undefined, second.body.token)).status, 200);
 });
 
 test('renames a plan atomically, preserves password access, and closes old sockets', async () => {
@@ -668,7 +680,8 @@ test('renames a plan atomically, preserves password access, and closes old socke
   assert.equal(typeof renamed.body.token, 'string');
   assert.equal((await api('GET', `/api/plans/${slug}`)).status, 404);
   assert.equal((await api('GET', '/api/plans/another-name')).status, 401);
-  assert.equal((await api('GET', '/api/plans/another-name', undefined, token)).status, 401);
+  // Tokens are signed over the plan's id, so the one from before the rename still opens it.
+  assert.equal((await api('GET', '/api/plans/another-name', undefined, token)).status, 200);
   const saved = await api('GET', '/api/plans/another-name', undefined, renamed.body.token);
   assert.equal(saved.status, 200);
   assert.equal(saved.body.name, 'Rename source');
@@ -949,6 +962,38 @@ test('drops sockets that stop answering pings and tells the room the new count',
     await new Promise(r => setTimeout(r, 750));
     assert.equal(live.ws.readyState, WebSocket.OPEN);
     live.ws.close();
+  } finally {
+    await kill(child);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('slug-signed tokens from before plan ids keep working only on plans that existed then', async () => {
+  const at = await freePort();
+  const dir = mkdtempSync(path.join(tmpdir(), 'planner-legacy-token-'));
+  const secret = 'legacy-secret';
+  const legacy = (slug: string, version: number) =>
+    createHmac('sha256', Buffer.from(secret, 'utf8')).update(`${slug}:${version}`).digest('base64url');
+  const old = new Database(path.join(dir, 'gantt.db'));
+  old.exec(`CREATE TABLE plans (slug TEXT PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, password_hash TEXT, password_version INTEGER NOT NULL DEFAULT 0)`);
+  const state = JSON.stringify({ title: 'Old', people: [], projects: [], iterations: [], assignments: [] });
+  old.prepare('INSERT INTO plans VALUES (?, ?, ?, 0, 0, ?, 1)').run('old-plan', 'Old', state, 'scrypt$00$00');
+  old.close();
+  const child = await launch(at, dir, { PLAN_TOKEN_SECRET: secret });
+  try {
+    const token = legacy('old-plan', 1);
+    assert.equal((await api('GET', '/api/plans/old-plan', undefined, token, at)).status, 200);
+    (await connect('old-plan', token, at)).ws.close();
+    // A plan created now at a slug never accepts a slug-signed token.
+    const slug = (await api('POST', '/api/plans', { name: 'New plan' }, undefined, at)).body.slug as string;
+    await api('POST', `/api/plans/${slug}/password`, { newPassword: 'pass1' }, undefined, at);
+    assert.equal((await api('GET', `/api/plans/${slug}`, undefined, legacy(slug, 1), at)).status, 401);
+    // Changing the old plan's password ends slug-signed tokens for it, even at the next version.
+    const changed = await api('POST', '/api/plans/old-plan/password', { newPassword: 'pass2' }, token, at);
+    assert.equal(changed.status, 200);
+    assert.equal((await api('GET', '/api/plans/old-plan', undefined, legacy('old-plan', 2), at)).status, 401);
+    assert.equal((await api('GET', '/api/plans/old-plan', undefined, changed.body.token, at)).status, 200);
   } finally {
     await kill(child);
     rmSync(dir, { recursive: true, force: true });

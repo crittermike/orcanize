@@ -38,11 +38,17 @@ export function knownPlanId(slug: string): string | null {
   return read()[slug] ?? null;
 }
 
-export function renamePlanId(oldSlug: string, newSlug: string) {
+/**
+ * Moves the record of the renamed plan `id` from `oldSlug` to `newSlug`. A record at `oldSlug` naming
+ * another plan (one that took the old slug since, opened in another tab) stays where it is; the
+ * renamed plan is recorded at `newSlug` either way.
+ */
+export function renamePlanId(oldSlug: string, newSlug: string, id: string | null) {
   const s = read();
-  if (!(oldSlug in s)) return;
-  s[newSlug] = s[oldSlug];
-  delete s[oldSlug];
+  const moving = id ?? s[oldSlug];
+  if (moving == null) return;
+  if (s[oldSlug] === moving) delete s[oldSlug];
+  s[newSlug] = moving;
   write(s);
 }
 

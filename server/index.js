@@ -49,6 +49,13 @@ if (!planCols.has('uid')) {
   for (const { slug } of db.prepare('SELECT slug FROM plans WHERE uid IS NULL').all()) setUid.run(crypto.randomUUID(), slug);
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS plans_uid ON plans (uid)');
+// Unlock tokens are signed over the plan's uid. Plans that existed before that still accept the
+// older slug-signed tokens until their password next changes, so open sessions stay unlocked; a plan
+// created later (such as a replacement at a deleted plan's slug) never accepts one.
+if (!planCols.has('legacy_tokens')) {
+  db.exec('ALTER TABLE plans ADD COLUMN legacy_tokens INTEGER NOT NULL DEFAULT 0');
+  db.exec('UPDATE plans SET legacy_tokens = 1');
+}
 
 // --- GitHub scope tracking (enabled when GITHUB_TOKEN is set). ---
 const scope = createScopeService({
@@ -100,7 +107,7 @@ const uniqueSlug = (base) => {
 
 const getPlan = (slug) =>
   db.prepare(
-    'SELECT slug, name, state, uid, updated_at, password_hash, password_version FROM plans WHERE slug = ?',
+    'SELECT slug, name, state, uid, updated_at, password_hash, password_version, legacy_tokens FROM plans WHERE slug = ?',
   ).get(slug);
 const listPlans = () =>
   db.prepare('SELECT slug, name, updated_at FROM plans ORDER BY updated_at DESC LIMIT 100').all();
@@ -121,7 +128,7 @@ const updatePlan = db.prepare(
   'UPDATE plans SET state = ?, name = COALESCE(?, name), updated_at = ? WHERE slug = ?',
 );
 const updatePlanPassword = db.prepare(
-  'UPDATE plans SET password_hash = ?, password_version = password_version + 1, updated_at = ? WHERE slug = ?',
+  'UPDATE plans SET password_hash = ?, password_version = password_version + 1, legacy_tokens = 0, updated_at = ? WHERE slug = ?',
 );
 const deletePlan = db.prepare('DELETE FROM plans WHERE slug = ?');
 const renamePlan = db.prepare('UPDATE plans SET slug = ?, updated_at = ? WHERE slug = ?');
@@ -161,15 +168,16 @@ const verifyPassword = (plaintext, stored) => {
   return crypto.timingSafeEqual(actual, expected);
 };
 
-// --- Unlock tokens (HMAC over slug:passwordVersion, no DB lookup needed). ---
-const issueToken = (slug, passwordVersion) => {
-  const mac = crypto
-    .createHmac('sha256', SERVER_SECRET)
-    .update(`${slug}:${passwordVersion}`)
-    .digest();
-  return mac.toString('base64url');
+// --- Unlock tokens (HMAC over uid:passwordVersion, no DB lookup needed). ---
+// Signing the plan's permanent uid rather than its slug means a deleted plan's token never unlocks
+// a new plan created at the same slug, and a rename keeps the token valid.
+const tokenMac = (subject) => crypto.createHmac('sha256', SERVER_SECRET).update(subject).digest();
+const issueToken = (row) => tokenMac(`${row.uid}:${row.password_version}`).toString('base64url');
+const macMatches = (provided, subject) => {
+  const expected = tokenMac(subject);
+  return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
 };
-const verifyToken = (slug, passwordVersion, token) => {
+const verifyToken = (row, token) => {
   if (!token || typeof token !== 'string') return false;
   let provided;
   try {
@@ -177,12 +185,8 @@ const verifyToken = (slug, passwordVersion, token) => {
   } catch {
     return false;
   }
-  const expected = crypto
-    .createHmac('sha256', SERVER_SECRET)
-    .update(`${slug}:${passwordVersion}`)
-    .digest();
-  if (provided.length !== expected.length) return false;
-  return crypto.timingSafeEqual(provided, expected);
+  if (macMatches(provided, `${row.uid}:${row.password_version}`)) return true;
+  return Boolean(row.legacy_tokens) && macMatches(provided, `${row.slug}:${row.password_version}`);
 };
 
 const tokenFromReq = (req) => {
@@ -262,7 +266,7 @@ app.get('/api/plans/:slug', (req, res) => {
   const hasPassword = !!row.password_hash;
   if (hasPassword) {
     const token = tokenFromReq(req);
-    if (!verifyToken(row.slug, row.password_version, token)) {
+    if (!verifyToken(row, token)) {
       return res.status(401).json({ error: 'auth_required', requiresPassword: true, name: row.name, slug: row.slug });
     }
   }
@@ -279,7 +283,7 @@ app.get('/api/plans/:slug', (req, res) => {
 app.post('/api/plans/:slug/unlock', (req, res) => {
   const row = getPlan(req.params.slug);
   if (!row) return res.status(404).json({ error: 'not found' });
-  if (!row.password_hash) return res.json({ token: issueToken(row.slug, row.password_version), id: row.uid, hasPassword: false });
+  if (!row.password_hash) return res.json({ token: issueToken(row), id: row.uid, hasPassword: false });
 
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const rlKey = `unlock:${row.slug}:${ip}`;
@@ -292,7 +296,7 @@ app.post('/api/plans/:slug/unlock', (req, res) => {
     return res.status(401).json({ error: 'wrong_password' });
   }
   clearRateLimit(rlKey);
-  res.json({ token: issueToken(row.slug, row.password_version), id: row.uid, hasPassword: true });
+  res.json({ token: issueToken(row), id: row.uid, hasPassword: true });
 });
 
 app.post('/api/plans/:slug/password', (req, res) => {
@@ -304,7 +308,7 @@ app.post('/api/plans/:slug/password', (req, res) => {
   if (currentlyHasPw) {
     const token = tokenFromReq(req);
     const currentPassword = req.body?.currentPassword;
-    const hasValidToken = verifyToken(row.slug, row.password_version, token);
+    const hasValidToken = verifyToken(row, token);
     const hasCurrentPassword = typeof currentPassword === 'string' && currentPassword.length > 0;
     const hasValidPassword =
       hasCurrentPassword && verifyPassword(currentPassword, row.password_hash);
@@ -338,14 +342,14 @@ app.post('/api/plans/:slug/password', (req, res) => {
   if (removing) {
     return res.json({ token: null, hasPassword: false });
   }
-  res.json({ token: issueToken(after.slug, after.password_version), hasPassword: true });
+  res.json({ token: issueToken(after), hasPassword: true });
 });
 
 app.post('/api/plans/:slug/rename', (req, res) => {
   const row = getPlan(req.params.slug);
   if (!row) return res.status(404).json({ error: 'not found' });
 
-  if (row.password_hash && !verifyToken(row.slug, row.password_version, tokenFromReq(req))) {
+  if (row.password_hash && !verifyToken(row, tokenFromReq(req))) {
     return res.status(401).json({ error: 'auth_required' });
   }
 
@@ -373,7 +377,7 @@ app.post('/api/plans/:slug/rename', (req, res) => {
   }
   res.json({
     slug: newSlug,
-    token: issueToken(newSlug, row.password_version),
+    token: issueToken(row),
   });
 });
 
@@ -389,7 +393,7 @@ app.delete('/api/plans/:slug', (req, res) => {
   if (!row) return res.json({ ok: true });
   if (row.password_hash) {
     const token = tokenFromReq(req);
-    if (!verifyToken(row.slug, row.password_version, token)) {
+    if (!verifyToken(row, token)) {
       return res.status(401).json({ error: 'auth_required' });
     }
   }
@@ -408,7 +412,7 @@ const readablePlan = (req, res) => {
     res.status(404).json({ error: 'not found' });
     return null;
   }
-  if (row.password_hash && !verifyToken(row.slug, row.password_version, tokenFromReq(req))) {
+  if (row.password_hash && !verifyToken(row, tokenFromReq(req))) {
     res.status(401).json({ error: 'auth_required' });
     return null;
   }
@@ -658,7 +662,7 @@ server.on('upgrade', (req, socket, head) => {
   }
   if (row.password_hash) {
     const token = tokenFromUrl(req.url);
-    if (!verifyToken(row.slug, row.password_version, token)) {
+    if (!verifyToken(row, token)) {
       // Custom 4401 close so the client can distinguish auth failure from network errors.
       socket.write(
         'HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n',
