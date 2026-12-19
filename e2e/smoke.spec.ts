@@ -1358,6 +1358,11 @@ test('pasting a list of names into a person adds a person per line in both orien
   expect(await paste(2, 'Ada\tEngineer')).toBe(false);
   await expect(names.nth(2)).toHaveValue('Ada');
   await expect(names).toHaveCount(4);
+  // So do two rows when only one has a name cell: no tab reaches the name.
+  await names.nth(2).fill('');
+  expect(await paste(2, 'Ada\tEngineer\n\tManager')).toBe(false);
+  await expect(names.nth(2)).toHaveValue('Ada');
+  await expect(names).toHaveCount(4);
   await names.nth(2).fill('Grace');
 
   // Pasting over part of a name leaves the caret right after the first pasted name.

@@ -1,13 +1,14 @@
 // Names in text pasted into a person's name: one per non-blank line, using only the
-// first tab-separated cell (a row copied from a spreadsheet). A single row with a tab
-// gives just its first cell, even an empty one. Null for a single plain name, so that
-// paste behaves like any other.
+// first tab-separated cell (rows copied from a spreadsheet). A spreadsheet paste (any
+// tab, even in an otherwise blank row) never falls back to the browser, which would
+// keep the tabs: it gives its non-empty first cells, or one empty name when every first
+// cell is blank. Null for a single plain name, so that paste behaves like any other.
 export function pastedNames(text: string): string[] | null {
-  const lines = text.split(/\r\n|\r|\n/).filter(line => line.trim() !== '');
-  if (lines.length === 1 && lines[0].includes('\t')) return [lines[0].split('\t')[0].trim()];
-  const names = lines
+  const names = text
+    .split(/\r\n|\r|\n/)
     .map(line => line.split('\t')[0].trim())
     .filter(name => name !== '');
+  if (text.includes('\t')) return names.length > 0 ? names : [''];
   return names.length > 1 ? names : null;
 }
 
