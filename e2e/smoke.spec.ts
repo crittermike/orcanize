@@ -129,6 +129,48 @@ test('a keyboard-focused Recent plans row shows an inset focus ring the list can
   expect(shadow).toContain('inset');
 });
 
+test('Home removes a plan from Recent plans with Undo, moving focus to the next row', async ({ page, request }) => {
+  const names = ['Recent one', 'Recent two', 'Recent three'];
+  const slugs: string[] = [];
+  for (const name of names) {
+    const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+    slugs.push(slug);
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  }
+  await page.goto('/');
+  const rows = page.getByRole('main').getByRole('listitem');
+  const rowNames = () => rows.getByRole('link').evaluateAll(els => els.map(el => el.querySelector(':scope > div > div')?.textContent).filter(n => n?.startsWith('Recent ')));
+  await expect.poll(rowNames).toEqual(['Recent three', 'Recent two', 'Recent one']);
+
+  // Keyboard removal moves focus to the next row's remove button and announces the toast.
+  const removeTwo = page.getByRole('button', { name: 'Remove Recent two from recent plans' });
+  await removeTwo.focus();
+  await page.keyboard.press('Enter');
+  await expect(removeTwo).toHaveCount(0);
+  await expect.poll(rowNames).toEqual(['Recent three', 'Recent one']);
+  await expect(page.getByRole('button', { name: 'Remove Recent one from recent plans' })).toBeFocused();
+  await expect(page.getByTestId('notice-status')).toHaveText('Removed Recent two from recent plans. Undo available.');
+
+  // Undo restores it in the same place, and focus goes to its remove button.
+  const toast = page.getByTestId('undo-toast');
+  await toast.getByRole('button', { name: 'Undo' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(toast).toHaveCount(0);
+  await expect.poll(rowNames).toEqual(['Recent three', 'Recent two', 'Recent one']);
+  await expect(page.getByRole('button', { name: 'Remove Recent two from recent plans' })).toBeFocused();
+  await expect(page.getByTestId('notice-status')).toHaveText('');
+
+  // Removal persists across a reload; the plan itself is untouched, and opening it brings it back.
+  await page.getByRole('button', { name: 'Remove Recent one from recent plans' }).click();
+  await page.reload();
+  await expect.poll(rowNames).toEqual(['Recent three', 'Recent two']);
+  await page.goto(`/${slugs[0]}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.goto('/');
+  await expect.poll(rowNames).toEqual(['Recent one', 'Recent three', 'Recent two']);
+});
+
 test('Home announces Recent plans loading and load failures, again after a failed Retry', async ({ page }) => {
   let hold: Promise<void> | undefined;
   let requests = 0;

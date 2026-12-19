@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isPlainLeftClick, navigate } from './router';
 import type { PlanSummary } from './types';
-import { forgetVisit, getVisited } from './visited';
+import { forgetVisit, getVisited, restoreVisit, type VisitedRecord } from './visited';
+import { UndoToast } from './Toast';
+import { focusAfterRemoval } from './focusAfterRemoval';
+import { clearedStatus, repeatSafeStatus } from './moveAnnouncement';
 import { MAX_PLAN_NAME_LENGTH, planLabel } from './planName';
 import { previewSlug } from './slugPreview';
 import { editedLabel, editedTitle } from './editedTime';
@@ -11,6 +14,10 @@ import { localISODate } from './useToday';
 // Matches the server's cap on `GET /api/plans?slugs=`.
 const MAX_CHECKED_SLUGS = 100;
 const EDITED_TICK_MS = 60_000;
+const REMOVE_RECENT_SELECTOR = '[data-remove-recent]';
+const REMOVE_RECENT_TITLE = "Remove from this browser's recent plans. The plan isn't deleted, and opening it again brings it back.";
+
+type RemovedRecent = { id: number; record: VisitedRecord; message: string };
 
 async function loadPlans(): Promise<{ slugs: string[]; data: PlanSummary[] }> {
   const slugs = getVisited().slice(0, MAX_CHECKED_SLUGS).map(v => v.slug);
@@ -43,6 +50,17 @@ export function Home() {
   // Set when a focused Retry is pressed: the row it sits in is replaced while
   // loading, which drops focus to the page, so focus follows the result instead.
   const focusAfterRetry = useRef(false);
+
+  // The latest plan removed from Recent plans, offered back by the undo toast.
+  const [removed, setRemoved] = useState<RemovedRecent | null>(null);
+  const removedIdRef = useRef(0);
+  const recentSectionRef = useRef<HTMLElement>(null);
+  // Set by a Remove click: the index of the removed row, whose neighbor gets focus once it's gone.
+  const focusRemovedIndex = useRef<number | null>(null);
+  // Set by the toast's Undo with focus in the toast: the restored row's slug, whose remove button gets focus.
+  const focusRestoredSlug = useRef<string | null>(null);
+  // The toast isn't a live region; it's announced here, in a region that is always in the page.
+  const [noticeStatus, setNoticeStatus] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -121,6 +139,53 @@ export function Home() {
     else (firstPlanRef.current ?? recentHeadingRef.current)?.focus();
   }, [plans, loadFailed, myPlans]);
 
+  const removeRecent = (p: PlanSummary, index: number) => {
+    const record = visited.find(v => v.slug === p.slug);
+    if (!record) return;
+    forgetVisit(p.slug);
+    setVisited(getVisited());
+    focusRemovedIndex.current = index;
+    setRemoved({ id: ++removedIdRef.current, record, message: `Removed ${planLabel(p.name)} from recent plans` });
+  };
+
+  const undoRemove = (focusReturn?: { from: HTMLElement | null }) => {
+    if (!removed) return;
+    restoreVisit(removed.record);
+    setVisited(getVisited());
+    focusRestoredSlug.current = focusReturn ? removed.record.slug : null;
+    setRemoved(null);
+  };
+  const dismissRemoved = useCallback(() => setRemoved(null), []);
+
+  useEffect(() => {
+    const index = focusRemovedIndex.current;
+    if (index !== null) {
+      focusRemovedIndex.current = null;
+      focusAfterRemoval(recentSectionRef.current, REMOVE_RECENT_SELECTOR, index, recentHeadingRef.current);
+    }
+    const slug = focusRestoredSlug.current;
+    if (slug !== null) {
+      focusRestoredSlug.current = null;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      const buttons = recentSectionRef.current?.querySelectorAll<HTMLElement>(REMOVE_RECENT_SELECTOR) ?? [];
+      (Array.from(buttons).find(b => b.dataset.removeRecent === slug) ?? recentHeadingRef.current)?.focus();
+    }
+  }, [myPlans]);
+
+  const removedStatusRef = useRef('');
+  useEffect(() => {
+    if (removed) {
+      const message = `${removed.message}. Undo available.`;
+      removedStatusRef.current = message;
+      setNoticeStatus(prev => repeatSafeStatus(prev, message));
+    } else if (removedStatusRef.current) {
+      const message = removedStatusRef.current;
+      removedStatusRef.current = '';
+      setNoticeStatus(prev => clearedStatus(prev, message));
+    }
+  }, [removed]);
+
   const trimmedName = name.trim();
   const takenSlugs = useMemo(() => new Set(plans?.map(p => p.slug)), [plans]);
   const slugPreview = trimmedName ? previewSlug(trimmedName, takenSlugs) : '';
@@ -196,7 +261,7 @@ export function Home() {
             )}
           </section>
 
-          <section>
+          <section ref={recentSectionRef}>
             <h2 ref={recentHeadingRef} tabIndex={-1} className="mb-3 outline-none text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500">
               Recent plans
             </h2>
@@ -231,7 +296,7 @@ export function Home() {
               {myPlans && myPlans.length > 0 && (
                 <ul className="divide-y divide-ink-100">
                   {myPlans.map((p, i) => (
-                    <li key={p.slug}>
+                    <li key={p.slug} className="flex items-stretch">
                       <a
                         ref={i === 0 ? firstPlanRef : undefined}
                         href={'/' + p.slug}
@@ -240,7 +305,7 @@ export function Home() {
                           e.preventDefault();
                           navigate('/' + p.slug);
                         }}
-                        className="flex items-center gap-3 px-5 py-3 transition hover:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400"
+                        className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-5 pr-2 transition hover:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400"
                       >
                         <div className="min-w-0 flex-1">
                           <div
@@ -255,12 +320,33 @@ export function Home() {
                           {editedLabel(p.updated_at, now)}
                         </div>
                       </a>
+                      <button
+                        type="button"
+                        data-remove-recent={p.slug}
+                        onClick={() => removeRecent(p, i)}
+                        aria-label={`Remove ${planLabel(p.name)} from recent plans`}
+                        title={REMOVE_RECENT_TITLE}
+                        className="flex w-11 shrink-0 items-center justify-center text-[16px] leading-none text-ink-400 transition hover:bg-ink-50 hover:text-ink-700 focus-visible:bg-ink-50 focus-visible:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400"
+                      >
+                        <span aria-hidden="true">×</span>
+                      </button>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
           </section>
+          <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
+          <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
+            {removed && (
+              <UndoToast
+                id={removed.id}
+                message={removed.message}
+                onUndo={undoRemove}
+                onDismiss={dismissRemoved}
+              />
+            )}
+          </div>
         </main>
       </div>
     </div>
