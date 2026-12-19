@@ -17,3 +17,8 @@ test('nameInitial falls back to a dot for a blank name', () => {
   assert.equal(nameInitial(''), '·');
   assert.equal(nameInitial('   '), '·');
 });
+
+test('nameInitial keeps a character whose uppercase is several letters', () => {
+  assert.equal(nameInitial('ßeta'), 'ß');
+  assert.equal(nameInitial('ﬁnance'), 'ﬁ');
+});
