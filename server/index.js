@@ -131,7 +131,7 @@ const updatePlanPassword = db.prepare(
   'UPDATE plans SET password_hash = ?, password_version = password_version + 1, legacy_tokens = 0, updated_at = ? WHERE slug = ?',
 );
 const deletePlan = db.prepare('DELETE FROM plans WHERE slug = ?');
-const renamePlan = db.prepare('UPDATE plans SET slug = ?, updated_at = ? WHERE slug = ?');
+const renamePlan = db.prepare('UPDATE plans SET slug = ?, legacy_tokens = 0, updated_at = ? WHERE slug = ?');
 
 // --- Password hashing (scrypt; encoded as scrypt$<saltHex>$<hashHex>). ---
 const SCRYPT_KEYLEN = 32;

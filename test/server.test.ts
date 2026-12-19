@@ -979,6 +979,7 @@ test('slug-signed tokens from before plan ids keep working only on plans that ex
     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, password_hash TEXT, password_version INTEGER NOT NULL DEFAULT 0)`);
   const state = JSON.stringify({ title: 'Old', people: [], projects: [], iterations: [], assignments: [] });
   old.prepare('INSERT INTO plans VALUES (?, ?, ?, 0, 0, ?, 1)').run('old-plan', 'Old', state, 'scrypt$00$00');
+  old.prepare('INSERT INTO plans VALUES (?, ?, ?, 0, 0, ?, 1)').run('other-plan', 'Other', state, 'scrypt$00$00');
   old.close();
   const child = await launch(at, dir, { PLAN_TOKEN_SECRET: secret });
   try {
@@ -994,6 +995,11 @@ test('slug-signed tokens from before plan ids keep working only on plans that ex
     assert.equal(changed.status, 200);
     assert.equal((await api('GET', '/api/plans/old-plan', undefined, legacy('old-plan', 2), at)).status, 401);
     assert.equal((await api('GET', '/api/plans/old-plan', undefined, changed.body.token, at)).status, 200);
+    // A renamed old plan doesn't accept slug-signed tokens for its new slug, e.g. one a deleted plan used.
+    const renamed = await api('POST', '/api/plans/other-plan/rename', { slug: 'reused-slug' }, legacy('other-plan', 1), at);
+    assert.equal(renamed.status, 200);
+    assert.equal((await api('GET', '/api/plans/reused-slug', undefined, legacy('reused-slug', 1), at)).status, 401);
+    assert.equal((await api('GET', '/api/plans/reused-slug', undefined, renamed.body.token, at)).status, 200);
   } finally {
     await kill(child);
     rmSync(dir, { recursive: true, force: true });

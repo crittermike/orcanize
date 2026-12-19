@@ -299,6 +299,13 @@ export function usePlan(slug: string | null): UsePlan {
           // reused) closing says nothing about the plan being deleted: ask the server about its id.
           const target = deleteTargetRef.current.id;
           if (deletingRef.current && target && socketPlanId !== target) {
+            // A socket that joined another plan proves that plan is gone: show it as missing now, and
+            // settle the original deletion separately, so a stalled request can't keep its chart up.
+            if (socketPlanId != null) {
+              setConn('missing');
+              void deletionConfirmedById();
+              return;
+            }
             // Either way the plan this socket showed is gone from here.
             void deletionConfirmedById().then(() => {
               if (!stopped) setConn('missing');
@@ -689,7 +696,9 @@ export function usePlan(slug: string | null): UsePlan {
     const known = knownPlanId(slug);
     const ours = target.id != null && known === target.id;
     const replaced = known != null && known !== target.id;
-    if (!replaced && readToken(slug) != null && (ours || readToken(slug) === target.token)) writeToken(slug, null);
+    // The stored token is the deleted plan's only while it is the one this deletion started with: tokens
+    // are signed over the plan's id, so one saved for a plan that took the slug since never matches.
+    if (!replaced && target.token != null && readToken(slug) === target.token) writeToken(slug, null);
     const visitedAt = visitedAtOf(slug);
     if (!replaced && visitedAt != null && (ours || visitedAt === target.visitedAt)) {
       forgetVisit(slug);
@@ -739,7 +748,20 @@ export function usePlan(slug: string | null): UsePlan {
     return false;
   };
 
-  const deletePlan = useCallback(async () => {
+  // The running delete request: a second call while it waits (e.g. after unlocking again following a
+  // collaborator's password change, which remounts the view) shares it instead of racing its state.
+  const deleteRunRef = useRef<ReturnType<typeof runDelete> | null>(null);
+  const deletePlan = useCallback(() => {
+    if (!deleteRunRef.current) {
+      const run = runDelete();
+      deleteRunRef.current = run;
+      void run.finally(() => {
+        if (deleteRunRef.current === run) deleteRunRef.current = null;
+      });
+    }
+    return deleteRunRef.current;
+  }, [slug, forgetDeleted]);
+  async function runDelete() {
     if (!slug) return { ok: false as const, error: 'unknown' as const };
     deletingRef.current = true;
     deleteInFlightRef.current = true;
@@ -761,6 +783,9 @@ export function usePlan(slug: string | null): UsePlan {
       // must show Plan not found rather than confirm this deletion.
       if (replaced) deletingRef.current = false;
       forgetDeleted();
+      // A view already unmounted (a 404 shown as Plan not found while the request ran) can't leave the
+      // deleted plan's page itself.
+      if (!replaced && isPlanPath(window.location.pathname, slug)) navigate('/', { replace: true });
       return { ok: true as const, replaced };
     };
     const failed = (error: DeletePlanError, maybeDeleted = false) => {
@@ -784,7 +809,7 @@ export function usePlan(slug: string | null): UsePlan {
     if (outcome === 'changed') return failed('changed');
     if (outcome === 'auth_required') return failed('auth_required');
     return failed('unknown', true);
-  }, [slug, forgetDeleted]);
+  }
 
   return {
     state,
