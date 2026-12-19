@@ -201,6 +201,25 @@ export function cleanDifference(a: number, b: number): number {
   return Number(d.toFixed(decimals)) || 0;
 }
 
+/**
+ * The capacity bars' gap pill: whether `total` is over or under `capacity`
+ * (beyond a 0.0001 EM tolerance, and only for a configured quarter), the gap
+ * as `fmtGap` text, and the pill's tooltip. Uses `cleanDifference`, so the
+ * pill agrees with `deriveCapacity(...).gap` and the Markdown export.
+ */
+export function capacityPill(capacity: number, total: number, hasConfiguredQuarter: boolean): {
+  over: boolean;
+  under: boolean;
+  amount: string;
+  title: string;
+} {
+  const delta = cleanDifference(capacity, total);
+  const over = hasConfiguredQuarter && delta < -0.0001;
+  const under = hasConfiguredQuarter && delta > 0.0001;
+  const amount = fmtGap(Math.abs(delta));
+  return { over, under, amount, title: over ? `Over capacity by ${amount} EM` : `${amount} EM of capacity unplanned` };
+}
+
 /** Format an EM/week number for compact display. */
 export function fmtNum(n: number, maxDecimals = 1): string {
   if (!Number.isFinite(n)) return '—';

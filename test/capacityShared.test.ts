@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtGap, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, segmentLabelParts, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, capacityPill, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtGap, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, segmentLabelParts, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -226,6 +226,18 @@ test('the gap is cleaned of subtraction noise scaled to capacity and demand', ()
   })).gap;
   assert.equal(gap, 0.005);
   assert.equal(fmtGap(gap), '0.01');
+  assert.deepEqual(capacityPill(capacity, 103.93, true), {
+    over: false,
+    under: true,
+    amount: '0.01',
+    title: '0.01 EM of capacity unplanned',
+  });
+});
+
+test('capacityPill flags over capacity only beyond its tolerance and for a configured quarter', () => {
+  assert.deepEqual(capacityPill(10, 12.5, true), { over: true, under: false, amount: '2.5', title: 'Over capacity by 2.5 EM' });
+  assert.equal(capacityPill(10, 10.00005, true).over, false);
+  assert.equal(capacityPill(10, 12.5, false).over, false);
 });
 
 test('fmtNum honors a custom maxDecimals', () => {
