@@ -165,7 +165,7 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     quarterEM,
     demandEM,
     descopedEM,
-    gap: capacityEM - demandEM,
+    gap: cleanDifference(capacityEM, demandEM),
     plannedByProject,
     plannedEMByProject,
     plannedEM,
@@ -185,6 +185,20 @@ export function quarterInputWarnings(info: CapacityInfo): { buffers: string | nu
       ? `More than the team's ${teamWeeks} ${teamWeeks === '1' ? 'person-week' : 'person-weeks'}, so capacity is 0`
       : null,
   };
+}
+
+/**
+ * `a - b` without the binary noise the subtraction leaves, which scales with
+ * the operands rather than the result: 103.93 EM of capacity minus 103.925 EM
+ * of demand is 0.004999999999981…, so `fmtGap` would read "<0.01" for an exact
+ * 0.005. Keeps 12 significant digits of the larger operand.
+ */
+export function cleanDifference(a: number, b: number): number {
+  const d = a - b;
+  if (!Number.isFinite(d)) return d;
+  const magnitude = Math.max(Math.abs(a), Math.abs(b), 1);
+  const decimals = Math.min(100, Math.max(0, 12 - Math.ceil(Math.log10(magnitude))));
+  return Number(d.toFixed(decimals)) || 0;
 }
 
 /** Format an EM/week number for compact display. */
