@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forgetVisit, getVisited, recordVisit, renameVisit } from '../src/visited.ts';
+import { forgetVisit, getVisited, recordVisit, renameVisit, restoreVisit } from '../src/visited.ts';
 
 function setup(initialValue: string | null = null) {
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -134,4 +134,36 @@ test('renameVisit to an Object.prototype name keeps the plan', (t) => {
   assert.deepEqual(getVisited(), [{ slug: 'constructor', visitedAt: 100 }]);
   forgetVisit('constructor');
   assert.deepEqual(getVisited(), []);
+});
+
+test('restoreVisit puts a forgotten visit back in its original place', (t) => {
+  const env = setup();
+  t.after(env.restore);
+  env.setNow(100);
+  recordVisit('oldest');
+  env.setNow(200);
+  recordVisit('middle');
+  env.setNow(300);
+  recordVisit('newest');
+  const [removed] = getVisited().filter(v => v.slug === 'middle');
+
+  forgetVisit('middle');
+  restoreVisit(removed);
+
+  assert.deepEqual(getVisited().map(v => v.slug), ['newest', 'middle', 'oldest']);
+  assert.equal(getVisited()[1].visitedAt, 200);
+});
+
+test('restoreVisit keeps a newer visit made after the removal', (t) => {
+  const env = setup();
+  t.after(env.restore);
+  env.setNow(100);
+  recordVisit('plan');
+  forgetVisit('plan');
+  env.setNow(500);
+  recordVisit('plan');
+
+  restoreVisit({ slug: 'plan', visitedAt: 100 });
+
+  assert.deepEqual(getVisited(), [{ slug: 'plan', visitedAt: 500 }]);
 });
