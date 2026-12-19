@@ -17,7 +17,7 @@ const EDITED_TICK_MS = 60_000;
 const REMOVE_RECENT_SELECTOR = '[data-remove-recent]';
 const REMOVE_RECENT_TITLE = "Remove from this browser's recent plans. The plan isn't deleted, and opening it again brings it back.";
 
-type RemovedRecent = { id: number; record: VisitedRecord; message: string };
+type RemovedRecent = { id: number; record: VisitedRecord; summary: PlanSummary; message: string };
 
 async function loadPlans(): Promise<{ slugs: string[]; data: PlanSummary[] }> {
   const slugs = getVisited().slice(0, MAX_CHECKED_SLUGS).map(v => v.slug);
@@ -145,13 +145,19 @@ export function Home() {
     forgetVisit(p.slug);
     setVisited(getVisited());
     focusRemovedIndex.current = index;
-    setRemoved({ id: ++removedIdRef.current, record, message: `Removed ${planLabel(p.name)} from recent plans` });
+    setRemoved({ id: ++removedIdRef.current, record, summary: p, message: `Removed ${planLabel(p.name)} from recent plans` });
   };
 
   const undoRemove = (focusReturn?: { from: HTMLElement | null }) => {
     if (!removed) return;
     restoreVisit(removed.record);
     setVisited(getVisited());
+    // A refresh since the removal no longer asked for this plan, so a plan outside the
+    // server's most recent ones is missing from the list: put its row back, and drop a
+    // refresh still in flight, which would replace the list without it.
+    latestLoad.current++;
+    const { summary } = removed;
+    setPlans(prev => (prev && !prev.some(x => x.slug === summary.slug) ? [...prev, summary] : prev));
     focusRestoredSlug.current = focusReturn ? removed.record.slug : null;
     setRemoved(null);
   };

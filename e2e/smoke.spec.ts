@@ -171,6 +171,52 @@ test('Home removes a plan from Recent plans with Undo, moving focus to the next 
   await expect.poll(rowNames).toEqual(['Recent one', 'Recent three', 'Recent two']);
 });
 
+test('Home Undo brings back a removed recent plan that a refresh in the meantime left out', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Old recent' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.goto('/');
+  const removeButton = page.getByRole('button', { name: 'Remove Old recent from recent plans' });
+  await expect(removeButton).toBeVisible();
+
+  // As for a plan outside the server's 100 most recent: once forgotten, refreshes don't return it.
+  let hold: Promise<void> | undefined;
+  await page.route(/\/api\/plans(\?|$)/, async route => {
+    await hold;
+    const response = await route.fetch();
+    const plans = (await response.json()) as { slug: string }[];
+    await route.fulfill({ response, json: plans.filter(p => p.slug !== slug) });
+  });
+  const becomeVisible = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const toast = page.getByTestId('undo-toast');
+  const undoWithKeyboard = async () => {
+    await toast.getByRole('button', { name: 'Undo' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(toast).toHaveCount(0);
+  };
+
+  // A refresh that finished before Undo.
+  await removeButton.click();
+  let refreshed = page.waitForResponse(/\/api\/plans(\?|$)/);
+  await becomeVisible();
+  await refreshed;
+  await undoWithKeyboard();
+  await expect(removeButton).toBeFocused();
+
+  // A refresh still in flight when Undo is pressed doesn't replace the list without it.
+  await removeButton.click();
+  let release!: () => void;
+  hold = new Promise<void>(r => { release = r; });
+  refreshed = page.waitForResponse(/\/api\/plans(\?|$)/);
+  await becomeVisible();
+  await undoWithKeyboard();
+  await expect(removeButton).toBeFocused();
+  release();
+  await refreshed;
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(removeButton).toBeVisible();
+});
+
 test('Home announces Recent plans loading and load failures, again after a failed Retry', async ({ page }) => {
   let hold: Promise<void> | undefined;
   let requests = 0;
