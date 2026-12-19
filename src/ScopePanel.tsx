@@ -1202,16 +1202,18 @@ function IssueLink({ issue, demo }: { issue: ScopeIssue; demo: boolean }) {
 }
 
 function IssueNumberLink({ issue, demo }: { issue: ScopeIssue; demo: boolean }) {
+  const label = `Open #${issue.number} on GitHub`;
   return (
     <a
       href={issue.url}
       target="_blank"
       rel="noopener noreferrer"
       onClick={demo ? e => e.preventDefault() : undefined}
-      title={demo ? DEMO_ISSUE_NOTE : `Open #${issue.number} on GitHub`}
+      aria-label={label}
+      title={demo ? DEMO_ISSUE_NOTE : label}
       className="shrink-0 text-[12px] tabular-nums text-ink-500 hover:text-brand-700 hover:underline"
     >
-      #{issue.number} ↗
+      #{issue.number} <span aria-hidden>↗</span>
     </a>
   );
 }
