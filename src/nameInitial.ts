@@ -15,5 +15,8 @@ export function nameInitial(name: string): string {
       break;
     }
   }
-  return (first ?? Array.from(trimmed)[0]).toUpperCase();
+  const initial = first ?? Array.from(trimmed)[0];
+  const upper = initial.toUpperCase();
+  // Some characters uppercase to several letters (ß → SS, ﬁ → FI); keep those as typed.
+  return upper.length > initial.length ? initial : upper;
 }
