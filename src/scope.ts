@@ -610,15 +610,15 @@ function referencePace(milestone: ScopeIssue, s: ScopeSummary): ReferencePace | 
 const IN_PROGRESS: ForecastStatus[] = ['converging', 'not-converging', 'just-started'];
 const ACTIVE: ForecastStatus[] = [...IN_PROGRESS, 'too-early', 'no-progress'];
 
-/** For an epic with Batch sub-issues, one view per
- *  milestone; a combined forecast would mix finished, active, and unstarted work.
- *  Otherwise, a single view of the whole tree. */
 /** A split issue's note in the changes list, given how many of its sub-issues are in scope. */
 export function splitNote(parts: number): string {
   if (parts === 0) return 'No sub-issues in scope';
   return `Into ${parts} sub-issue${parts === 1 ? '' : 's'}`;
 }
 
+/** For an epic with Batch sub-issues, one view per
+ *  milestone; a combined forecast would mix finished, active, and unstarted work.
+ *  Otherwise, a single view of the whole tree. */
 export function analyzeScope(t: ScopeTracking): ScopeAnalysis {
   const indexed = t.snapshots.map(index);
   const rootId = t.root.id;
