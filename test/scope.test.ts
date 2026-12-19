@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, localMidnight, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
+import { ALL_VIEW, analyzeScope, canForecast, isCreep, shortLabel, DEFAULT_POINTS, hasSubIssues, issueCompleted, issueKey, localMidnight, maxCreepForTarget, milestoneNames, netChanges, parseGitHubIssueUrl, pointsOf, projectFinish, releaseForecast, splitNote, targetStatus, trackingFromHistory, type HistoryIssue, type ScopeHistory, type ScopeAnalysis, type ScopeIssue, type ScopeTracking, type ScopeEvent, type ScopeSummary } from '../src/scope.ts';
 import { closeReason, issueKey as serverIssueKey, normalizeEvent, parseIssueUrl, pointsFrom } from '../server/scope.js';
 
 test('isCreep: only new open additions count as creep', () => {
@@ -528,4 +528,24 @@ test('analyzeScope: default view is the first milestone in progress, not a done 
   assert.equal(a.views.find(v => v.id === 'B1')!.summary.status, 'done');
   assert.ok(['converging', 'not-converging', 'just-started'].includes(a.views.find(v => v.id === 'B2')!.summary.status));
   assert.equal(a.defaultViewId, 'B2');
+});
+
+test('splitNote: singular for one part, no count for none', () => {
+  assert.equal(splitNote(0), 'No sub-issues in scope');
+  assert.equal(splitNote(1), 'Into 1 sub-issue');
+  assert.equal(splitNote(3), 'Into 3 sub-issues');
+});
+
+test('analyzeScope: split notes name one sub-issue, or none in scope', () => {
+  const day = (d: number) => `2026-10-${String(d).padStart(2, '0')}T00:00:00Z`;
+  const a = analyzeScope(tracking([
+    [day(1), [sub('A1', ROOT), sub('A2', ROOT), sub('A5', ROOT)]],
+    [day(8), [sub('A1', ROOT), sub('A2', ROOT), sub('A5', ROOT, done)]],
+    [day(15), [
+      sub('A1', ROOT), sub('A2', ROOT), sub('A5', ROOT, done),
+      sub('A3', 'A1'), sub('A4', 'A2', { state: 'closed', closeReason: 'not_planned' }),
+    ]],
+  ]));
+  const splits = a.views.at(-1)!.summary.events.filter(e => e.kind === 'split').map(e => [e.issue.id, e.note]);
+  assert.deepEqual(splits.sort(), [['A1', 'Into 1 sub-issue'], ['A2', 'No sub-issues in scope']]);
 });

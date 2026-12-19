@@ -437,7 +437,7 @@ function diff(
     const now = cur.byId.get(id);
     if (now && split.has(id)) {
       const parts = [...after.values()].filter(i => splitAncestor(i)?.id === id).length;
-      events.push({ at, kind: 'split', issue: now, note: `Into ${parts} sub-issues`, wasOpen });
+      events.push({ at, kind: 'split', issue: now, note: splitNote(parts), wasOpen });
     } else if (now && outOfScope(now)) {
       events.push({ at, kind: 'removed', issue: now, reason: 'dropped', note: `Closed as ${closedLabel(now)}`, wasOpen });
     } else if (now) {
@@ -613,6 +613,12 @@ const ACTIVE: ForecastStatus[] = [...IN_PROGRESS, 'too-early', 'no-progress'];
 /** For an epic with Batch sub-issues, one view per
  *  milestone; a combined forecast would mix finished, active, and unstarted work.
  *  Otherwise, a single view of the whole tree. */
+/** A split issue's note in the changes list, given how many of its sub-issues are in scope. */
+export function splitNote(parts: number): string {
+  if (parts === 0) return 'No sub-issues in scope';
+  return `Into ${parts} sub-issue${parts === 1 ? '' : 's'}`;
+}
+
 export function analyzeScope(t: ScopeTracking): ScopeAnalysis {
   const indexed = t.snapshots.map(index);
   const rootId = t.root.id;
