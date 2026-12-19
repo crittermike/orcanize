@@ -20,4 +20,5 @@ test('pastedNames returns null for a single name', () => {
 test('pastedNames keeps only the first cell of a single spreadsheet row', () => {
   assert.deepEqual(pastedNames('Ada\tEngineer'), ['Ada']);
   assert.deepEqual(pastedNames('  Ada \tEngineer\n'), ['Ada']);
+  assert.equal(pastedNames('Ada\n\tEngineer'), null);
 });

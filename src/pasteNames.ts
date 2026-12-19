@@ -3,10 +3,10 @@
 // gives just its first cell. Null for a single plain name, so that paste behaves like
 // any other.
 export function pastedNames(text: string): string[] | null {
-  const names = text
-    .split(/\r\n|\r|\n/)
+  const lines = text.split(/\r\n|\r|\n/).filter(line => line.trim() !== '');
+  const names = lines
     .map(line => line.split('\t')[0].trim())
     .filter(name => name !== '');
   if (names.length > 1) return names;
-  return names.length === 1 && text.includes('\t') ? names : null;
+  return names.length === 1 && lines.length === 1 && lines[0].includes('\t') ? names : null;
 }
