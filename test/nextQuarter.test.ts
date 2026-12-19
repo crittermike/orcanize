@@ -93,5 +93,8 @@ test('nextQuarterName does not stack " (next)" suffixes', () => {
   assert.equal(nextQuarterName('Q3 (next) '), 'Q3 (next)');
   assert.equal(nextQuarterName('Q3 (next) (next)'), 'Q3 (next)');
   assert.equal(nextQuarterName('Q3  (next)'), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3 (Next)'), 'Q3 (next)');
+  assert.equal(nextQuarterName('Q3 (NEXT) (next)'), 'Q3 (next)');
   assert.equal(nextQuarterName('Q3 (next) plan'), 'Q3 (next) plan (next)');
+  assert.equal(nextQuarterName('Q3 (Next) plan'), 'Q3 (Next) plan (next)');
 });
