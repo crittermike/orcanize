@@ -42,9 +42,9 @@ function balancedLength(url: string): number {
   return url.length;
 }
 
-/** The first bare http(s) or www. URL in `s` (any case, since phones capitalize a note's first word), ending before an unmatched closing `)` and without trailing punctuation. */
+/** The first bare http(s) or www. URL in `s` (any case, since phones capitalize a note's first word), ending before an unmatched closing `)` and without trailing punctuation. A `www.` link doesn't start inside a word or address (`bob@www.example.com`, `awww.example.com`). */
 export function findBareUrl(s: string): LinkMatch | null {
-  const re = /(https?:\/\/[^\s<>"'\]]+|www\.[^\s<>"'\]]+)/gi;
+  const re = /(https?:\/\/[^\s<>"'\]]+|(?<![\p{L}\p{N}@._-])www\.[^\s<>"'\]]+)/giu;
   for (let m = re.exec(s); m; m = re.exec(s)) {
     const cut = balancedLength(m[1]);
     let end = cut;
