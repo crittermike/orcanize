@@ -1441,6 +1441,13 @@ test('pasting a list of names into a person adds a person per line in both orien
   await expect(names.nth(2)).toHaveValue('Grace');
   await expect(names).toHaveCount(4);
 
+  // A single spreadsheet row keeps only its first cell and adds nobody.
+  await names.nth(2).fill('');
+  expect(await paste(2, 'Ada\tEngineer')).toBe(false);
+  await expect(names.nth(2)).toHaveValue('Ada');
+  await expect(names).toHaveCount(4);
+  await names.nth(2).fill('Grace');
+
   // Pasting over part of a name leaves the caret right after the first pasted name.
   await paste(3, 'Pat\nQuinn', [0, 6]);
   await expect.poll(values).toEqual(['Person 1', 'Ada', 'Grace', 'Pat 3', 'Quinn']);
@@ -1690,10 +1697,13 @@ test('the project picker highlights and describes what Enter picks, in both orie
     const cell = page.locator(`td[data-cell][data-pid="p1"][data-wid="${transposed ? 'i1:1' : 'i1:0'}"]`);
     await cell.focus();
     await page.keyboard.press('Enter');
+    const status = picker.getByRole('status');
+    await expect(status).toHaveText('');
     await filter.fill('api');
     await expect(highlighted).toHaveCount(1);
     await expect(highlighted).toHaveText('API v2');
     await expect(filter).toHaveAccessibleDescription('Enter picks API v2');
+    await expect(status).toHaveText('');
 
     await filter.fill('launch');
     await expect(highlighted).toHaveCount(1);
@@ -1704,12 +1714,15 @@ test('the project picker highlights and describes what Enter picks, in both orie
     await expect(highlighted).toHaveCount(1);
     await expect(highlighted).toHaveText('PTO');
     await expect(filter).toHaveAccessibleDescription('Enter picks PTO');
+    await expect(status).toHaveText('');
 
     await filter.fill('zzz');
     await expect(highlighted).toHaveCount(0);
     await expect(filter).toHaveAccessibleDescription('');
+    await expect(status).toHaveText('No projects match.');
 
     await filter.fill(transposed ? 'launch' : 'api');
+    await expect(status).toHaveText('');
     await filter.press('Enter');
     await expect(filter).toBeHidden();
   }
