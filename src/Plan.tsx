@@ -1196,8 +1196,8 @@ function PlanView({
     writeCollapsedIterationIds(slug, ids);
   }, [slug, collapsedIterationIds, validIterationIds]);
 
+  // A user's toggle keeps the chart where it is; only loading, a new current iteration or a layout swap snaps it.
   const toggleIterationCollapsed = (id: ID) => {
-    lastScrolledIterRef.current = null;
     setCollapsedIterationIds(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);

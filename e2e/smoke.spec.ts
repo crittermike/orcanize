@@ -710,6 +710,58 @@ test('Add iteration scrolls the new iteration and the focused Add button into vi
   }
 });
 
+test('collapsing or expanding an iteration keeps the chart scrolled where it is in both orientations', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = new Date();
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
+  // Four past iterations, so the chart first snaps to the fifth, the current one.
+  const iterations = Array.from({ length: 16 }, (_, i) => ({
+    id: `i${i + 1}`,
+    startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + (i - 4) * 14)),
+  }));
+  const state = { title: 'Keep scroll', people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Grace' }], projects: [], iterations, assignments: [] };
+  const header = (id: string) => page.locator(`[data-iter-id="${id}"]`).first();
+  // Scrolls the chart pane so the iteration starts `offset` px into it, and returns the pane's scroll position.
+  const scrollTo = (id: string, offset: number) => header(id).evaluate((el, off) => {
+    let pane = el.parentElement;
+    while (pane && getComputedStyle(pane).overflow !== 'auto') pane = pane.parentElement;
+    const r = el.getBoundingClientRect();
+    const p = pane!.getBoundingClientRect();
+    pane!.scrollLeft += r.left - p.left - off;
+    pane!.scrollTop += r.top - p.top - off;
+  }, offset);
+  const position = () => header('i1').evaluate(el => {
+    let pane = el.parentElement;
+    while (pane && getComputedStyle(pane).overflow !== 'auto') pane = pane.parentElement;
+    return { left: pane!.scrollLeft, top: pane!.scrollTop };
+  });
+
+  for (const transposed of [false, true]) {
+    const { slug } = await (await request.post('/api/plans', { data: { name: 'Keep scroll', state } })).json();
+    await page.goto(`/${slug}`);
+    if (transposed) {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(page.getByRole('button', { name: 'Expand iteration 1', exact: true })).toHaveCount(1);
+    // The first snap brings the current iteration into view.
+    await expect(header('i5')).toBeInViewport();
+    await scrollTo('i12', 300);
+    const before = await position();
+    expect(transposed ? before.top : before.left).toBeGreaterThan(0);
+
+    await page.getByRole('button', { name: 'Collapse iteration 12', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Expand iteration 12', exact: true })).toBeInViewport();
+    expect(await position()).toEqual(before);
+    await page.getByRole('button', { name: 'Expand iteration 12', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Collapse iteration 12', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Collapse iteration 12', exact: true })).toBeInViewport();
+    expect(await position()).toEqual(before);
+  }
+});
+
 test('collapsing and expanding an iteration by keyboard keeps focus on its chevron in both orientations', async ({ page, request }) => {
   const state = {
     title: 'Iteration toggles',
