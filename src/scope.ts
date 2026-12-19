@@ -745,9 +745,13 @@ export function targetStatus(s: ScopeSummary, target: string | undefined): Targe
   const f = projectFinish(s, 1);
   if (!f) return null;
   const late = (p: Projection | null) => !p || !p.date || p.date > target;
-  if (f.isRange) return late(f.fastest) ? 'late' : late(f.slowest) ? 'at-risk' : 'on-track';
-  if (!late(f.central)) return 'on-track';
-  return f.central?.date && mondayOf(parseDay(f.central.date)) === mondayOf(parseDay(target)) ? 'at-risk' : 'late';
+  const lateInTargetWeek = (p: Projection | null) =>
+    p?.date && mondayOf(parseDay(p.date)) === mondayOf(parseDay(target)) ? 'at-risk' : 'late';
+  if (f.isRange) {
+    if (late(f.fastest)) return lateInTargetWeek(f.fastest);
+    return late(f.slowest) ? 'at-risk' : 'on-track';
+  }
+  return late(f.central) ? lateInTargetWeek(f.central) : 'on-track';
 }
 
 export type ReleaseForecast = {
