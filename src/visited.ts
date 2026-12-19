@@ -58,6 +58,14 @@ export function forgetVisit(slug: string) {
   }
 }
 
+/** Fired on `window` when another part of this tab, not Home itself, changes the visits (a deleted plan's
+ *  visit is forgotten), so a mounted Home updates its Recent plans. */
+export const VISITS_CHANGED_EVENT = 'visits-changed';
+
+export function announceVisitsChanged() {
+  window.dispatchEvent(new Event(VISITS_CHANGED_EVENT));
+}
+
 export function renameVisit(oldSlug: string, newSlug: string) {
   const s = read();
   if (oldSlug in s) {

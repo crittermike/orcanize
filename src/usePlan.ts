@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlanState } from './types';
-import { forgetVisit, recordVisit, renameVisit } from './visited';
+import { announceVisitsChanged, forgetVisit, recordVisit, renameVisit } from './visited';
 import { renameCollapsedIterations } from './collapsedIterations';
 import { migrateState } from './migrate';
 import { isPlanPath, navigate, replaceSlug } from './router';
@@ -112,6 +112,14 @@ export function usePlan(slug: string | null): UsePlan {
   const deleteInFlightRef = useRef(false);
   // Set when that close arrives, so a request whose reply was lost still counts as deleted.
   const deleteClosedRef = useRef(false);
+  // A missing plan (4404 close or HTTP 404) that this tab is deleting finishes the deletion instead of
+  // showing Plan not found; while the request runs, it counts as deleted when its reply arrives.
+  const deletionFoundGone = () => {
+    if (!deletingRef.current) return false;
+    deleteClosedRef.current = true;
+    if (!deleteInFlightRef.current) finishDeleteRef.current();
+    return true;
+  };
   // Bumped to trigger the load/connect effect to re-run (e.g. after unlock).
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -265,11 +273,7 @@ export function usePlan(slug: string | null): UsePlan {
           return;
         }
         if (ev.code === PLAN_MISSING_CLOSE) {
-          if (deletingRef.current) {
-            deleteClosedRef.current = true;
-            if (!deleteInFlightRef.current) finishDeleteRef.current();
-            return;
-          }
+          if (deletionFoundGone()) return;
           setConn('missing');
           return;
         }
@@ -322,7 +326,7 @@ export function usePlan(slug: string | null): UsePlan {
         const r = await fetch(`/api/plans/${encodeURIComponent(slug)}`, { headers });
         if (stopped) return;
         if (r.status === 404) {
-          setConn('missing');
+          if (!deletionFoundGone()) setConn('missing');
         } else if (r.status === 401) {
           // Load again with it, which also picks up that the plan now has a password.
           if (adoptStoredToken(used)) {
@@ -356,7 +360,7 @@ export function usePlan(slug: string | null): UsePlan {
         const r = await fetch(`/api/plans/${encodeURIComponent(slug)}`, { headers });
         if (stopped) return;
         if (r.status === 404) {
-          setConn('missing');
+          if (!deletionFoundGone()) setConn('missing');
           return;
         }
         if (r.status === 401) {
@@ -626,6 +630,7 @@ export function usePlan(slug: string | null): UsePlan {
     writeToken(slug, null);
     tokenRef.current = null;
     forgetVisit(slug);
+    announceVisitsChanged();
   }, [slug]);
 
   // A 4404 after a delete request that failed without a reply: the server did delete it.
@@ -663,7 +668,8 @@ export function usePlan(slug: string | null): UsePlan {
       try {
         const check = await fetch(url, { headers });
         if (check.status === 404 || deleteClosedRef.current) return deleted();
-        return failed('unknown');
+        // Only a reply showing the plan is still there (readable or locked) settles it; a server error doesn't.
+        return failed('unknown', !(check.ok || check.status === 401));
       } catch {
         return deleteClosedRef.current ? deleted() : failed('unknown', true);
       }

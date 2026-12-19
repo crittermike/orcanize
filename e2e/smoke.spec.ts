@@ -2863,6 +2863,42 @@ test('Delete plan… whose reply is lost still finishes, from the server or a la
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
   expect(await visited(later.slug)).toBe(false);
   expect(await storedToken(later.slug)).toBeNull();
+
+  // The request never reaches the server and the check gets a server error: still unknown, so a later 4404 finishes it.
+  const unsure = await open('Unsure check');
+  await page.route(`**/api/plans/${unsure.slug}`, route => {
+    if (route.request().method() === 'DELETE') return route.abort();
+    return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' });
+  });
+  await deleteFromMenu(unsure.slug);
+  await expect.poll(() => alerts.length).toBe(2);
+  await expect(page).toHaveURL(new RegExp(`/${unsure.slug}$`));
+  expect((await request.delete(`/api/plans/${unsure.slug}`, { headers: { Authorization: `Bearer ${unsure.token}` } })).status()).toBe(200);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
+  expect(await visited(unsure.slug)).toBe(false);
+  expect(await storedToken(unsure.slug)).toBeNull();
+});
+
+test('a plan deleted while Home is open leaves its Recent plans list', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Deleted from Home' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  page.on('dialog', dialog => void dialog.accept(dialog.type() === 'prompt' ? slug : undefined));
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/api/plans/${slug}`, async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    await held;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await page.getByRole('link', { name: '← Plans' }).click();
+  await expect(page.getByRole('link', { name: 'Deleted from Home' })).toBeVisible();
+  release();
+  await expect(page.getByRole('link', { name: 'Deleted from Home' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('a Delete plan… reply that arrives after leaving the plan neither alerts nor navigates', async ({ page, request }) => {
