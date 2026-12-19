@@ -7,6 +7,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 ## Features
 
 - Multiple plans, each at its own slug-based URL (`/q4-big-orca-plan`)
+- Recent plans on the home page; the × on a row removes that plan from this browser's list only (the plan itself isn't deleted, and opening it again brings it back), with an Undo toast to put it back
 - Real-time sync across browsers via WebSockets (last-write-wins per update)
 - People, projects, and DRI (lead) marking
 - Add a whole team at once: paste a list of names (one per line, e.g. a spreadsheet column) into a person's name
@@ -25,11 +26,12 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Quarter capacity planning: engineers, weeks, first-responder weeks and buffers give capacity vs. estimated demand, with a "show what fits" view
 - Scope tracking for projects linked to GitHub issues: milestones, scope creep, and finish forecasts (optional; needs a GitHub token)
 - Per-week notes (with markdown) and a goal for each iteration
-- Undo (Ctrl/Cmd+Z) / redo (Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y) of this tab's own edits (not while typing in a field), keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone, iteration or Quarter setup buffer, duplicating an iteration, adding a past iteration, descoping or restoring a project, or clearing the chart
+- Undo (Ctrl/Cmd+Z) / redo (Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y) of this tab's own edits (not while typing in a field), keeping collaborators' changes, plus an Undo toast after removing a person, project, milestone, iteration or Quarter setup buffer, duplicating an iteration, adding a past iteration, descoping or restoring a project, clearing the chart, or removing a plan from Home's Recent plans
 - Copy markdown: a stakeholder summary of the plan (capacity, quarter setup, committed, milestones and descoped projects, each project with its DRI)
 - Download release calendar (.ics): project and milestone ship dates as all-day calendar events, each naming its project's DRI
 - Download allocation (.csv): who works on what each week as a spreadsheet, one row per person and one column per week
 - Start next quarter: a new plan with the same people, projects and quarter setup, an empty chart, and iterations starting the Monday after the current plan's last one ends
+- Duplicate plan: a separate copy of the plan (same chart, week notes, projects and quarter setup; the password isn't copied), opened right away
 - Change URL: rename the plan's slug; open tabs follow it to the new address
 - Shareable project links: while a project is open, the address bar links to it (`/<plan>/p/<project-id>`)
 - No accounts: anyone with the link can view and edit, unless the plan has an optional password
