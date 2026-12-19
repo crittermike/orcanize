@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pastedNames } from '../src/pasteNames.ts';
+import { pastedNames, pastedPeopleMessage } from '../src/pasteNames.ts';
+import { personLabel } from '../src/personLabel.ts';
 
 test('pastedNames returns one trimmed name per non-blank line', () => {
   assert.deepEqual(pastedNames('Ada\nGrace\n\n  Linus  \n'), ['Ada', 'Grace', 'Linus']);
@@ -20,5 +21,12 @@ test('pastedNames returns null for a single name', () => {
 test('pastedNames keeps only the first cell of a single spreadsheet row', () => {
   assert.deepEqual(pastedNames('Ada\tEngineer'), ['Ada']);
   assert.deepEqual(pastedNames('  Ada \tEngineer\n'), ['Ada']);
+  assert.deepEqual(pastedNames('\tEngineer'), ['']);
   assert.equal(pastedNames('Ada\n\tEngineer'), null);
+});
+
+test('pastedPeopleMessage counts the added people after the pasted name', () => {
+  assert.equal(pastedPeopleMessage(1, 'Ada'), 'Added 1 person after Ada');
+  assert.equal(pastedPeopleMessage(3, 'Ada'), 'Added 3 people after Ada');
+  assert.equal(pastedPeopleMessage(2, personLabel({ name: '  ' })), 'Added 2 people after Unnamed person');
 });

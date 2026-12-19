@@ -64,7 +64,7 @@ import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from '
 import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
-import { pastedNames } from './pasteNames';
+import { pastedNames, pastedPeopleMessage } from './pasteNames';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { passwordSavedMessage, type PasswordDialogMode } from './passwordSaved';
 import { placePopover } from './popoverPosition';
@@ -746,6 +746,11 @@ function PlanView({
   // Recorded into the focused name's undo step, so one undo reverts the whole paste.
   const pastePeople = (id: ID, name: string, more: string[]) => {
     if (!textEntryRef.current) pushUndo();
+    if (more.length > 0 && stateRef.current.people.some(p => p.id === id)) {
+      // Focus stays in the name field, so announce the added people in the person status region.
+      const message = pastedPeopleMessage(more.length, personLabel({ name }));
+      setPersonStatus(prev => repeatSafeStatus(prev, message));
+    }
     const added = more.map(n => ({ id: uid(), name: n }));
     setState(s => {
       const idx = s.people.findIndex(p => p.id === id);
@@ -801,13 +806,13 @@ function PlanView({
     input?.focus();
     input?.select();
   }, [state.people]);
-  const [personMoveStatus, setPersonMoveStatus] = useState('');
+  const [personStatus, setPersonStatus] = useState('');
   const movePerson = (id: ID, dir: -1 | 1) => {
     const people = stateRef.current.people;
     const from = people.findIndex(p => p.id === id);
     if (from !== -1 && from + dir >= 0 && from + dir < people.length) {
       const message = movedMessage(personLabel(people[from]), from + dir, people.length);
-      setPersonMoveStatus(prev => repeatSafeStatus(prev, message));
+      setPersonStatus(prev => repeatSafeStatus(prev, message));
     }
     if (withPersonMoved(stateRef.current, id, dir) === stateRef.current) return;
     pushUndo();
@@ -1606,7 +1611,7 @@ function PlanView({
         <span role="status" className="sr-only">{copiedMdStatus}</span>
         <span role="status" className="sr-only" data-testid="renamed-status">{renamedStatus}</span>
         <span role="status" className="sr-only" data-testid="password-saved-status">{passwordSavedStatus}</span>
-        <span role="status" className="sr-only">{personMoveStatus}</span>
+        <span role="status" className="sr-only">{personStatus}</span>
         <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
         <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>
         {copiedMd && (
