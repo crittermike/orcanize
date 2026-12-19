@@ -33,7 +33,7 @@ import {
   type TargetStatus,
 } from './scope';
 import { timeAgo } from './editedTime';
-import { finishCellText, fmtDay, mondayOf, parseDay, weekOf } from './finishLabel';
+import { finishCellText, fmtDay, mondayOf, parseDay, weekOf, weekRange } from './finishLabel';
 import { useNow } from './useNow';
 import { BREAK_EVEN_TITLE, creepValueText, fmtMult, fmtRate } from './creepSlider';
 import { URL_SETTLE_MS, lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
@@ -646,7 +646,7 @@ function FinishCell({ summary: s, target }: { summary: ScopeSummary; target: Tar
   if (s.status === 'not-started') {
     return (
       <span className="text-ink-600" title="Once work starts, at the pace of finished milestones">
-        {f.fastest ? `~${weekRange(f)}` : '—'}
+        {f.fastest ? `~${weekRange(f, 'wk')}` : '—'}
       </span>
     );
   }
@@ -662,15 +662,6 @@ function FinishCell({ summary: s, target }: { summary: ScopeSummary; target: Tar
       {text}
     </span>
   );
-}
-
-/** "5–6 wks" style range for not-started milestones. */
-function weekRange(f: FinishForecast): string {
-  const lo = f.fastest ? roundWeeks(f.fastest.weeks) : null;
-  const hi = f.slowest ? roundWeeks(f.slowest.weeks) : null;
-  if (lo == null) return '—';
-  if (hi == null) return `${lo}+ wks`;
-  return lo === hi ? `${lo} wks` : `${lo}–${hi} wks`;
 }
 
 function StatusPill({ summary, target }: { summary: ScopeSummary; target: Target | null }) {
@@ -970,7 +961,7 @@ function finishText(f: FinishForecast | null, s: ScopeSummary): string {
   const never = `Doesn't finish: new work arrives ${s.pace && s.pace.creepRate > s.pace.completionRate ? 'faster than' : 'as fast as'} it's finished`;
   if (s.status === 'not-started') {
     if (!f.fastest) return never;
-    return `~${weekRange(f).replace('wks', 'weeks')}${f.slowest ? '' : '; may not finish'}`;
+    return `~${weekRange(f, 'week')}${f.slowest ? '' : '; may not finish'}`;
   }
   if (f.isRange) {
     if (!f.fastest?.date) return f.fastest ? 'More than a year' : never;
