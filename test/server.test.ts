@@ -239,6 +239,25 @@ test('creates a plan from a given starting state and rejects a malformed one', a
   }
 });
 
+test('a duplicated plan keeps its assignments, week notes and project fields', async () => {
+  const state = {
+    title: 'Q3 (copy)',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{
+      id: 'x', name: 'Exports', color: 'blue', driId: 'p1', estimateEM: 3, priority: 1, descoped: true,
+      url: 'https://example.com', notes: 'n', releaseDate: '2026-09-30',
+      milestones: [{ id: 'm1', name: 'M1', releaseDate: '2026-08-15', github: true }],
+    }],
+    iterations: [{ id: 'i1', startDate: '2026-09-28', goal: 'Ship' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x', milestoneId: 'm1' }],
+    weekNotes: { 'i1:0': 'Keep me' },
+    quarter: { engineers: 4, weeksInQuarter: 13, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [{ id: 'b', label: 'Bugs', pct: 10 }] },
+  };
+  const { status, body: created } = await api('POST', '/api/plans', { name: state.title, state });
+  assert.equal(status, 200);
+  assert.deepEqual((await api('GET', `/api/plans/${created.slug}`)).body.state, state);
+});
+
 test('rejects non-string plan names and answers malformed JSON with a JSON error', async () => {
   const before = (await api('GET', '/api/plans')).body;
   for (const name of [{ a: 1 }, 42, ['x'], true]) {

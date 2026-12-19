@@ -60,7 +60,8 @@ import { useModalFocus } from './useModalFocus';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textEditChanged } from './undoFields';
 import { NEXT_QUARTER_TOO_LATE_MESSAGE, nextQuarterName, nextQuarterState } from './nextQuarter';
-import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
+import { CreatePlanError, DUPLICATE_PLAN_FALLBACK, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
+import { duplicatePlanName, duplicatePlanState } from './duplicatePlan';
 import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
@@ -1384,11 +1385,34 @@ function PlanView({
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }, [state, slug]);
-  // The ref guards a second run before React re-renders; the state drives the menu item and status.
-  const startingNextQuarterRef = useRef(false);
-  const [startingNextQuarter, setStartingNextQuarter] = useState(false);
+  // The ref guards a second run before React re-renders; the state drives the menu items and status.
+  // Start next quarter and Duplicate plan share it, so only one new plan is created at a time.
+  const creatingPlanRef = useRef(false);
+  const [creatingPlan, setCreatingPlan] = useState<'next' | 'copy' | null>(null);
+  const createPlanFrom = useCallback(async (kind: 'next' | 'copy', name: string, newState: PlanState, fallback: string) => {
+    if (creatingPlanRef.current) return;
+    creatingPlanRef.current = true;
+    setCreatingPlan(kind);
+    try {
+      const r = await fetch('/api/plans', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name, state: newState }),
+      });
+      if (!r.ok) {
+        throw new CreatePlanError(createPlanErrorMessage(r.status, await r.text().catch(() => ''), fallback));
+      }
+      const { slug: newSlug } = await r.json();
+      navigate('/' + newSlug);
+    } catch (e) {
+      creatingPlanRef.current = false;
+      setCreatingPlan(null);
+      // Network failures and unreadable success bodies get the generic line.
+      window.alert(e instanceof CreatePlanError && e.message ? e.message : fallback);
+    }
+  }, []);
   const startNextQuarter = useCallback(async () => {
-    if (startingNextQuarterRef.current) return;
+    if (creatingPlanRef.current) return;
     const name = nextQuarterName(state.title);
     const nextState = nextQuarterState(state, name, uid);
     if (!nextState) {
@@ -1401,27 +1425,21 @@ function PlanView({
       (hasPassword ? 'The password is not copied, so anyone with the new plan\'s link can open it. ' : '') +
       'This plan stays unchanged.',
     );
-    if (!ok || startingNextQuarterRef.current) return;
-    startingNextQuarterRef.current = true;
-    setStartingNextQuarter(true);
-    try {
-      const r = await fetch('/api/plans', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name, state: nextState }),
-      });
-      if (!r.ok) {
-        throw new CreatePlanError(createPlanErrorMessage(r.status, await r.text().catch(() => ''), NEXT_QUARTER_FALLBACK));
-      }
-      const { slug: nextSlug } = await r.json();
-      navigate('/' + nextSlug);
-    } catch (e) {
-      startingNextQuarterRef.current = false;
-      setStartingNextQuarter(false);
-      // Network failures and unreadable success bodies get the generic line.
-      window.alert(e instanceof CreatePlanError && e.message ? e.message : NEXT_QUARTER_FALLBACK);
-    }
-  }, [state, hasPassword]);
+    if (!ok) return;
+    await createPlanFrom('next', name, nextState, NEXT_QUARTER_FALLBACK);
+  }, [state, hasPassword, createPlanFrom]);
+  const duplicatePlan = useCallback(async () => {
+    if (creatingPlanRef.current) return;
+    const name = duplicatePlanName(state.title);
+    const copy = duplicatePlanState(state, name);
+    const ok = window.confirm(
+      `Create "${name}", a copy of this plan with the same chart, week notes, projects and quarter setup?\n\n` +
+      (hasPassword ? 'The password is not copied, so anyone with the copy\'s link can open it. ' : '') +
+      'Edits to the copy don\'t change this plan.',
+    );
+    if (!ok) return;
+    await createPlanFrom('copy', name, copy, DUPLICATE_PLAN_FALLBACK);
+  }, [state, hasPassword, createPlanFrom]);
   const changeUrl = useCallback(async () => {
     // After a rejected slug the prompt reopens with what was typed, so it can be fixed.
     let suggested = slug;
@@ -1613,7 +1631,7 @@ function PlanView({
         <span role="status" className="sr-only" data-testid="password-saved-status">{passwordSavedStatus}</span>
         <span role="status" className="sr-only">{personStatus}</span>
         <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
-        <span role="status" className="sr-only">{startingNextQuarter ? 'Creating next quarter…' : ''}</span>
+        <span role="status" className="sr-only">{creatingPlan === 'next' ? 'Creating next quarter…' : creatingPlan === 'copy' ? 'Duplicating plan…' : ''}</span>
         {copiedMd && (
           <span aria-hidden="true" className="anim-pop-in inline-flex h-6 items-center rounded-full bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
             Copied!
@@ -1661,9 +1679,12 @@ function PlanView({
             { label: 'Copy markdown', icon: <IconClipboard />, onClick: copyMarkdown, title: 'Copy a markdown summary of the plan to share with stakeholders' },
             { label: 'Download release calendar (.ics)', icon: <IconCalendar />, onClick: downloadReleaseIcs, title: 'Download project and milestone ship dates as calendar events' },
             { label: 'Download allocation (.csv)', icon: <IconDownload />, onClick: downloadAllocationCsv, title: 'Download who works on what each week as a spreadsheet' },
-            startingNextQuarter
+            creatingPlan === 'next'
               ? { label: 'Creating next quarter…', icon: <IconArrowRight />, onClick: startNextQuarter, disabled: true, title: "Creating the next quarter's plan" }
-              : { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
+              : { label: 'Start next quarter', icon: <IconArrowRight />, onClick: startNextQuarter, disabled: creatingPlan != null, title: 'Create a new plan with these people, projects and quarter setup, and an empty chart' },
+            creatingPlan === 'copy'
+              ? { label: 'Duplicating plan…', icon: <IconDuplicate />, onClick: duplicatePlan, disabled: true, title: 'Creating a copy of this plan' }
+              : { label: 'Duplicate plan', icon: <IconDuplicate />, onClick: duplicatePlan, disabled: creatingPlan != null, title: 'Create a separate copy of this plan to try a different allocation' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
@@ -2061,6 +2082,7 @@ const IconRedo = () => iconSvg(<><path d="M10.5 3.5l3 3-3 3" /><path d="M13.5 6.
 const IconDownload = () => iconSvg(<><path d="M8 2.5v8" /><path d="M4.5 7L8 10.5 11.5 7" /><path d="M3 13.5h10" /></>);
 const IconArrowLeft = () => iconSvg(<><path d="M12.5 8H3.5" /><path d="M7 4l-3.5 4L7 12" /></>);
 const IconArrowRight = () => iconSvg(<><path d="M3.5 8h9" /><path d="M9 4l3.5 4L9 12" /></>);
+const IconDuplicate = () => iconSvg(<><rect x="5.5" y="5.5" width="8" height="8" rx="1.25" /><path d="M10.5 3.5v-.75c0-.69-.56-1.25-1.25-1.25h-5.5c-.69 0-1.25.56-1.25 1.25v5.5c0 .69.56 1.25 1.25 1.25h.75" /></>);
 const IconLink = () => iconSvg(<>
   <path d="M6.75 9.25a2.75 2.75 0 0 0 3.9 0l2.1-2.1a2.75 2.75 0 0 0-3.9-3.9l-.85.85" />
   <path d="M9.25 6.75a2.75 2.75 0 0 0-3.9 0l-2.1 2.1a2.75 2.75 0 0 0 3.9 3.9l.85-.85" />
