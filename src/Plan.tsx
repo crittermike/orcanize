@@ -2691,7 +2691,8 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
   );
 }
 
-// Pasting several lines into a person's name adds a person per line (see pastedNames).
+// Pasting several lines into a person's name adds a person per line, and a single
+// spreadsheet row keeps only its first cell (see pastedNames).
 function pasteNamesInto(
   e: React.ClipboardEvent<HTMLInputElement>,
   id: ID,

@@ -1350,6 +1350,13 @@ test('pasting a list of names into a person adds a person per line in both orien
   await expect(names.nth(2)).toHaveValue('Grace');
   await expect(names).toHaveCount(4);
 
+  // A single spreadsheet row keeps only its first cell and adds nobody.
+  await names.nth(2).fill('');
+  expect(await paste(2, 'Ada\tEngineer')).toBe(false);
+  await expect(names.nth(2)).toHaveValue('Ada');
+  await expect(names).toHaveCount(4);
+  await names.nth(2).fill('Grace');
+
   // Pasting over part of a name leaves the caret right after the first pasted name.
   await paste(3, 'Pat\nQuinn', [0, 6]);
   await expect.poll(values).toEqual(['Person 1', 'Ada', 'Grace', 'Pat 3', 'Quinn']);

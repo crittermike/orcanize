@@ -14,6 +14,10 @@ test('pastedNames uses only the first cell of tab-separated lines', () => {
 test('pastedNames returns null for a single name', () => {
   assert.equal(pastedNames('Ada'), null);
   assert.equal(pastedNames('\nAda\n\n'), null);
-  assert.equal(pastedNames('Ada\tEngineer'), null);
   assert.equal(pastedNames(''), null);
+});
+
+test('pastedNames keeps only the first cell of a single spreadsheet row', () => {
+  assert.deepEqual(pastedNames('Ada\tEngineer'), ['Ada']);
+  assert.deepEqual(pastedNames('  Ada \tEngineer\n'), ['Ada']);
 });
