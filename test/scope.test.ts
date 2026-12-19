@@ -147,6 +147,9 @@ test('targetStatus: a converging forecast that finishes after the target is late
 test('targetStatus: ranges are at risk when only some estimates miss', () => {
   assert.equal(targetStatus(summary({ status: 'just-started' }, [[2, 0], [0.5, 0]]), '2026-11-06'), 'at-risk');
   assert.equal(targetStatus(summary({ status: 'just-started' }, [[2, 0], [1.5, 0]]), '2026-11-06'), 'on-track');
+  // Both estimates finish Wed 2026-11-04, in the target's week: at risk, like a single estimate.
+  assert.equal(targetStatus(summary({}, [[1, 0], [0.99, 0]]), '2026-11-02'), 'at-risk');
+  assert.equal(targetStatus(summary({}, [[1, 0], [0.99, 0]]), '2026-10-30'), 'late');
 });
 
 test('targetStatus: a passed target is late; nothing to compare is null', () => {
