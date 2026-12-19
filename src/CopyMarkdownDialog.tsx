@@ -50,7 +50,7 @@ export function CopyMarkdownDialog({ markdown, onClose }: { markdown: string; on
           value={markdown}
           aria-label="Plan markdown"
           spellCheck={false}
-          className="mt-3 h-80 min-h-0 w-full resize-y rounded-lg border border-ink-300 bg-ink-50 px-3 py-2 font-mono text-[12px] text-ink-900 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+          className="mt-3 h-80 min-h-0 w-full resize-y rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 font-mono text-[12px] text-ink-900 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
         />
         <div className="mt-5 flex items-center justify-end">
           <button

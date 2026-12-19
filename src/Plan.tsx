@@ -438,7 +438,7 @@ function UnlockPrompt({
             placeholder="Password"
             aria-invalid={err ? true : undefined}
             aria-describedby={err ? 'unlock-error' : undefined}
-            className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+            className="block w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
           />
         </label>
         {err && (
@@ -2374,7 +2374,7 @@ function PasswordDialog(props: {
               value={currentPw}
               onChange={e => setCurrentPw(e.target.value)}
               {...errProps('current')}
-              className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+              className="block w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
             />
           </label>
         )}
@@ -2390,7 +2390,7 @@ function PasswordDialog(props: {
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
                 {...errProps('new')}
-                className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+                className="block w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
               />
             </label>
             <label className="mt-3 block">
@@ -2402,7 +2402,7 @@ function PasswordDialog(props: {
                 value={confirmPw}
                 onChange={e => setConfirmPw(e.target.value)}
                 {...errProps('confirm')}
-                className="block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+                className="block w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
               />
             </label>
           </>
