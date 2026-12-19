@@ -198,6 +198,18 @@ test('fmtNum rounds negative halves away from zero, like positive ones', () => {
   assert.equal(fmtNum(-0.04), '0');
 });
 
+test('fmtNum rounds exact halves up despite floating-point noise', () => {
+  assert.equal(fmtNum(1.005, 2), '1.01');
+  assert.equal(fmtNum(-1.005, 2), '-1.01');
+  assert.equal(fmtNum(0.145, 2), '0.15');
+  assert.equal(fmtNum(2.675, 2), '2.68');
+  assert.equal(fmtGap(-4.485), '4.49');
+  const capacity = deriveCapacity(state({
+    quarter: { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [{ id: 'b', label: 'x', pct: 18 }] },
+  })).capacityEM;
+  assert.equal(fmtNum(capacity, 2), '8');
+});
+
 test('fmtNum honors a custom maxDecimals', () => {
   assert.equal(fmtNum(1.234, 2), '1.23');
   assert.equal(fmtNum(1.6, 0), '2');
