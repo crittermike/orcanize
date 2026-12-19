@@ -1,5 +1,6 @@
 export const CREATE_PLAN_FALLBACK = 'Could not create the plan. Try again.';
 export const NEXT_QUARTER_FALLBACK = 'Could not create the next quarter\'s plan. Try again.';
+export const DUPLICATE_PLAN_FALLBACK = 'Could not duplicate the plan. Try again.';
 
 /**
  * A readable message for a failed `POST /api/plans`: the JSON body's

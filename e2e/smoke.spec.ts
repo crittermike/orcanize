@@ -2699,6 +2699,37 @@ test('start next quarter warns that the password is not copied only on a locked 
   await expect(page).toHaveURL(new RegExp(`/${slug}$`));
 });
 
+test('duplicates a plan into a separate copy with the same chart and notes', async ({ page, request }) => {
+  const sourceState = {
+    title: 'Whatif',
+    people: [{ id: 'p1', name: 'Ada' }],
+    projects: [{ id: 'x', name: 'Exports', color: 'blue', driId: 'p1', estimateEM: 3, priority: 1 }],
+    iterations: [{ id: 'i1', startDate: '2026-09-14', goal: 'Ship' }],
+    assignments: [{ id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'x' }],
+    weekNotes: { 'i1:0': 'Keep this note' },
+    quarter: { engineers: 4, weeksInQuarter: 13, firstResponderWeeks: 2, weeksPerEM: 4, buffers: [] },
+  };
+  const { slug: sourceSlug } = await (await request.post('/api/plans', { data: { name: 'Whatif', state: sourceState } })).json();
+  const { token } = await (await request.post(`/api/plans/${sourceSlug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [`plan-token:${sourceSlug}`, token]);
+
+  await page.goto(`/${sourceSlug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More options' }).click();
+  let message = '';
+  page.once('dialog', dialog => { message = dialog.message(); void dialog.accept(); });
+  await page.getByRole('button', { name: 'Duplicate plan' }).click();
+  await expect(page).not.toHaveURL(new RegExp(`/${sourceSlug}$`));
+  expect(message).toContain('Create "Whatif (copy)"');
+  expect(message).toContain('The password is not copied');
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+
+  const copySlug = new URL(page.url()).pathname.slice(1);
+  const copy = await (await request.get(`/api/plans/${copySlug}`)).json();
+  expect(copy.hasPassword).toBe(false);
+  expect(copy.state).toEqual({ ...sourceState, title: 'Whatif (copy)' });
+});
+
 test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Change URL' } })).json();
 

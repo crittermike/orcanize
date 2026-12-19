@@ -1,17 +1,13 @@
 import type { ID, PlanState } from './types';
-import { cutName, MAX_PLAN_NAME_LENGTH, planLabel } from './planName.ts';
+import { suffixedPlanName } from './planName.ts';
 import { shiftedDay, weekdayOf } from './weeks.ts';
-
-const NEXT_SUFFIX = ' (next)';
 
 /**
  * The next quarter plan's name: `title` (or "Untitled plan", as `planLabel` shows a blank one) plus " (next)", shortening the title so the
  * suffix always fits. A title already ending in " (next)", in any case, gets just one, not a stacked suffix.
  */
 export function nextQuarterName(title: string): string {
-  const trimmed = title.trim().replace(/(?:\s+\(next\))+$/i, '');
-  const base = cutName(planLabel(trimmed), MAX_PLAN_NAME_LENGTH - NEXT_SUFFIX.length).trimEnd();
-  return `${base}${NEXT_SUFFIX}`;
+  return suffixedPlanName(title, 'next');
 }
 
 export const NEXT_QUARTER_TOO_LATE_MESSAGE =
