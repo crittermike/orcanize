@@ -833,6 +833,23 @@ test('deletes unprotected plans without a token and ignores missing ones', async
   assert.deepEqual(await api('DELETE', '/api/plans/does-not-exist'), { status: 200, body: { ok: true } });
 });
 
+test('a DELETE with createdAt deletes only the plan created then', async () => {
+  const slug = await createPlan('Confirmed');
+  const { createdAt } = (await api('GET', `/api/plans/${slug}`)).body as { createdAt: number };
+  assert.equal(typeof createdAt, 'number');
+  assert.deepEqual(await api('DELETE', `/api/plans/${slug}?createdAt=${createdAt + 1}`), { status: 409, body: { error: 'plan_changed' } });
+  assert.equal((await api('GET', `/api/plans/${slug}`)).status, 200);
+
+  // Renamed away: the old slug no longer names the confirmed plan.
+  const renamed = `${slug}-moved`;
+  assert.equal((await api('POST', `/api/plans/${slug}/rename`, { slug: renamed })).status, 200);
+  assert.deepEqual(await api('DELETE', `/api/plans/${slug}?createdAt=${createdAt}`), { status: 409, body: { error: 'plan_changed' } });
+  assert.equal((await api('GET', `/api/plans/${renamed}`)).status, 200);
+
+  assert.deepEqual(await api('DELETE', `/api/plans/${renamed}?createdAt=${createdAt}`), { status: 200, body: { ok: true } });
+  assert.equal((await api('GET', `/api/plans/${renamed}`)).status, 404);
+});
+
 test('deleting a plan closes its open sockets with 4404', { timeout: 5000 }, async () => {
   const slug = await createPlan('Closing');
   const a = await connect(slug);

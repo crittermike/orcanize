@@ -5,6 +5,7 @@ import { renameCollapsedIterations } from './collapsedIterations';
 import { migrateState } from './migrate';
 import { isPlanPath, navigate, replaceSlug } from './router';
 import { rebasePlan } from './rebase';
+import type { DeletePlanError } from './deletePlan';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'missing';
 
@@ -35,7 +36,7 @@ export type UsePlan = {
     { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
   /** Delete the plan for everyone; on success this browser forgets its visit and token. */
-  deletePlan: () => Promise<{ ok: true } | { ok: false; error: 'auth_required' | 'unknown' }>;
+  deletePlan: () => Promise<{ ok: true } | { ok: false; error: DeletePlanError }>;
 };
 
 const SEND_DEBOUNCE_MS = 120;
@@ -112,12 +113,17 @@ export function usePlan(slug: string | null): UsePlan {
   const deleteInFlightRef = useRef(false);
   // Set when that close arrives, so a request whose reply was lost still counts as deleted.
   const deleteClosedRef = useRef(false);
+  // Settles a running delete request as deleted once a 4404 or 404 confirms it, so a stalled reply can't hold it.
+  const deleteConfirmedRef = useRef<(() => void) | null>(null);
+  // The loaded plan's creation time: DELETE sends it, so a slug renamed away or reused since then isn't deleted.
+  const createdAtRef = useRef<number | null>(null);
   // A missing plan (4404 close or HTTP 404) that this tab is deleting finishes the deletion instead of
   // showing Plan not found; while the request runs, it counts as deleted when its reply arrives.
   const deletionFoundGone = () => {
     if (!deletingRef.current) return false;
     deleteClosedRef.current = true;
-    if (!deleteInFlightRef.current) finishDeleteRef.current();
+    if (deleteInFlightRef.current) deleteConfirmedRef.current?.();
+    else finishDeleteRef.current();
     return true;
   };
   // Bumped to trigger the load/connect effect to re-run (e.g. after unlock).
@@ -236,6 +242,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (msg.type === 'hello') {
           setLocalState(withPending(msg.state));
           setPeers(msg.peers ?? 1);
+          if (typeof msg.createdAt === 'number') createdAtRef.current = msg.createdAt;
           helloRef.current = true;
           flush();
         } else if (msg.type === 'state') {
@@ -381,6 +388,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (stopped) return;
         setLocalState(withPending(data.state));
         setPlanName(data.name ?? null);
+        if (typeof data.createdAt === 'number') createdAtRef.current = data.createdAt;
         setHasPassword(!!data.hasPassword);
         setPasswordRequired(false);
         recordVisit(slug);
@@ -646,35 +654,49 @@ export function usePlan(slug: string | null): UsePlan {
     deletingRef.current = true;
     deleteInFlightRef.current = true;
     deleteClosedRef.current = false;
-    const deleted = () => {
+    const abort = new AbortController();
+    const confirmed = new Promise<'confirmed'>(resolve => {
+      deleteConfirmedRef.current = () => resolve('confirmed');
+    });
+    const settle = () => {
       deleteInFlightRef.current = false;
+      deleteConfirmedRef.current = null;
+      abort.abort();
+    };
+    const deleted = () => {
+      settle();
       forgetDeleted();
       return { ok: true as const };
     };
-    const failed = (error: 'auth_required' | 'unknown', maybeDeleted = false) => {
-      deleteInFlightRef.current = false;
+    const failed = (error: DeletePlanError, maybeDeleted = false) => {
+      settle();
       deletingRef.current = maybeDeleted;
       return { ok: false as const, error };
     };
     const url = `/api/plans/${encodeURIComponent(slug)}`;
     const headers: Record<string, string> = {};
     if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
-    let r: Response;
+    // A request that a 4404 or 404 confirmed first resolves to 'confirmed' instead of waiting on its reply.
+    const request = (target: string, method: string) =>
+      Promise.race([fetch(target, { method, headers, signal: abort.signal }), confirmed]);
+    const createdAt = createdAtRef.current;
+    let r: Response | 'confirmed';
     try {
-      r = await fetch(url, { method: 'DELETE', headers });
+      r = await request(createdAt == null ? url : `${url}?createdAt=${createdAt}`, 'DELETE');
     } catch {
       if (deleteClosedRef.current) return deleted();
       // The reply was lost, but the server may have deleted the plan: ask it.
       try {
-        const check = await fetch(url, { headers });
-        if (check.status === 404 || deleteClosedRef.current) return deleted();
+        const check = await request(url, 'GET');
+        if (check === 'confirmed' || check.status === 404 || deleteClosedRef.current) return deleted();
         // Only a reply showing the plan is still there (readable or locked) settles it; a server error doesn't.
         return failed('unknown', !(check.ok || check.status === 401));
       } catch {
         return deleteClosedRef.current ? deleted() : failed('unknown', true);
       }
     }
-    if (r.ok || deleteClosedRef.current) return deleted();
+    if (r === 'confirmed' || r.ok || deleteClosedRef.current) return deleted();
+    if (r.status === 409) return failed('changed');
     return failed(r.status === 401 ? 'auth_required' : 'unknown');
   }, [slug, forgetDeleted]);
 

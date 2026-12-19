@@ -90,7 +90,7 @@ const uniqueSlug = (base) => {
 
 const getPlan = (slug) =>
   db.prepare(
-    'SELECT slug, name, state, updated_at, password_hash, password_version FROM plans WHERE slug = ?',
+    'SELECT slug, name, state, created_at, updated_at, password_hash, password_version FROM plans WHERE slug = ?',
   ).get(slug);
 const listPlans = () =>
   db.prepare('SELECT slug, name, updated_at FROM plans ORDER BY updated_at DESC LIMIT 100').all();
@@ -260,6 +260,7 @@ app.get('/api/plans/:slug', (req, res) => {
     name: row.name,
     state: JSON.parse(row.state),
     updated_at: row.updated_at,
+    createdAt: row.created_at,
     hasPassword,
   });
 });
@@ -367,12 +368,18 @@ app.post('/api/plans/:slug/rename', (req, res) => {
 
 app.delete('/api/plans/:slug', (req, res) => {
   const row = getPlan(req.params.slug);
-  if (!row) return res.json({ ok: true });
+  // `createdAt` names the plan the client confirmed; a slug renamed away or taken by another plan since
+  // then isn't that plan, so nothing is deleted.
+  const expected = req.query.createdAt;
+  if (!row) return expected === undefined ? res.json({ ok: true }) : res.status(409).json({ error: 'plan_changed' });
   if (row.password_hash) {
     const token = tokenFromReq(req);
     if (!verifyToken(row.slug, row.password_version, token)) {
       return res.status(401).json({ error: 'auth_required' });
     }
+  }
+  if (expected !== undefined && String(row.created_at) !== String(expected)) {
+    return res.status(409).json({ error: 'plan_changed' });
   }
   deletePlan.run(req.params.slug);
   closeRoom(row.slug);
@@ -655,7 +662,7 @@ server.on('upgrade', (req, socket, head) => {
     join(slug, ws);
     // Send hello with current state + presence count
     const set = rooms.get(slug);
-    ws.send(JSON.stringify({ type: 'hello', state: JSON.parse(row.state), name: row.name, peers: set.size }));
+    ws.send(JSON.stringify({ type: 'hello', state: JSON.parse(row.state), name: row.name, createdAt: row.created_at, peers: set.size }));
     // Notify others of new presence
     broadcast(slug, ws, { type: 'peers', peers: set.size });
 

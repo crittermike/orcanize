@@ -14,11 +14,11 @@ export function deleteMismatchMessage(slug: string): string {
   return `That doesn't match ${slug}, so the plan wasn't deleted.`;
 }
 
-export type DeletePlanError = 'auth_required' | 'unknown';
+export type DeletePlanError = 'auth_required' | 'changed' | 'unknown';
 
 /** The alert when deleting the plan fails. */
 export function deletePlanErrorMessage(error: DeletePlanError): string {
-  return error === 'auth_required'
-    ? 'Couldn\'t delete the plan: its password has changed. Reload the page and unlock it again.'
-    : 'Couldn\'t delete the plan. Check your connection and try again.';
+  if (error === 'auth_required') return 'Couldn\'t delete the plan: its password has changed. Reload the page and unlock it again.';
+  if (error === 'changed') return 'Couldn\'t delete the plan: its URL changed or another plan took it, so nothing was deleted. Reload the page and try again.';
+  return 'Couldn\'t delete the plan. Check your connection and try again.';
 }

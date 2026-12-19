@@ -2779,6 +2779,17 @@ test('deletes a plan from the overflow menu after typing its slug', async ({ pag
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
 });
 
+/** Matches the plan's own API URL with any query, such as a DELETE's `?createdAt=`. */
+const planApiMatchers = new Map<string, (url: URL) => boolean>();
+const planApi = (slug: string) => {
+  let matcher = planApiMatchers.get(slug);
+  if (!matcher) {
+    matcher = (url: URL) => url.pathname === `/api/plans/${slug}`;
+    planApiMatchers.set(slug, matcher);
+  }
+  return matcher;
+};
+
 test('Delete plan… with a stale password token alerts and keeps the plan', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Locked delete' } })).json();
   const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
@@ -2786,7 +2797,7 @@ test('Delete plan… with a stale password token alerts and keeps the plan', asy
   await page.goto(`/${slug}`);
   await expect(page.locator('input[value="Person 1"]')).toBeVisible();
   // Fail the delete request as the server does for a token that no longer matches.
-  await page.route(`**/api/plans/${slug}`, route => route.request().method() === 'DELETE'
+  await page.route(planApi(slug), route => route.request().method() === 'DELETE'
     ? route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"auth_required"}' })
     : route.continue());
 
@@ -2816,7 +2827,7 @@ test('Delete plan… and Change URL wait for each other', async ({ page, request
   // While the delete runs, Change URL is disabled.
   let releaseDelete!: () => void;
   const deleteHeld = new Promise<void>(resolve => { releaseDelete = resolve; });
-  await page.route(`**/api/plans/${slug}`, async route => {
+  await page.route(planApi(slug), async route => {
     if (route.request().method() !== 'DELETE') return route.continue();
     await deleteHeld;
     await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"server_error"}' });
@@ -2868,7 +2879,7 @@ test('Delete plan… whose reply is lost still finishes, from the server or a la
 
   // The server deletes the plan, but the reply never arrives.
   const lost = await open('Lost reply');
-  await page.route(`**/api/plans/${lost.slug}`, async route => {
+  await page.route(planApi(lost.slug), async route => {
     if (route.request().method() !== 'DELETE') return route.continue();
     await route.fetch();
     await route.abort();
@@ -2881,7 +2892,7 @@ test('Delete plan… whose reply is lost still finishes, from the server or a la
   // Neither the request nor the check reaches the server; the plan is deleted later, elsewhere.
   const later = await open('Later close');
   let deleteFailed = false;
-  await page.route(`**/api/plans/${later.slug}`, route => {
+  await page.route(planApi(later.slug), route => {
     if (route.request().method() === 'DELETE') {
       deleteFailed = true;
       return route.abort();
@@ -2907,7 +2918,7 @@ test('Delete plan… whose reply is lost still finishes, from the server or a la
 
   // The request never reaches the server and the check gets a server error: still unknown, so a later 4404 finishes it.
   const unsure = await open('Unsure check');
-  await page.route(`**/api/plans/${unsure.slug}`, route => {
+  await page.route(planApi(unsure.slug), route => {
     if (route.request().method() === 'DELETE') return route.abort();
     return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' });
   });
@@ -2921,6 +2932,41 @@ test('Delete plan… whose reply is lost still finishes, from the server or a la
   expect(await storedToken(unsure.slug)).toBeNull();
 });
 
+test('Delete plan… finishes on the 4404 while its reply stalls, and never deletes a plan that took its slug', async ({ page, request }) => {
+  const name = `Stalled delete ${Date.now()}`;
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let replied!: (status: number) => void;
+  const reply = new Promise<number>(resolve => { replied = resolve; });
+  let deleteStarted!: () => void;
+  const started = new Promise<void>(resolve => { deleteStarted = resolve; });
+  await page.route(planApi(slug), async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    deleteStarted();
+    await held;
+    const response = await route.fetch();
+    replied(response.status());
+    await route.fulfill({ response }).catch(() => {});
+  });
+  page.once('dialog', dialog => void dialog.accept(slug));
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await started;
+  // Deleted elsewhere: the 4404 finishes this tab's deletion although its own reply hasn't come.
+  expect((await request.delete(`/api/plans/${slug}`)).status()).toBe(200);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
+  // A new plan takes the slug before the stalled request reaches the server; it isn't deleted.
+  const replacement = await (await request.post('/api/plans', { data: { name } })).json();
+  expect(replacement.slug).toBe(slug);
+  release();
+  expect(await reply).toBe(409);
+  expect((await request.get(`/api/plans/${slug}`)).status()).toBe(200);
+});
+
 test('a plan deleted while Home is open leaves its Recent plans list', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Deleted from Home' } })).json();
   await page.goto(`/${slug}`);
@@ -2928,7 +2974,7 @@ test('a plan deleted while Home is open leaves its Recent plans list', async ({ 
   page.on('dialog', dialog => void dialog.accept(dialog.type() === 'prompt' ? slug : undefined));
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route(`**/api/plans/${slug}`, async route => {
+  await page.route(planApi(slug), async route => {
     if (route.request().method() !== 'DELETE') return route.continue();
     await held;
     await route.continue();
@@ -2960,7 +3006,7 @@ test('a Delete plan… reply that arrives after leaving the plan neither alerts 
     const held = new Promise<void>(resolve => { release = resolve; });
     let replied!: () => void;
     const done = new Promise<void>(resolve => { replied = resolve; });
-    await page.route(`**/api/plans/${slug}`, async route => {
+    await page.route(planApi(slug), async route => {
       if (route.request().method() !== 'DELETE') return route.continue();
       await held;
       if (reply === 'fails') await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"server_error"}' });
@@ -2978,7 +3024,7 @@ test('a Delete plan… reply that arrives after leaving the plan neither alerts 
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
     expect(alerts).toEqual([]);
     await expect(page).toHaveURL(new RegExp(`/${otherSlug}$`));
-    await page.unroute(`**/api/plans/${slug}`);
+    await page.unroute(planApi(slug));
     if (reply === 'fails') {
       await page.goto(`/${slug}`);
       await expect(page.locator('input[value="Person 1"]')).toBeVisible();

@@ -25,4 +25,5 @@ test('deleteMismatchMessage says nothing was deleted', () => {
 test('deletePlanErrorMessage explains a stale password apart from other failures', () => {
   assert.match(deletePlanErrorMessage('auth_required'), /password/);
   assert.match(deletePlanErrorMessage('unknown'), /try again/);
+  assert.match(deletePlanErrorMessage('changed'), /nothing was deleted/);
 });
