@@ -36,7 +36,7 @@ import { timeAgo } from './editedTime';
 import { finishCellText, fmtDay, mondayOf, parseDay, weekOf, weekRange } from './finishLabel';
 import { useNow } from './useNow';
 import { BREAK_EVEN_TITLE, creepValueText, fmtMult, fmtRate } from './creepSlider';
-import { URL_SETTLE_MS, lastScope, requestScope, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
+import { URL_SETTLE_MS, lastScope, requestScope, scopePollStep, storeScope, type ScopeResponse, type ScopeSource } from './scopeApi';
 import { DEMO_ISSUE_NOTE, issueLinkTitle } from './issueLinkTitle';
 import { DEMO_SCENARIOS, chosenScenarios, demoScope, type DemoScenario } from './scopeDemo';
 import { projectLabel } from './milestones';
@@ -341,11 +341,12 @@ function GitHubScope({
         timer = window.setTimeout(load, 1500);
         return;
       }
-      storeScope(slug, issue.url, res);
-      setResponse(res);
-      if (res.status === 'ready' && res.refreshing && polls++ < MAX_POLLS) {
-        timer = window.setTimeout(load, POLL_MS);
-      }
+      // A failed poll keeps the ready scope already stored (shared with the release forecasts), and polling goes on.
+      const stored = lastScope(slug, issue.url);
+      const { store, again } = scopePollStep(stored, res, polls++, MAX_POLLS);
+      if (store) storeScope(slug, issue.url, res);
+      setResponse(store ? res : stored ?? res);
+      if (again) timer = window.setTimeout(load, POLL_MS);
     };
     timer = window.setTimeout(load, settleMs);
     return () => {

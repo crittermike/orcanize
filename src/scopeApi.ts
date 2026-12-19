@@ -72,6 +72,15 @@ export function storeScope(slug: string, url: string, res: ScopeResponse) {
 export const replacesStoredScope = (stored: ScopeResponse | undefined, res: ScopeResponse) =>
   !(res.status === 'error' && stored?.status === 'ready');
 
+/** What to do with a polled scope response, after `polls` earlier polls: store it unless ready scope is stored
+ *  and it failed (that stored scope is kept), and poll again, while polls remain, when the kept scope or the
+ *  ready response is still refreshing. Shared by the project editor's scope view and the release forecasts. */
+export function scopePollStep(stored: ScopeResponse | undefined, res: ScopeResponse, polls: number, maxPolls: number) {
+  const store = replacesStoredScope(stored, res);
+  const again = polls < maxPolls && (!store || (res.status === 'ready' && res.refreshing));
+  return { store, again };
+}
+
 export function onScopeStored(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
