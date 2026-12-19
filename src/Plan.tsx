@@ -1488,6 +1488,30 @@ function PlanView({
   }, [transposed]);
   useRunLabelReveal(chartScrollRef, transposed);
 
+  // Snaps an iteration's start flush against the sticky header/column; false if it isn't drawn yet.
+  const scrollToIteration = useCallback((iterationId: ID): boolean => {
+    const scroller = chartScrollRef.current;
+    if (!scroller) return false;
+    const target = scroller.querySelector<HTMLElement>(
+      `[data-iter-id="${CSS.escape(iterationId)}"]`,
+    );
+    if (!target) return false;
+    const t = target.getBoundingClientRect();
+    if (transposed) {
+      const header = scroller.querySelector('thead')?.getBoundingClientRect();
+      if (!header) return false;
+      // The no-people hint sticks below the header, so start the iteration below it too.
+      const hint = scroller.querySelector('[data-sticky-hint]')?.getBoundingClientRect();
+      const top = hint ? header.bottom + hint.height : header.bottom;
+      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + t.top - top) });
+    } else {
+      const corner = scroller.querySelector('thead th')?.getBoundingClientRect();
+      if (!corner) return false;
+      scroller.scrollTo({ left: Math.max(0, scroller.scrollLeft + t.left - corner.right) });
+    }
+    return true;
+  }, [transposed]);
+
   useEffect(() => {
     if (!currentIterationId) return;
     if (lastScrolledIterRef.current === currentIterationId) return;
@@ -1495,28 +1519,12 @@ function PlanView({
       autoCollapsePending.current = false;
       return;
     }
-    const scroller = chartScrollRef.current;
-    if (!scroller) return;
-    const target = scroller.querySelector<HTMLElement>(
-      `[data-iter-id="${CSS.escape(currentIterationId)}"]`,
-    );
-    if (!target) return;
-    // Snap the current iteration's start flush against the sticky header/column.
-    const t = target.getBoundingClientRect();
-    if (transposed) {
-      const header = scroller.querySelector('thead')?.getBoundingClientRect();
-      if (!header) return;
-      // The no-people hint sticks below the header, so start the iteration below it too.
-      const hint = scroller.querySelector('[data-sticky-hint]')?.getBoundingClientRect();
-      const top = hint ? header.bottom + hint.height : header.bottom;
-      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + t.top - top) });
-    } else {
-      const corner = scroller.querySelector('thead th')?.getBoundingClientRect();
-      if (!corner) return;
-      scroller.scrollTo({ left: Math.max(0, scroller.scrollLeft + t.left - corner.right) });
-    }
-    lastScrolledIterRef.current = currentIterationId;
-  }, [collapsedIterationIds, currentIterationId, transposed]);
+    if (scrollToIteration(currentIterationId)) lastScrolledIterRef.current = currentIterationId;
+  }, [collapsedIterationIds, currentIterationId, scrollToIteration]);
+
+  const scrollToToday = useCallback(() => {
+    if (currentIterationId) scrollToIteration(currentIterationId);
+  }, [currentIterationId, scrollToIteration]);
 
   const [panel, setPanel] = useState<PanelPrefs>(() => {
     try {
@@ -1663,6 +1671,22 @@ function PlanView({
         )}
         <Presence conn={conn} peers={peers} offline={offline} />
         <div className="mx-1 h-5 w-px bg-ink-200" aria-hidden />
+        <button
+          type="button"
+          onClick={currentIterationId ? scrollToToday : undefined}
+          aria-disabled={currentIterationId ? undefined : true}
+          aria-label="Scroll to today's week"
+          title={currentIterationId ? "Scroll to today's week" : 'No iteration includes today'}
+          data-testid="scroll-to-today"
+          className={
+            'inline-flex h-7 items-center rounded-md px-2 text-[12px] font-medium transition ' +
+            (currentIterationId
+              ? 'text-ink-600 hover:bg-ink-100 hover:text-ink-900 active:scale-[0.95]'
+              : 'text-ink-300 cursor-not-allowed')
+          }
+        >
+          Today
+        </button>
         <IconToolbarButton buttonRef={toolbarUndoRef} disabled={undoLen === 0} onClick={undo} title={UNDO_SHORTCUTS.undoTitle} keyShortcuts={UNDO_SHORTCUTS.undoKeys} label="Undo"><IconUndo /></IconToolbarButton>
         <IconToolbarButton buttonRef={toolbarRedoRef} disabled={redoLen === 0} onClick={redo} title={UNDO_SHORTCUTS.redoTitle} keyShortcuts={UNDO_SHORTCUTS.redoKeys} label="Redo"><IconRedo /></IconToolbarButton>
         <OverflowMenu
