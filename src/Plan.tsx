@@ -498,7 +498,7 @@ function PlanView({
   renameSlug: (newSlug: string) => Promise<
     { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
-  deletePlan: () => Promise<{ ok: true } | { ok: false; error: DeletePlanError }>;
+  deletePlan: () => Promise<{ ok: true; replaced: boolean } | { ok: false; error: DeletePlanError }>;
 }) {
   useDocumentTitle(planLabel(state.title));
 
@@ -1471,6 +1471,12 @@ function PlanView({
     const result = await deletePlan();
     // The user may have left for Home or another plan while the request ran.
     if (!planViewMountedRef.current || !isPlanPath(window.location.pathname, slug)) return;
+    if (result.ok && result.replaced) {
+      // Another plan took this slug while the request ran, and this view now shows it: stay on it.
+      deletingPlanRef.current = false;
+      setDeletingPlan(false);
+      return;
+    }
     if (result.ok) {
       // Replace the deleted plan's history entry, so Back doesn't land on Plan not found.
       navigate('/', { replace: true });

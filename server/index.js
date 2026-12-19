@@ -279,7 +279,7 @@ app.get('/api/plans/:slug', (req, res) => {
 app.post('/api/plans/:slug/unlock', (req, res) => {
   const row = getPlan(req.params.slug);
   if (!row) return res.status(404).json({ error: 'not found' });
-  if (!row.password_hash) return res.json({ token: issueToken(row.slug, row.password_version), hasPassword: false });
+  if (!row.password_hash) return res.json({ token: issueToken(row.slug, row.password_version), id: row.uid, hasPassword: false });
 
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const rlKey = `unlock:${row.slug}:${ip}`;
@@ -292,7 +292,7 @@ app.post('/api/plans/:slug/unlock', (req, res) => {
     return res.status(401).json({ error: 'wrong_password' });
   }
   clearRateLimit(rlKey);
-  res.json({ token: issueToken(row.slug, row.password_version), hasPassword: true });
+  res.json({ token: issueToken(row.slug, row.password_version), id: row.uid, hasPassword: true });
 });
 
 app.post('/api/plans/:slug/password', (req, res) => {

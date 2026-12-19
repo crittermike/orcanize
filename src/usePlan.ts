@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlanState } from './types';
 import { announceVisitsChanged, forgetVisit, recordVisit, renameVisit, visitedAtOf } from './visited';
 import { renameCollapsedIterations } from './collapsedIterations';
+import { forgetPlanId, knownPlanId, notePlanId, renamePlanId } from './planIds';
 import { migrateState } from './migrate';
 import { isPlanPath, navigate, replaceSlug } from './router';
 import { rebasePlan } from './rebase';
@@ -36,7 +37,7 @@ export type UsePlan = {
     { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
   /** Delete the plan for everyone; on success this browser forgets its visit and token. */
-  deletePlan: () => Promise<{ ok: true } | { ok: false; error: DeletePlanError }>;
+  deletePlan: () => Promise<{ ok: true; replaced: boolean } | { ok: false; error: DeletePlanError }>;
 };
 
 const SEND_DEBOUNCE_MS = 120;
@@ -231,6 +232,8 @@ export function usePlan(slug: string | null): UsePlan {
       const url = `${proto}//${window.location.host}/ws/${encodeURIComponent(slug)}${qs}`;
       const ws = new WebSocket(url);
       wsRef.current = ws;
+      // The plan this socket's hello named: its 4404 confirms a deletion only for that plan.
+      let socketPlanId: string | null = null;
       helloRef.current = false;
       unackedRef.current = null;
       setConn('connecting');
@@ -249,7 +252,11 @@ export function usePlan(slug: string | null): UsePlan {
         if (msg.type === 'hello') {
           setLocalState(withPending(msg.state));
           setPeers(msg.peers ?? 1);
-          if (typeof msg.id === 'string') planIdRef.current = msg.id;
+          if (typeof msg.id === 'string') {
+            planIdRef.current = msg.id;
+            socketPlanId = msg.id;
+            notePlanId(slug, msg.id);
+          }
           helloRef.current = true;
           flush();
         } else if (msg.type === 'state') {
@@ -282,11 +289,22 @@ export function usePlan(slug: string | null): UsePlan {
           }
           carryPending(renamedTo);
           renameVisit(slug, renamedTo);
+          renamePlanId(slug, renamedTo);
           renameCollapsedIterations(slug, renamedTo);
           replaceSlug(renamedTo);
           return;
         }
         if (ev.code === PLAN_MISSING_CLOSE) {
+          // A socket that joined another plan since (the deleted one was renamed away and the slug
+          // reused) closing says nothing about the plan being deleted: ask the server about its id.
+          const target = deleteTargetRef.current.id;
+          if (deletingRef.current && target && socketPlanId !== target) {
+            // Either way the plan this socket showed is gone from here.
+            void deletionConfirmedById().then(() => {
+              if (!stopped) setConn('missing');
+            });
+            return;
+          }
           if (deletionFoundGone()) return;
           setConn('missing');
           return;
@@ -395,7 +413,10 @@ export function usePlan(slug: string | null): UsePlan {
         if (stopped) return;
         setLocalState(withPending(data.state));
         setPlanName(data.name ?? null);
-        if (typeof data.id === 'string') planIdRef.current = data.id;
+        if (typeof data.id === 'string') {
+          planIdRef.current = data.id;
+          notePlanId(slug, data.id);
+        }
         setHasPassword(!!data.hasPassword);
         setPasswordRequired(false);
         recordVisit(slug);
@@ -491,6 +512,8 @@ export function usePlan(slug: string | null): UsePlan {
       try { body = await r.json(); } catch {
         return { ok: false as const, error: 'unknown' as const };
       }
+      // Before the token, so a deletion of the plan this slug held before can't mistake it for its own.
+      if (typeof body?.id === 'string') notePlanId(slug, body.id);
       if (body?.token) {
         writeToken(slug, body.token);
         tokenRef.current = body.token;
@@ -585,6 +608,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (renameClosedToRef.current !== newSlug) return false;
         carryPending(newSlug);
         renameVisit(slug, newSlug);
+        renamePlanId(slug, newSlug);
         renameCollapsedIterations(slug, newSlug);
         return true;
       };
@@ -629,6 +653,7 @@ export function usePlan(slug: string | null): UsePlan {
       }
       carryPending(newSlug);
       renameVisit(slug, newSlug);
+      renamePlanId(slug, newSlug);
       renameCollapsedIterations(slug, newSlug);
       return { ok: true as const };
     },
@@ -643,23 +668,34 @@ export function usePlan(slug: string | null): UsePlan {
     visitedAt: null,
   });
 
+  // Whether this hook still shows the plan the running deletion is about, not one that took its slug since.
+  const showsDeleteTarget = () =>
+    activeSlugRef.current === slug && (deleteTargetRef.current.id == null || planIdRef.current === deleteTargetRef.current.id);
+
   // Forgets a plan this tab deleted: its unsent edits (they'd only reach a missing plan), token and visit.
   const forgetDeleted = useCallback(() => {
     if (!slug) return;
     const target = deleteTargetRef.current;
-    if (activeSlugRef.current === slug && planIdRef.current === target.id) {
+    if (showsDeleteTarget()) {
       if (sendTimerRef.current != null) window.clearTimeout(sendTimerRef.current);
       sendTimerRef.current = null;
       pendingRef.current = null;
       pendingBaseRef.current = null;
       if (tokenRef.current === target.token) tokenRef.current = null;
     }
-    if (target.token != null && readToken(slug) === target.token) writeToken(slug, null);
+    // Tokens are signed for a slug and password version, so a plan that took the slug since can hold
+    // the same token: the plan id this browser last saw there tells whose token and visit they are.
+    // Without one on record, only the token and visit this deletion started with are removed.
+    const known = knownPlanId(slug);
+    const ours = target.id != null && known === target.id;
+    const replaced = known != null && known !== target.id;
+    if (!replaced && readToken(slug) != null && (ours || readToken(slug) === target.token)) writeToken(slug, null);
     const visitedAt = visitedAtOf(slug);
-    if (visitedAt != null && visitedAt === target.visitedAt) {
+    if (!replaced && visitedAt != null && (ours || visitedAt === target.visitedAt)) {
       forgetVisit(slug);
       announceVisitsChanged();
     }
+    if (ours && target.id != null) forgetPlanId(slug, target.id);
   }, [slug]);
 
   // A 4404 after a delete request that failed without a reply: the server did delete it.
@@ -667,7 +703,7 @@ export function usePlan(slug: string | null): UsePlan {
   finishDeleteRef.current = () => {
     deletingRef.current = false;
     forgetDeleted();
-    if (slug && activeSlugRef.current === slug && isPlanPath(window.location.pathname, slug)) {
+    if (slug && showsDeleteTarget() && isPlanPath(window.location.pathname, slug)) {
       navigate('/', { replace: true });
     }
   };
@@ -721,7 +757,7 @@ export function usePlan(slug: string | null): UsePlan {
     const deleted = () => {
       settle();
       forgetDeleted();
-      return { ok: true as const };
+      return { ok: true as const, replaced: !showsDeleteTarget() };
     };
     const failed = (error: DeletePlanError, maybeDeleted = false) => {
       settle();

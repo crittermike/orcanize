@@ -626,7 +626,11 @@ test('password protects HTTP and WebSocket access', async () => {
 
   const unlocked = await api('POST', `/api/plans/${slug}/unlock`, { password: 'hunter2' });
   assert.equal(unlocked.status, 200);
-  assert.equal((await api('GET', `/api/plans/${slug}`, undefined, unlocked.body.token)).status, 200);
+  const loaded = await api('GET', `/api/plans/${slug}`, undefined, unlocked.body.token);
+  assert.equal(loaded.status, 200);
+  // The unlock names the plan it unlocked, so the browser can bind the token to it.
+  assert.equal(typeof unlocked.body.id, 'string');
+  assert.equal(unlocked.body.id, loaded.body.id);
   const { ws } = await connect(slug, token);
   ws.close();
 

@@ -3062,6 +3062,171 @@ test('a late Delete plan… reply keeps the visit of a plan that took its slug a
   expect((await request.get(`/api/plans/${slug}`)).status()).toBe(200);
 });
 
+// Holds every DELETE to the plan's slug until `release`, and keeps this page's first socket open when the
+// server closes it, so a test can drop it later, as a connection lost before the close arrived.
+async function holdDeleteAndFirstSocket(page: import('@playwright/test').Page, slug: string) {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const replies: number[] = [];
+  await page.route(planApi(slug), async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    await held;
+    const response = await route.fetch();
+    replies.push(response.status());
+    await route.fulfill({ response }).catch(() => {});
+  });
+  let first: import('@playwright/test').WebSocketRoute | null = null;
+  let sockets = 0;
+  await page.routeWebSocket(/\/ws\//, ws => {
+    sockets++;
+    const server = ws.connectToServer();
+    if (!first) {
+      first = ws;
+      server.onClose(() => {});
+    }
+  });
+  return { release, replies, firstSocket: () => first!, sockets: () => sockets };
+}
+
+test('Delete plan… isn’t confirmed by the close of a plan that took its slug while disconnected', async ({ page, request }) => {
+  const base = `delete-reconnect-${Date.now()}`;
+  const { slug } = await (await request.post('/api/plans', { data: { name: base } })).json();
+  const hold = await holdDeleteAndFirstSocket(page, slug);
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'alert') alerts.push(dialog.message());
+    void dialog.accept(dialog.type() === 'prompt' ? slug : undefined);
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  const moved = `${slug}-moved`;
+  expect((await request.post(`/api/plans/${slug}/rename`, { data: { slug: moved } })).status()).toBe(200);
+  const replacementName = `${base} replacement`;
+  const replacement = await (await request.post('/api/plans', { data: { name: replacementName } })).json();
+  await request.post(`/api/plans/${replacement.slug}/rename`, { data: { slug } });
+  await hold.firstSocket().close({ code: 4000, reason: 'connection lost' });
+  await expect(page).toHaveTitle(`${replacementName} — Orcanize`, { timeout: 10_000 });
+  // The replacement is deleted: its socket's 4404 is about it, not the plan this tab is deleting.
+  expect((await request.delete(`/api/plans/${slug}`)).status()).toBe(200);
+  hold.release();
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  expect((await request.get(`/api/plans/${moved}`)).status()).toBe(200);
+  await expect.poll(() => hold.replies.length).toBeGreaterThanOrEqual(1);
+  expect(hold.replies.every(status => status === 409)).toBe(true);
+  // At most the accurate "nothing was deleted" alert, never a deletion.
+  expect(alerts.every(message => message.includes('nothing was deleted'))).toBe(true);
+});
+
+test('a Delete plan… reply for a plan renamed away doesn’t leave the plan that took its slug', async ({ page, request }) => {
+  const base = `delete-replaced-${Date.now()}`;
+  const { slug } = await (await request.post('/api/plans', { data: { name: base } })).json();
+  const hold = await holdDeleteAndFirstSocket(page, slug);
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'alert') alerts.push(dialog.message());
+    void dialog.accept(dialog.type() === 'prompt' ? slug : undefined);
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  const moved = `${slug}-moved`;
+  expect((await request.post(`/api/plans/${slug}/rename`, { data: { slug: moved } })).status()).toBe(200);
+  const replacementName = `${base} replacement`;
+  const replacement = await (await request.post('/api/plans', { data: { name: replacementName } })).json();
+  await request.post(`/api/plans/${replacement.slug}/rename`, { data: { slug } });
+  await hold.firstSocket().close({ code: 4000, reason: 'connection lost' });
+  await expect(page).toHaveTitle(`${replacementName} — Orcanize`, { timeout: 10_000 });
+  // The confirmed plan is deleted at its new URL, so the held request succeeds for it.
+  expect((await request.delete(`/api/plans/${moved}`)).status()).toBe(200);
+  hold.release();
+  await expect.poll(() => hold.replies).toEqual([200]);
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(page).toHaveTitle(`${replacementName} — Orcanize`);
+  expect(alerts).toEqual([]);
+  expect((await request.get(`/api/plans/${slug}`)).status()).toBe(200);
+});
+
+test('a late Delete plan… reply keeps the token of a password-protected plan that took its slug', async ({ page, request }) => {
+  const name = `Locked replaced delete ${Date.now()}`;
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+  await page.addInitScript(([key, value]) => {
+    if (!sessionStorage.getItem('seeded')) {
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem(key, value);
+    }
+  }, [`plan-token:${slug}`, token]);
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  page.on('dialog', dialog => void dialog.accept(dialog.type() === 'prompt' ? slug : undefined));
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const replies: number[] = [];
+  await page.route(planApi(slug), async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    await held;
+    const response = await route.fetch();
+    replies.push(response.status());
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await page.getByRole('link', { name: '← Plans' }).click();
+  expect((await request.delete(`/api/plans/${slug}`, { headers: { authorization: `Bearer ${token}` } })).status()).toBe(200);
+  const replacement = await (await request.post('/api/plans', { data: { name } })).json();
+  expect(replacement.slug).toBe(slug);
+  // Same slug and password version, so the server signs the same token for it.
+  const second = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'other-pw' } })).json();
+  expect(second.token).toBe(token);
+  await page.evaluate(path => {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new Event('app-navigate'));
+  }, `/${slug}`);
+  // The token this browser kept opens it, and now belongs to it.
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  release();
+  await expect.poll(() => replies).toEqual([200]);
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
+  expect(await page.evaluate(k => localStorage.getItem(k), `plan-token:${slug}`)).toBe(token);
+  await page.reload();
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+});
+
+test('a deleted plan leaves Recent plans even after another tab opened it while the request ran', async ({ page, context, request }) => {
+  const name = `Reopened delete ${Date.now()}`;
+  const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  page.on('dialog', dialog => void dialog.accept(dialog.type() === 'prompt' ? slug : undefined));
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const replies: number[] = [];
+  await page.route(planApi(slug), async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    await held;
+    const response = await route.fetch();
+    replies.push(response.status());
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await page.getByRole('link', { name: '← Plans' }).click();
+  await expect(page.getByRole('link', { name })).toBeVisible();
+  // Opening it in another tab records a newer visit to the same plan.
+  const other = await context.newPage();
+  await other.goto(`/${slug}`);
+  await expect(other.locator('input[value="Person 1"]')).toBeVisible();
+  release();
+  await expect.poll(() => replies).toEqual([200]);
+  await expect(page.getByRole('link', { name })).toHaveCount(0);
+  await other.close();
+});
+
 test('a plan deleted while Home is open leaves its Recent plans list', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Deleted from Home' } })).json();
   await page.goto(`/${slug}`);
