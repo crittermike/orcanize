@@ -64,6 +64,7 @@ import { CreatePlanError, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from '
 import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
+import { pastedNames } from './pasteNames';
 import { clearedStatus, movedMessage, repeatSafeStatus } from './moveAnnouncement';
 import { passwordSavedMessage, type PasswordDialogMode } from './passwordSaved';
 import { placePopover } from './popoverPosition';
@@ -741,6 +742,19 @@ function PlanView({
   const setTitle = (title: string) => setState(s => ({ ...s, title }));
   const renamePerson = (id: ID, name: string) =>
     setState(s => ({ ...s, people: s.people.map(p => (p.id === id ? { ...p, name } : p)) }));
+  // A pasted list of names: the first renames this person, the rest are added after them.
+  // Recorded into the focused name's undo step, so one undo reverts the whole paste.
+  const pastePeople = (id: ID, name: string, more: string[]) => {
+    if (!textEntryRef.current) pushUndo();
+    const added = more.map(n => ({ id: uid(), name: n }));
+    setState(s => {
+      const idx = s.people.findIndex(p => p.id === id);
+      if (idx === -1) return s;
+      const people = [...s.people];
+      people.splice(idx, 1, { ...people[idx], name }, ...added);
+      return { ...s, people };
+    });
+  };
   const updateProject = (id: ID, patch: Partial<Project>) => {
     if (changesDiscreteField(stateRef.current.projects.find(p => p.id === id), patch, PROJECT_TEXT_FIELDS)) {
       pushUndo();
@@ -1681,6 +1695,7 @@ function PlanView({
               highlightedProjectId={highlightedProjectId}
               toggleIterationCollapsed={toggleIterationCollapsed}
               renamePerson={renamePerson}
+              pastePeople={pastePeople}
               movePerson={movePerson}
               removePerson={removePerson}
               addPerson={addPerson}
@@ -1712,6 +1727,7 @@ function PlanView({
               highlightedProjectId={highlightedProjectId}
               toggleIterationCollapsed={toggleIterationCollapsed}
               renamePerson={renamePerson}
+              pastePeople={pastePeople}
               movePerson={movePerson}
               removePerson={removePerson}
               addPerson={addPerson}
@@ -2675,6 +2691,27 @@ function IterationStartInput(props: { startDate: string; onCommit: (isoDate: str
   );
 }
 
+// Pasting several lines into a person's name adds a person per line (see pastedNames).
+function pasteNamesInto(
+  e: React.ClipboardEvent<HTMLInputElement>,
+  id: ID,
+  pastePeople: (id: ID, name: string, more: string[]) => void,
+) {
+  const names = pastedNames(e.clipboardData.getData('text/plain'));
+  if (!names) return;
+  e.preventDefault();
+  const input = e.currentTarget;
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? start;
+  const [first, ...more] = names;
+  // Assign through the value setter (not setRangeText) so React's value tracker sees
+  // the new name, then put the caret right after the first name, as a native paste would.
+  const next = input.value.slice(0, start) + first + input.value.slice(end);
+  input.value = next;
+  input.setSelectionRange(start + first.length, start + first.length);
+  pastePeople(id, next, more);
+}
+
 // A move that lands the person first or last disables the pressed button,
 // which would drop focus to the page; keep it on the row's other move button.
 function movePersonKeepingFocus(
@@ -2766,6 +2803,7 @@ function Chart(props: {
   movePerson: (id: ID, dir: -1 | 1) => void;
   removePerson: (id: ID) => void;
   addPerson: (name?: string) => void;
+  pastePeople: (id: ID, name: string, more: string[]) => void;
   addIteration: () => void;
   removeIteration: (id: ID) => void;
   setIterationStart: (id: ID, isoDate: string) => void;
@@ -3101,6 +3139,7 @@ function Chart(props: {
                     title={personLabel(person)}
                     placeholder="Unnamed person"
                     onChange={e => props.renamePerson(person.id, e.target.value)}
+                    onPaste={e => pasteNamesInto(e, person.id, props.pastePeople)}
                     onFocus={props.onTextFocus}
                     onBlur={props.onTextBlur}
                     className="w-0 min-w-0 flex-1 text-ellipsis rounded border border-transparent bg-transparent px-1 py-1 text-[13px] sm:px-2 font-medium text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"
@@ -3917,6 +3956,7 @@ function ChartTransposed(props: {
   movePerson: (id: ID, dir: -1 | 1) => void;
   removePerson: (id: ID) => void;
   addPerson: (name?: string) => void;
+  pastePeople: (id: ID, name: string, more: string[]) => void;
   addIteration: () => void;
   removeIteration: (id: ID) => void;
   setIterationStart: (id: ID, isoDate: string) => void;
@@ -4061,6 +4101,7 @@ function ChartTransposed(props: {
                     title={personLabel(person)}
                     placeholder="Unnamed person"
                     onChange={e => props.renamePerson(person.id, e.target.value)}
+                    onPaste={e => pasteNamesInto(e, person.id, props.pastePeople)}
                     onFocus={props.onTextFocus}
                     onBlur={props.onTextBlur}
                     className="min-w-0 flex-1 text-ellipsis rounded border border-transparent bg-transparent px-2 py-1 text-[12.5px] font-semibold text-ink-900 outline-none transition placeholder:text-ink-500 hover:bg-white hover:shadow-sm focus:border-ink-300 focus:bg-white focus:ring-2 focus:ring-brand-200"

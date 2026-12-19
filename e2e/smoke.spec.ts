@@ -1312,6 +1312,62 @@ test('add person focuses the new name so typing renames it in both orientations'
   await expect(names.last()).toHaveValue('Ada');
 });
 
+test('pasting a list of names into a person adds a person per line in both orientations', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Paste team' } })).json();
+  const names = page.getByRole('textbox', { name: 'Person name' });
+  const paste = (index: number, text: string, range?: [number, number]) =>
+    names.nth(index).evaluate((input: HTMLInputElement, [text, range]) => {
+      input.focus();
+      if (range) input.setSelectionRange(range[0], range[1]);
+      else input.select();
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', text);
+      return input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, [text, range] as const);
+  const values = () => names.evaluateAll((inputs: HTMLInputElement[]) => inputs.map(i => i.value));
+
+  await page.goto(`/${slug}`);
+  await expect(names.nth(2)).toHaveValue('Person 3');
+  await paste(0, 'Ada\nGrace\n\n  Linus\tEngineer\n');
+  await expect.poll(values).toEqual(['Ada', 'Grace', 'Linus', 'Person 2', 'Person 3']);
+  await expect(names.first()).toBeFocused();
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people.map((p: { name: string }) => p.name))
+    .toEqual(['Ada', 'Grace', 'Linus', 'Person 2', 'Person 3']);
+
+  await names.first().blur();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(values).toEqual(['Person 1', 'Person 2', 'Person 3']);
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Weeks as rows' }).click();
+  await paste(1, 'Ada\r\nGrace');
+  await expect.poll(values).toEqual(['Person 1', 'Ada', 'Grace', 'Person 3']);
+  await expect(names.nth(1)).toBeFocused();
+
+  // A single name isn't handled: the browser's own paste goes ahead.
+  expect(await paste(2, 'Margaret')).toBe(true);
+  await expect(names.nth(2)).toHaveValue('Grace');
+  await expect(names).toHaveCount(4);
+
+  // Pasting over part of a name leaves the caret right after the first pasted name.
+  await paste(3, 'Pat\nQuinn', [0, 6]);
+  await expect.poll(values).toEqual(['Person 1', 'Ada', 'Grace', 'Pat 3', 'Quinn']);
+  await expect(names.nth(3)).toBeFocused();
+  expect(await names.nth(3).evaluate((i: HTMLInputElement) => [i.selectionStart, i.selectionEnd])).toEqual([3, 3]);
+
+  // An edit that puts back the pre-paste text is still saved.
+  await names.nth(1).fill('Ada');
+  await paste(1, 'Adaa\nZed');
+  await expect.poll(values).toEqual(['Person 1', 'Adaa', 'Zed', 'Grace', 'Pat 3', 'Quinn']);
+  await names.nth(1).press('End');
+  await names.nth(1).press('Backspace');
+  await expect(names.nth(1)).toHaveValue('Ada');
+  await expect
+    .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people.map((p: { name: string }) => p.name))
+    .toEqual(['Person 1', 'Ada', 'Zed', 'Grace', 'Pat 3', 'Quinn']);
+});
+
 test('removing a person by keyboard keeps focus in the chart in both orientations', async ({ page, request }) => {
   const people = ['Ada', 'Ben', 'Cy'];
   const state = {
