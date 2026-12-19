@@ -22,7 +22,13 @@ test('pastedNames keeps only the first cell of a single spreadsheet row', () => 
   assert.deepEqual(pastedNames('Ada\tEngineer'), ['Ada']);
   assert.deepEqual(pastedNames('  Ada \tEngineer\n'), ['Ada']);
   assert.deepEqual(pastedNames('\tEngineer'), ['']);
-  assert.equal(pastedNames('Ada\n\tEngineer'), null);
+});
+
+test('pastedNames never leaves a multi-row spreadsheet paste to the browser', () => {
+  assert.deepEqual(pastedNames('Ada\tEngineer\n\tManager'), ['Ada']);
+  assert.deepEqual(pastedNames('Ada\n\tEngineer'), ['Ada']);
+  assert.deepEqual(pastedNames('\tEngineer\nGrace\tManager'), ['Grace']);
+  assert.deepEqual(pastedNames('\ta\n\tb'), ['']);
 });
 
 test('pastedPeopleMessage counts the added people after the pasted name', () => {
