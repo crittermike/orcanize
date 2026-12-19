@@ -66,3 +66,19 @@ test('plainNoteText leaves bare URLs and unmatched markers as typed', () => {
   assert.equal(plainNoteText('see https://x.io/a*b*c and 2 * 3'), 'see https://x.io/a*b*c and 2 * 3');
   assert.equal(plainNoteText('[broken](javascript:x) **'), '[broken](javascript:x) **');
 });
+
+test('findMarkdownLink links www. targets in any case to https', () => {
+  assert.deepEqual(findMarkdownLink('Spec: [Design doc](www.example.com/doc)'), {
+    start: 6,
+    end: 39,
+    label: 'Design doc',
+    href: 'https://www.example.com/doc',
+  });
+  assert.equal(findMarkdownLink('[x](www.example.com)')?.href, 'https://www.example.com');
+  assert.equal(findMarkdownLink('[x](WWW.example.com)')?.href, 'https://WWW.example.com');
+  assert.equal(plainNoteText('[x](www.example.com)'), 'x');
+  assert.equal(plainNoteText('Spec: [Design doc](www.example.com/doc)'), 'Spec: Design doc');
+  assert.equal(findMarkdownLink('[x](www.)'), null);
+  assert.equal(findMarkdownLink('[x](javascript:alert(1))'), null);
+  assert.equal(findMarkdownLink('[x](//evil.com)'), null);
+});
