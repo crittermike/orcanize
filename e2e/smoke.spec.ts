@@ -3539,6 +3539,17 @@ test('form field borders are visible in dark mode', async ({ page, request }) =>
   await url.focus();
   await expect.poll(async () => (await url.evaluate(borderContrast)).border).not.toBe(border);
 
+  // The password dialog's fields (New password opens focused, so check Confirm).
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Set a password' }).getByLabel('Confirm new password', { exact: true });
+  await expect(confirm).toBeVisible();
+  await expect.poll(async () => (await confirm.evaluate(borderContrast)).ratio).toBeGreaterThanOrEqual(3);
+  const confirmBorder = (await confirm.evaluate(borderContrast)).border;
+  await confirm.focus();
+  await expect.poll(async () => (await confirm.evaluate(borderContrast)).border).not.toBe(confirmBorder);
+
   await page.goto('/');
   const name = page.getByRole('textbox').first();
   await expect(name).toBeVisible();
