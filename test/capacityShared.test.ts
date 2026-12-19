@@ -447,6 +447,13 @@ test('quarterInputWarnings flags buffers over 100% and first-responder weeks ove
     quarterInputWarnings(deriveCapacity(state({ quarter: quarterStep }))).firstResponder,
     "More than the team's 29.25 person-weeks, so capacity is 0",
   );
+
+  // A team of exactly 1 person-week gets the singular noun.
+  const oneWeek = { ...quarter, engineers: 1, weeksInQuarter: 1, firstResponderWeeks: 2 };
+  assert.equal(
+    quarterInputWarnings(deriveCapacity(state({ quarter: oneWeek }))).firstResponder,
+    "More than the team's 1 person-week, so capacity is 0",
+  );
 });
 
 test('segment labels show only the parts that fit the segment in pixels', () => {
