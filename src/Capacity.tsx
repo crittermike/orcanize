@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
-import { bufferRowNames, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtGap, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
+import { bufferRowNames, capacityPill, clampToRange, computeSegments, DEFAULT_QUARTER, descopedTitle, estimateEmptyMessage, fmtNum, numberInputValue, quarterInputWarnings, segmentLabelParts, type BarSegment, type CapacityInfo } from './capacityShared';
 import { ReleaseDatePicker, type ProjectEditField } from './ProjectModal';
 import { useModalFocus } from './useModalFocus';
 import { isPlainEscape } from './ime';
@@ -58,10 +58,8 @@ function BarRow({
   onClick?: () => void;
   markerVariant?: 'standalone' | 'top' | 'bottom';
 }) {
-  const delta = capacity - total;
-  const over = hasConfiguredQuarter && delta < -0.0001;
-  const under = hasConfiguredQuarter && delta > 0.0001;
-  const deltaAbs = Math.abs(delta);
+  const pill = capacityPill(capacity, total, hasConfiguredQuarter);
+  const { over, under } = pill;
   const hasHover = highlightedProjectId != null;
   // Local hover — only show the tooltip on the bar the cursor is actually over,
   // even though `highlightedProjectId` is shared across both bars for cross-chart highlight.
@@ -276,9 +274,9 @@ function BarRow({
               'inline-flex items-baseline gap-1 rounded-md px-2 py-1 text-[12px] font-semibold tabular-nums ' +
               (over ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700')
             }
-            title={over ? `Over capacity by ${fmtGap(deltaAbs)} EM` : `${fmtGap(deltaAbs)} EM of capacity unplanned`}
+            title={pill.title}
           >
-            <span>{fmtGap(deltaAbs)}</span>
+            <span>{pill.amount}</span>
             <span className="text-[10px] font-normal">EM {over ? 'over' : 'unplanned'}</span>
           </div>
         )}

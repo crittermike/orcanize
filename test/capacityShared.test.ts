@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeProjects, addProjectToList, bufferRowNames, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtGap, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, segmentLabelParts, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
+import { activeProjects, addProjectToList, bufferRowNames, capacityPill, clampToRange, computeSegments, deriveCapacity, descopedTitle, estimateEmptyMessage, fitCutoffIndex, fmtGap, fmtNum, milestoneWeeks, numberInputValue, quarterInputWarnings, restoreProjectInList, segmentLabelParts, sortByPriority, WEEKS_PER_EM } from '../src/capacityShared.ts';
 import type { PlanState, Project } from '../src/types.ts';
 
 const state = (overrides: Partial<PlanState> = {}): PlanState => ({
@@ -196,6 +196,48 @@ test('fmtNum rounds negative halves away from zero, like positive ones', () => {
   assert.equal(fmtNum(-0.25), '-0.3');
   assert.equal(fmtNum(-1.25), '-1.3');
   assert.equal(fmtNum(-0.04), '0');
+});
+
+test('fmtNum rounds exact halves up despite floating-point noise', () => {
+  assert.equal(fmtNum(1.005, 2), '1.01');
+  assert.equal(fmtNum(-1.005, 2), '-1.01');
+  assert.equal(fmtNum(0.145, 2), '0.15');
+  assert.equal(fmtNum(2.675, 2), '2.68');
+  assert.equal(fmtGap(-4.485), '4.49');
+  const capacity = deriveCapacity(state({
+    quarter: { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [{ id: 'b', label: 'x', pct: 18 }] },
+  })).capacityEM;
+  assert.equal(fmtNum(capacity, 2), '8');
+  const gap = deriveCapacity(state({
+    projects: [{ id: 'p', name: 'P', color: '#000', estimateEM: 7 }],
+    quarter: { engineers: 3, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [{ id: 'b', label: 'x', pct: 18 }] },
+  })).gap;
+  assert.equal(gap, 0.995);
+  assert.equal(fmtGap(gap), '1');
+});
+
+test('the gap is cleaned of subtraction noise scaled to capacity and demand', () => {
+  const quarter = { engineers: 39, weeksInQuarter: 13, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [{ id: 'b', label: 'x', pct: 18 }] };
+  const capacity = deriveCapacity(state({ quarter })).capacityEM;
+  assert.notEqual(capacity - 103.93, 0.005);
+  const gap = deriveCapacity(state({
+    projects: [{ id: 'p', name: 'P', color: '#000', estimateEM: 103.93 }],
+    quarter,
+  })).gap;
+  assert.equal(gap, 0.005);
+  assert.equal(fmtGap(gap), '0.01');
+  assert.deepEqual(capacityPill(capacity, 103.93, true), {
+    over: false,
+    under: true,
+    amount: '0.01',
+    title: '0.01 EM of capacity unplanned',
+  });
+});
+
+test('capacityPill flags over capacity only beyond its tolerance and for a configured quarter', () => {
+  assert.deepEqual(capacityPill(10, 12.5, true), { over: true, under: false, amount: '2.5', title: 'Over capacity by 2.5 EM' });
+  assert.equal(capacityPill(10, 10.00005, true).over, false);
+  assert.equal(capacityPill(10, 12.5, false).over, false);
 });
 
 test('fmtNum honors a custom maxDecimals', () => {

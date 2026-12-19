@@ -165,7 +165,7 @@ export function deriveCapacity(state: PlanState): CapacityInfo {
     quarterEM,
     demandEM,
     descopedEM,
-    gap: capacityEM - demandEM,
+    gap: cleanDifference(capacityEM, demandEM),
     plannedByProject,
     plannedEMByProject,
     plannedEM,
@@ -187,12 +187,49 @@ export function quarterInputWarnings(info: CapacityInfo): { buffers: string | nu
   };
 }
 
+/**
+ * `a - b` without the binary noise the subtraction leaves, which scales with
+ * the operands rather than the result: 103.93 EM of capacity minus 103.925 EM
+ * of demand is 0.004999999999981…, so `fmtGap` would read "<0.01" for an exact
+ * 0.005. Keeps 12 significant digits of the larger operand.
+ */
+export function cleanDifference(a: number, b: number): number {
+  const d = a - b;
+  if (!Number.isFinite(d)) return d;
+  const magnitude = Math.max(Math.abs(a), Math.abs(b), 1);
+  const decimals = Math.min(100, Math.max(0, 12 - Math.ceil(Math.log10(magnitude))));
+  return Number(d.toFixed(decimals)) || 0;
+}
+
+/**
+ * The capacity bars' gap pill: whether `total` is over or under `capacity`
+ * (beyond a 0.0001 EM tolerance, and only for a configured quarter), the gap
+ * as `fmtGap` text, and the pill's tooltip. Uses `cleanDifference`, so the
+ * pill agrees with `deriveCapacity(...).gap` and the Markdown export.
+ */
+export function capacityPill(capacity: number, total: number, hasConfiguredQuarter: boolean): {
+  over: boolean;
+  under: boolean;
+  amount: string;
+  title: string;
+} {
+  const delta = cleanDifference(capacity, total);
+  const over = hasConfiguredQuarter && delta < -0.0001;
+  const under = hasConfiguredQuarter && delta > 0.0001;
+  const amount = fmtGap(Math.abs(delta));
+  return { over, under, amount, title: over ? `Over capacity by ${amount} EM` : `${amount} EM of capacity unplanned` };
+}
+
 /** Format an EM/week number for compact display. */
 export function fmtNum(n: number, maxDecimals = 1): string {
   if (!Number.isFinite(n)) return '—';
   const f = Math.pow(10, maxDecimals);
   // Round halves away from zero so a negative gap rounds like a positive one.
-  const rounded = (Math.sign(n) * Math.round(Math.abs(n) * f)) / f || 0;
+  // toPrecision(12) strips binary noise first, so an exact half like 7.995
+  // (stored as 7.99499…) rounds up instead of down. Twelve digits, not 15,
+  // also absorb the larger error a subtraction leaves (a gap of 7.995 − 7 is
+  // 0.99499999999999922…).
+  const rounded = (Math.sign(n) * Math.round(Number((Math.abs(n) * f).toPrecision(12)))) / f || 0;
   if (Number.isInteger(rounded)) return `${rounded}`;
   return rounded.toString();
 }
