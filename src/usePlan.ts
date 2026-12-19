@@ -3,7 +3,7 @@ import type { PlanState } from './types';
 import { forgetVisit, recordVisit, renameVisit } from './visited';
 import { renameCollapsedIterations } from './collapsedIterations';
 import { migrateState } from './migrate';
-import { replaceSlug } from './router';
+import { isPlanPath, navigate, replaceSlug } from './router';
 import { rebasePlan } from './rebase';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'missing';
@@ -106,7 +106,10 @@ export function usePlan(slug: string | null): UsePlan {
   // Set when the server's rename close arrives, so a failed request still follows it.
   const renameClosedToRef = useRef<string | null>(null);
   // Set while this tab deletes the plan, so its own socket's 4404 close isn't shown as Plan not found.
+  // Stays set after a request that failed without a reply, which the server may still have done:
+  // a 4404 then finishes the deletion.
   const deletingRef = useRef(false);
+  const deleteInFlightRef = useRef(false);
   // Set when that close arrives, so a request whose reply was lost still counts as deleted.
   const deleteClosedRef = useRef(false);
   // Bumped to trigger the load/connect effect to re-run (e.g. after unlock).
@@ -264,6 +267,7 @@ export function usePlan(slug: string | null): UsePlan {
         if (ev.code === PLAN_MISSING_CLOSE) {
           if (deletingRef.current) {
             deleteClosedRef.current = true;
+            if (!deleteInFlightRef.current) finishDeleteRef.current();
             return;
           }
           setConn('missing');
@@ -612,36 +616,61 @@ export function usePlan(slug: string | null): UsePlan {
     [slug, carryPending],
   );
 
+  // Forgets a plan this tab deleted: its unsent edits (they'd only reach a missing plan), token and visit.
+  const forgetDeleted = useCallback(() => {
+    if (!slug) return;
+    if (sendTimerRef.current != null) window.clearTimeout(sendTimerRef.current);
+    sendTimerRef.current = null;
+    pendingRef.current = null;
+    pendingBaseRef.current = null;
+    writeToken(slug, null);
+    tokenRef.current = null;
+    forgetVisit(slug);
+  }, [slug]);
+
+  // A 4404 after a delete request that failed without a reply: the server did delete it.
+  const finishDeleteRef = useRef(() => {});
+  finishDeleteRef.current = () => {
+    deletingRef.current = false;
+    forgetDeleted();
+    if (slug && isPlanPath(window.location.pathname, slug)) navigate('/', { replace: true });
+  };
+
   const deletePlan = useCallback(async () => {
     if (!slug) return { ok: false as const, error: 'unknown' as const };
     deletingRef.current = true;
+    deleteInFlightRef.current = true;
     deleteClosedRef.current = false;
     const deleted = () => {
-      // Edits not yet sent would only reach a missing plan.
-      if (sendTimerRef.current != null) window.clearTimeout(sendTimerRef.current);
-      sendTimerRef.current = null;
-      pendingRef.current = null;
-      pendingBaseRef.current = null;
-      writeToken(slug, null);
-      tokenRef.current = null;
-      forgetVisit(slug);
+      deleteInFlightRef.current = false;
+      forgetDeleted();
       return { ok: true as const };
     };
-    const failed = (error: 'auth_required' | 'unknown') => {
-      deletingRef.current = false;
+    const failed = (error: 'auth_required' | 'unknown', maybeDeleted = false) => {
+      deleteInFlightRef.current = false;
+      deletingRef.current = maybeDeleted;
       return { ok: false as const, error };
     };
+    const url = `/api/plans/${encodeURIComponent(slug)}`;
+    const headers: Record<string, string> = {};
+    if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
     let r: Response;
     try {
-      const headers: Record<string, string> = {};
-      if (tokenRef.current) headers.Authorization = `Bearer ${tokenRef.current}`;
-      r = await fetch(`/api/plans/${encodeURIComponent(slug)}`, { method: 'DELETE', headers });
+      r = await fetch(url, { method: 'DELETE', headers });
     } catch {
-      return deleteClosedRef.current ? deleted() : failed('unknown');
+      if (deleteClosedRef.current) return deleted();
+      // The reply was lost, but the server may have deleted the plan: ask it.
+      try {
+        const check = await fetch(url, { headers });
+        if (check.status === 404 || deleteClosedRef.current) return deleted();
+        return failed('unknown');
+      } catch {
+        return deleteClosedRef.current ? deleted() : failed('unknown', true);
+      }
     }
     if (r.ok || deleteClosedRef.current) return deleted();
     return failed(r.status === 401 ? 'auth_required' : 'unknown');
-  }, [slug]);
+  }, [slug, forgetDeleted]);
 
   return {
     state,

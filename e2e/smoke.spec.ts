@@ -2806,6 +2806,113 @@ test('Delete plan… with a stale password token alerts and keeps the plan', asy
   await expect(page.getByRole('button', { name: 'Delete plan…' })).toBeEnabled();
 });
 
+test('Delete plan… whose reply is lost still finishes, from the server or a later 4404', async ({ page, request }) => {
+  const visited = (key: string) => page.evaluate(k => localStorage.getItem('allocation-planner.visited.v1')?.includes(`"${k}"`) ?? false, key);
+  const storedToken = (key: string) => page.evaluate(k => localStorage.getItem(`plan-token:${k}`), key);
+  const deleteFromMenu = async (slug: string) => {
+    await page.getByRole('button', { name: 'More options' }).click();
+    page.once('dialog', dialog => void dialog.accept(slug));
+    await page.getByRole('button', { name: 'Delete plan…' }).click();
+  };
+  const open = async (name: string) => {
+    const { slug } = await (await request.post('/api/plans', { data: { name } })).json();
+    const { token } = await (await request.post(`/api/plans/${slug}/password`, { data: { newPassword: 'hunter2' } })).json();
+    await page.goto('/');
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`plan-token:${slug}`, token]);
+    await page.goto(`/${slug}`);
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    expect(await visited(slug)).toBe(true);
+    return { slug, token };
+  };
+
+  // The server deletes the plan, but the reply never arrives.
+  const lost = await open('Lost reply');
+  await page.route(`**/api/plans/${lost.slug}`, async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await deleteFromMenu(lost.slug);
+  await expect(page).toHaveURL(/\/$/);
+  expect(await visited(lost.slug)).toBe(false);
+  expect(await storedToken(lost.slug)).toBeNull();
+
+  // Neither the request nor the check reaches the server; the plan is deleted later, elsewhere.
+  const later = await open('Later close');
+  let deleteFailed = false;
+  await page.route(`**/api/plans/${later.slug}`, route => {
+    if (route.request().method() === 'DELETE') {
+      deleteFailed = true;
+      return route.abort();
+    }
+    return deleteFailed ? route.abort() : route.continue();
+  });
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'alert') {
+      alerts.push(dialog.message());
+      void dialog.accept();
+    }
+  });
+  await deleteFromMenu(later.slug);
+  await expect.poll(() => alerts.length).toBe(1);
+  expect(alerts[0]).toContain("Couldn't delete");
+  await expect(page).toHaveURL(new RegExp(`/${later.slug}$`));
+  expect((await request.delete(`/api/plans/${later.slug}`, { headers: { Authorization: `Bearer ${later.token}` } })).status()).toBe(200);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
+  expect(await visited(later.slug)).toBe(false);
+  expect(await storedToken(later.slug)).toBeNull();
+});
+
+test('a Delete plan… reply that arrives after leaving the plan neither alerts nor navigates', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Slow delete' } })).json();
+  const { slug: otherSlug } = await (await request.post('/api/plans', { data: { name: 'Other plan' } })).json();
+  await page.goto(`/${otherSlug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const alerts: string[] = [];
+  page.on('dialog', dialog => {
+    if (dialog.type() === 'alert') alerts.push(dialog.message());
+    void dialog.accept(dialog.type() === 'prompt' ? slug : undefined);
+  });
+
+  for (const reply of ['fails', 'succeeds'] as const) {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let replied!: () => void;
+    const done = new Promise<void>(resolve => { replied = resolve; });
+    await page.route(`**/api/plans/${slug}`, async route => {
+      if (route.request().method() !== 'DELETE') return route.continue();
+      await held;
+      if (reply === 'fails') await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"server_error"}' });
+      else await route.continue();
+      replied();
+    });
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'Delete plan…' }).click();
+    await page.getByRole('link', { name: '← Plans' }).click();
+    await page.getByRole('link', { name: 'Other plan' }).click();
+    await expect(page).toHaveURL(new RegExp(`/${otherSlug}$`));
+    await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    release();
+    await done;
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
+    expect(alerts).toEqual([]);
+    await expect(page).toHaveURL(new RegExp(`/${otherSlug}$`));
+    await page.unroute(`**/api/plans/${slug}`);
+    if (reply === 'fails') {
+      await page.goto(`/${slug}`);
+      await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+    }
+  }
+  expect((await request.get(`/api/plans/${slug}`)).status()).toBe(404);
+  // The other plan's history entry is still there: Back goes to Home, not past it.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+});
+
 test('changes a plan URL from the overflow menu', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Change URL' } })).json();
 

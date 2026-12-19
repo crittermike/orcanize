@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
 import { COLLAPSED_ITERATIONS_KEY, collapsedIdsIn, hasCollapsedEntry } from './collapsedIterations';
 import { createPortal } from 'react-dom';
-import { isPlainLeftClick, navigate, replaceSlug } from './router';
+import { isPlainLeftClick, isPlanPath, navigate, replaceSlug } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
 import {
   CapacityBars,
@@ -1458,6 +1458,8 @@ function PlanView({
     deletingPlanRef.current = true;
     setDeletingPlan(true);
     const result = await deletePlan();
+    // The user may have left for Home or another plan while the request ran.
+    if (!isPlanPath(window.location.pathname, slug)) return;
     if (result.ok) {
       // Replace the deleted plan's history entry, so Back doesn't land on Plan not found.
       navigate('/', { replace: true });
