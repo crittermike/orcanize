@@ -1447,8 +1447,12 @@ function PlanView({
   }, [state, hasPassword, createPlanFrom]);
   const [deletingPlan, setDeletingPlan] = useState(false);
   const deletingPlanRef = useRef(false);
+  // Deleting and changing the URL wait for each other: a rename landing first would
+  // leave the DELETE aimed at the old, now-missing slug.
+  const [renamingPlan, setRenamingPlan] = useState(false);
+  const renamingPlanRef = useRef(false);
   const deleteThisPlan = useCallback(async () => {
-    if (deletingPlanRef.current) return;
+    if (deletingPlanRef.current || renamingPlanRef.current) return;
     const input = window.prompt(deletePlanPrompt(slug), '');
     if (input === null) return;
     if (!confirmsDelete(input, slug)) {
@@ -1470,6 +1474,7 @@ function PlanView({
     window.alert(deletePlanErrorMessage(result.error));
   }, [slug, deletePlan]);
   const changeUrl = useCallback(async () => {
+    if (deletingPlanRef.current || renamingPlanRef.current) return;
     // After a rejected slug the prompt reopens with what was typed, so it can be fixed.
     let suggested = slug;
     for (;;) {
@@ -1490,7 +1495,12 @@ function PlanView({
         window.alert(reserved);
         continue;
       }
-      const result = await renameSlug(newSlug);
+      renamingPlanRef.current = true;
+      setRenamingPlan(true);
+      const result = await renameSlug(newSlug).finally(() => {
+        renamingPlanRef.current = false;
+        setRenamingPlan(false);
+      });
       if (!result.ok) {
         // The plan is gone from this URL; the Plan not found screen explains it.
         if (result.error === 'missing') return;
@@ -1716,12 +1726,14 @@ function PlanView({
               : { label: 'Duplicate plan', icon: <IconDuplicate />, onClick: duplicatePlan, disabled: creatingPlan != null, title: 'Create a separate copy of this plan to try a different allocation' },
             deletingPlan
               ? { label: 'Deleting plan…', icon: <IconTrash />, onClick: deleteThisPlan, disabled: true, title: 'Deleting this plan' }
-              : { label: 'Delete plan…', icon: <IconTrash />, onClick: deleteThisPlan, danger: true, title: 'Delete this plan for everyone with the link' },
+              : { label: 'Delete plan…', icon: <IconTrash />, onClick: deleteThisPlan, danger: true, disabled: renamingPlan, title: 'Delete this plan for everyone with the link' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
             { sectionLabel: 'Sharing' },
-            { label: 'Change URL', icon: <IconLink />, onClick: changeUrl, title: "Change this plan's URL slug" },
+            renamingPlan
+              ? { label: 'Changing URL…', icon: <IconLink />, onClick: changeUrl, disabled: true, title: "Changing this plan's URL slug" }
+              : { label: 'Change URL', icon: <IconLink />, onClick: changeUrl, disabled: deletingPlan, title: "Change this plan's URL slug" },
             hasPassword
               ? { label: 'Change password', icon: <IconLock />, onClick: () => setPasswordDialog('change'), title: 'Change the password required to view this plan' }
               : { label: 'Set password', icon: <IconLock />, onClick: () => setPasswordDialog('set'), title: 'Require a password to view this plan' },

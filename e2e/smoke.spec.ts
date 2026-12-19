@@ -2806,6 +2806,47 @@ test('Delete plan… with a stale password token alerts and keeps the plan', asy
   await expect(page.getByRole('button', { name: 'Delete plan…' })).toBeEnabled();
 });
 
+test('Delete plan… and Change URL wait for each other', async ({ page, request }) => {
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Delete or rename' } })).json();
+  await page.goto(`/${slug}`);
+  await expect(page.locator('input[value="Person 1"]')).toBeVisible();
+  const answers = [slug, `${slug}-moved`];
+  page.on('dialog', dialog => void dialog.accept(dialog.type() === 'prompt' ? answers.shift() : undefined));
+
+  // While the delete runs, Change URL is disabled.
+  let releaseDelete!: () => void;
+  const deleteHeld = new Promise<void>(resolve => { releaseDelete = resolve; });
+  await page.route(`**/api/plans/${slug}`, async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    await deleteHeld;
+    await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"server_error"}' });
+  });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Delete plan…' }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await expect(page.getByRole('button', { name: 'Deleting plan…' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Change URL' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  releaseDelete();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await expect(page.getByRole('button', { name: 'Change URL' })).toBeEnabled();
+
+  // While the rename runs, Delete plan… is disabled.
+  let releaseRename!: () => void;
+  const renameHeld = new Promise<void>(resolve => { releaseRename = resolve; });
+  await page.route(`**/api/plans/${slug}/rename`, async route => {
+    await renameHeld;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Change URL' }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await expect(page.getByRole('button', { name: 'Changing URL…' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Delete plan…' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  releaseRename();
+  await expect(page).toHaveURL(new RegExp(`/${slug}-moved$`));
+});
+
 test('Delete plan… whose reply is lost still finishes, from the server or a later 4404', async ({ page, request }) => {
   const visited = (key: string) => page.evaluate(k => localStorage.getItem('allocation-planner.visited.v1')?.includes(`"${k}"`) ?? false, key);
   const storedToken = (key: string) => page.evaluate(k => localStorage.getItem(`plan-token:${k}`), key);
