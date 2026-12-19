@@ -15,14 +15,16 @@ function readTarget(s: string, from: number): number | null {
   return null;
 }
 
-/** The first `[label](url)` link in `s`, where url is http(s) or mailto in any case and may hold balanced parentheses. */
+/** The first `[label](url)` link in `s`, where url is http(s), mailto or www. (given https://) in any case and may hold balanced parentheses. */
 export function findMarkdownLink(s: string): LinkMatch | null {
-  const re = /\[([^\]\n]+)\]\((?=https?:\/\/|mailto:)/gi;
+  const re = /\[([^\]\n]+)\]\((?=https?:\/\/|mailto:|www\.[^\s()])/gi;
   for (let m = re.exec(s); m; m = re.exec(s)) {
     const from = m.index + m[0].length;
     const close = readTarget(s, from);
     if (close === null || close === from) continue;
-    return { start: m.index, end: close + 1, label: m[1], href: s.slice(from, close) };
+    const target = s.slice(from, close);
+    const href = /^www\./i.test(target) ? `https://${target}` : target;
+    return { start: m.index, end: close + 1, label: m[1], href };
   }
   return null;
 }
