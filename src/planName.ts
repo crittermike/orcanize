@@ -12,3 +12,15 @@ export function cutName(text: string, max: number): string {
 export function planLabel(name: string | null | undefined): string {
   return name?.trim() || 'Untitled plan';
 }
+
+/**
+ * `title` (or "Untitled plan", as `planLabel` shows a blank one) plus ` (<word>)`, shortening the title so the
+ * suffix always fits in `MAX_PLAN_NAME_LENGTH`. A title already ending in that suffix, in any case, gets just one.
+ */
+export function suffixedPlanName(title: string, word: string): string {
+  const suffix = ` (${word})`;
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const trimmed = title.trim().replace(new RegExp(`(?:\\s+\\(${escaped}\\))+$`, 'i'), '');
+  const base = cutName(planLabel(trimmed), MAX_PLAN_NAME_LENGTH - suffix.length).trimEnd();
+  return `${base}${suffix}`;
+}
