@@ -1419,6 +1419,8 @@ test('pasting a list of names into a person adds a person per line in both orien
   await paste(0, 'Ada\nGrace\n\n  Linus\tEngineer\n');
   await expect.poll(values).toEqual(['Ada', 'Grace', 'Linus', 'Person 2', 'Person 3']);
   await expect(names.first()).toBeFocused();
+  const status = page.getByRole('status').filter({ hasText: /^Added \d+ (person|people) after / });
+  await expect(status).toHaveText('Added 2 people after Ada');
   await expect
     .poll(async () => (await (await request.get(`/api/plans/${slug}`)).json()).state.people.map((p: { name: string }) => p.name))
     .toEqual(['Ada', 'Grace', 'Linus', 'Person 2', 'Person 3']);
@@ -1432,6 +1434,7 @@ test('pasting a list of names into a person adds a person per line in both orien
   await paste(1, 'Ada\r\nGrace');
   await expect.poll(values).toEqual(['Person 1', 'Ada', 'Grace', 'Person 3']);
   await expect(names.nth(1)).toBeFocused();
+  await expect(status).toHaveText('Added 1 person after Ada');
 
   // A single name isn't handled: the browser's own paste goes ahead.
   expect(await paste(2, 'Margaret')).toBe(true);

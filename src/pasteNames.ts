@@ -8,3 +8,8 @@ export function pastedNames(text: string): string[] | null {
     .filter(name => name !== '');
   return names.length > 1 ? names : null;
 }
+
+/** What a polite status region says after a pasted list added people, e.g. "Added 2 people after Ada". */
+export function pastedPeopleMessage(count: number, name: string): string {
+  return `Added ${count} ${count === 1 ? 'person' : 'people'} after ${name}`;
+}
