@@ -134,7 +134,7 @@ function explain(s: ScopeSummary, rootNumber: number, now: number): string {
     case 'converging':
     case 'not-converging': {
       if (!own) return '';
-      const parts = [`${own.completed} points finished`, `${own.creep} new`];
+      const parts = [`${plural(own.completed, 'point')} finished`, `${own.creep} new`];
       if (own.movedOut) parts.push(`${own.movedOut} moved out`);
       if (own.dropped) parts.push(`${own.dropped} dropped`);
       let text = `In the last ${plural(Math.round(own.windowWeeks), 'week')}: ${parts.join(', ')}.`;
