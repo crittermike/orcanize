@@ -80,6 +80,13 @@ test('releasesByWeek attaches each release card forecast by key', () => {
   assert.deepEqual(byWeek.w2.map(r => r.forecast), [undefined]);
 });
 
+test('releasesByWeek lists ship dates in the last week, which ends past year 9999', () => {
+  const project = { id: 'a', name: 'A', color: '#fff', driId: null, releaseDate: '9999-12-30' };
+  const byWeek = releasesByWeek([project], [{ id: 'v', startDate: '9999-12-20' }, { id: 'w', startDate: '9999-12-27' }]);
+  assert.deepEqual(byWeek.v, []);
+  assert.deepEqual(byWeek.w.map(r => r.key), ['a']);
+});
+
 test('addCalendarDays rolls over months, years and leap days', () => {
   assert.equal(addCalendarDays('2026-12-30', 3), '2027-01-02');
   assert.equal(addCalendarDays('2028-02-28', 1), '2028-02-29');
