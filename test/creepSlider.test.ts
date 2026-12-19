@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { creepValueText, fmtMult } from '../src/creepSlider.ts';
+import { creepValueText, fmtMult, fmtRate } from '../src/creepSlider.ts';
 
 test('creepValueText names the break-even when it is on the slider', () => {
   assert.equal(creepValueText(0.85, 0.85), '0.85× the current creep rate (target: up to 0.85×)');
@@ -17,4 +17,11 @@ test('fmtMult never reads 0× for a positive multiplier', () => {
   assert.equal(fmtMult(0.004), '<0.01×');
   assert.equal(fmtMult(0.005), '0.01×');
   assert.equal(fmtMult(0), '0×');
+});
+
+test('fmtRate never reads 0 for a positive rate', () => {
+  assert.equal(fmtRate(0.0375), '<0.1');
+  assert.equal(fmtRate(0), '0');
+  assert.equal(fmtRate(0.05), '0.1');
+  assert.equal(fmtRate(0.75), '0.8');
 });
