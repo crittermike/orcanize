@@ -10,6 +10,7 @@ import { previewSlug } from './slugPreview';
 import { editedLabel, editedTitle } from './editedTime';
 import { CREATE_PLAN_FALLBACK, CreatePlanError, createPlanErrorMessage } from './createPlanError';
 import { localISODate } from './useToday';
+import { clearPendingDeletion, pendingDeletionMessage } from './deletePlan';
 
 // Matches the server's cap on `GET /api/plans?slugs=`.
 const MAX_CHECKED_SLUGS = 100;
@@ -61,6 +62,21 @@ export function Home() {
   const focusRestoredSlug = useRef<string | null>(null);
   // The toast isn't a live region; it's announced here, in a region that is always in the page.
   const [noticeStatus, setNoticeStatus] = useState('');
+  // Delete plan… navigates here; Home confirms the deletion once.
+  const [deletedMessage] = useState(() => pendingDeletionMessage());
+  const [deletedShown, setDeletedShown] = useState(false);
+  const [deletedStatus, setDeletedStatus] = useState('');
+  useEffect(() => {
+    if (!deletedMessage) return;
+    clearPendingDeletion();
+    setDeletedShown(true);
+    setDeletedStatus(prev => repeatSafeStatus(prev, deletedMessage));
+    const timer = setTimeout(() => {
+      setDeletedShown(false);
+      setDeletedStatus(prev => clearedStatus(prev, deletedMessage));
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [deletedMessage]);
 
   useEffect(() => {
     let alive = true;
@@ -350,7 +366,13 @@ export function Home() {
             </div>
           </section>
           <span role="status" className="sr-only" data-testid="notice-status">{noticeStatus}</span>
+          <span role="status" className="sr-only" data-testid="deleted-status">{deletedStatus}</span>
           <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-[5vw] [&>*]:pointer-events-auto">
+            {deletedShown && deletedMessage && (
+              <span aria-hidden="true" data-testid="deleted-plan" className="anim-pop-in block h-6 max-w-full truncate rounded-full leading-6 bg-emerald-100 px-2 dark:bg-emerald-50 text-[11px] font-medium text-emerald-700">
+                {deletedMessage}
+              </span>
+            )}
             {removed && (
               <UndoToast
                 id={removed.id}
