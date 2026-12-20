@@ -2943,6 +2943,7 @@ test('deletes a plan from the overflow menu after typing its slug', async ({ pag
   await expect.poll(() => messages.length).toBe(2);
   page.off('dialog', answer);
   expect(messages[1]).toContain("wasn't deleted");
+  await expect(page.getByTestId('deleted-plan')).toHaveCount(0);
   expect((await request.get(`/api/plans/${slug}`)).status()).toBe(200);
 
   await page.getByRole('button', { name: 'More options' }).click();
@@ -2954,6 +2955,11 @@ test('deletes a plan from the overflow menu after typing its slug', async ({ pag
   expect(prompt).toContain("can't be undone");
   await expect(page.getByRole('main').getByRole('heading', { name: 'Recent plans' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Delete me' })).toHaveCount(0);
+  // Home confirms the deletion briefly, and announces it.
+  await expect(page.getByTestId('deleted-plan')).toHaveText('Deleted Delete me');
+  await expect(page.getByTestId('deleted-status')).toHaveText('Deleted Delete me');
+  await expect(page.getByTestId('deleted-plan')).toHaveCount(0, { timeout: 6000 });
+  await expect(page.getByTestId('deleted-status')).toHaveText('');
   expect((await request.get(`/api/plans/${slug}`)).status()).toBe(404);
   await expect(other.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
   expect(await page.evaluate(key => localStorage.getItem('allocation-planner.visited.v1')?.includes(`"${key}"`) ?? false, slug)).toBe(false);
@@ -2964,6 +2970,10 @@ test('deletes a plan from the overflow menu after typing its slug', async ({ pag
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toHaveCount(0);
   await page.goto(`/${slug}`);
   await expect(page.getByRole('heading', { name: 'Plan not found' })).toBeVisible();
+  // Opening Home normally afterwards shows no confirmation.
+  await page.goto('/');
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Recent plans' })).toBeVisible();
+  await expect(page.getByTestId('deleted-plan')).toHaveCount(0);
 });
 
 /** Matches the plan's own API URL with any query, such as a DELETE's `?id=`. */

@@ -6,7 +6,7 @@ import { forgetPlanId, knownPlanId, notePlanId, renamePlanId } from './planIds';
 import { migrateState } from './migrate';
 import { isPlanPath, navigate, replaceSlug } from './router';
 import { rebasePlan } from './rebase';
-import type { DeletePlanError } from './deletePlan';
+import { notePendingDeletion, type DeletePlanError } from './deletePlan';
 
 export type ConnState = 'connecting' | 'open' | 'closed' | 'missing';
 
@@ -77,6 +77,9 @@ export function planAuthHeaders(slug: string): Record<string, string> {
 
 export function usePlan(slug: string | null): UsePlan {
   const [state, setLocalState] = useState<PlanState | null>(null);
+  // The plan's name, for Home's confirmation after this tab deletes it.
+  const titleRef = useRef('');
+  titleRef.current = state?.title ?? titleRef.current;
   const [conn, setConn] = useState<ConnState>('connecting');
   const [peers, setPeers] = useState(1);
   const [passwordRequired, setPasswordRequired] = useState(false);
@@ -708,11 +711,13 @@ export function usePlan(slug: string | null): UsePlan {
   }, [slug]);
 
   // A 4404 after a delete request that failed without a reply: the server did delete it.
+  const deleteNameRef = useRef('');
   const finishDeleteRef = useRef(() => {});
   finishDeleteRef.current = () => {
     deletingRef.current = false;
     forgetDeleted();
     if (slug && showsDeleteTarget() && isPlanPath(window.location.pathname, slug)) {
+      notePendingDeletion(deleteNameRef.current);
       navigate('/', { replace: true });
     }
   };
@@ -771,6 +776,7 @@ export function usePlan(slug: string | null): UsePlan {
     deleteInFlightRef.current = true;
     deleteClosedRef.current = false;
     deleteTargetRef.current = { id: planIdRef.current, token: tokenRef.current, visitedAt: visitedAtOf(slug) };
+    deleteNameRef.current = titleRef.current;
     const abort = new AbortController();
     const confirmed = new Promise<'deleted'>(resolve => {
       deleteConfirmedRef.current = () => resolve('deleted');
@@ -789,7 +795,10 @@ export function usePlan(slug: string | null): UsePlan {
       forgetDeleted();
       // A view already unmounted (a 404 shown as Plan not found while the request ran) can't leave the
       // deleted plan's page itself.
-      if (!replaced && isPlanPath(window.location.pathname, slug)) navigate('/', { replace: true });
+      if (!replaced && isPlanPath(window.location.pathname, slug)) {
+        notePendingDeletion(deleteNameRef.current);
+        navigate('/', { replace: true });
+      }
       return { ok: true as const, replaced };
     };
     const failed = (error: DeletePlanError, maybeDeleted = false) => {
