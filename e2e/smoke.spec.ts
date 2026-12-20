@@ -1223,6 +1223,115 @@ test('assignment chip Remove and milestone buttons stay hidden for a mouse until
   await touch.close();
 });
 
+test('a Projects panel row spotlights its project in the chart on hover or keyboard focus, in both orientations', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const next = new Date(monday);
+  next.setDate(next.getDate() + 14);
+  const state = {
+    title: 'Spotlight',
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
+    projects: [
+      { id: 'pr1', name: 'Alpha', color: '#fde68a', priority: 0, estimateEM: 1, milestones: [{ id: 'm1', name: 'M1' }] },
+      { id: 'pr2', name: 'Beta', color: '#bfdbfe', priority: 1, estimateEM: 1 },
+    ],
+    iterations: [{ id: 'i1', startDate: day(monday) }, { id: 'i2', startDate: day(next) }],
+    assignments: [
+      { id: 'a1', personId: 'p1', weekId: 'i1:0', projectId: 'pr1', milestoneId: 'm1' },
+      { id: 'a2', personId: 'p1', weekId: 'i1:1', projectId: 'pr2' },
+      { id: 'a3', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
+      { id: 'a4', personId: 'p1', weekId: 'i2:0', projectId: 'pr1' },
+      { id: 'a5', personId: 'p1', weekId: 'i2:1', projectId: 'pr2' },
+      { id: 'a6', personId: 'p2', weekId: 'i1:0', projectId: '__unavailable__' },
+    ],
+  };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Spotlight', state } })).json();
+  await page.goto(`/${slug}`);
+  await page.getByRole('button', { name: 'Collapse iteration 2', exact: true }).click();
+  const chip = (week: string, text: string) =>
+    page.locator(`td[data-cell][data-wid="${week}"] [draggable="true"]`, { hasText: text }).first();
+  const pill = (id: string) => page.locator(`[data-collapsed-pill="${id}"]`);
+  const alphaRow = page.locator('tr[data-project-row="pr1"]');
+  const naMarker = page.getByRole('button', { name: /^Remove N\/A status for Bo/ });
+
+  for (const orientation of ['people', 'weeks']) {
+    if (orientation === 'weeks') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '1');
+
+    await alphaRow.hover();
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '0.25');
+    await expect(chip('i1:1', 'PTO')).toHaveCSS('opacity', '0.25');
+    await expect(naMarker).toHaveCSS('opacity', '0.25');
+    // Opacity only: the dimmed chip keeps its colors.
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('filter', 'none');
+    await expect(pill('pr1')).toHaveCSS('opacity', '1');
+    await expect(pill('pr2')).toHaveCSS('opacity', '0.25');
+
+    await page.mouse.move(0, 0);
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '1');
+    await expect(pill('pr2')).toHaveCSS('opacity', '1');
+    await expect(naMarker).toHaveCSS('opacity', '1');
+
+    // Keyboard focus in Beta's row spotlights Beta; hovering wins while it lasts, then Beta comes back,
+    // whether the pointer leaves the table or a capacity bar.
+    await page.getByRole('button', { name: 'Reorder Beta (drag or use arrow keys)' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '1');
+    await alphaRow.hover();
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '0.25');
+    await page.mouse.move(0, 0);
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+    await page.getByRole('button', { name: /^Estimate:/ }).hover({ position: { x: 4, y: 4 } });
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '0.25');
+    await page.mouse.move(0, 0);
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Tab');
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+    await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+  }
+
+  const betaReorder = page.getByRole('button', { name: 'Reorder Beta (drag or use arrow keys)' });
+  // Clicking inside the keyboard-focused row hands focus to the mouse, which clears the spotlight.
+  await betaReorder.focus();
+  await page.keyboard.press('Tab');
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+  await betaReorder.click();
+  await page.mouse.move(0, 0);
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+
+  // Another viewer descoping and restoring the keyboard-focused project doesn't bring its spotlight back.
+  await betaReorder.focus();
+  await page.keyboard.press('Tab');
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+  const other = await page.context().newPage();
+  await other.goto(`/${slug}`);
+  await other.getByRole('button', { name: 'Descope Beta' }).click();
+  await expect(page.locator('tr[data-project-row="pr2"]')).toHaveCount(0);
+  await other.getByRole('button', { name: /^Descoped/ }).click();
+  await other.getByRole('button', { name: 'Restore Beta' }).click();
+  await expect(page.locator('tr[data-project-row="pr2"]')).toHaveCount(1);
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+  await other.close();
+
+  // Mouse focus never spotlights: descoping Beta with a click moves focus to Alpha's Descope button,
+  // and the chart stays undimmed once the pointer leaves.
+  await page.getByRole('button', { name: 'Descope Beta' }).click();
+  await expect(page.getByRole('button', { name: 'Descope Alpha' })).toBeFocused();
+  await page.mouse.move(0, 0);
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+  await expect(chip('i1:1', 'PTO')).toHaveCSS('opacity', '1');
+});
+
 test("a chart chip's link is reachable with Tab and opens once with Enter, and the chip still drags, in both orientations", async ({ page, request }) => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));

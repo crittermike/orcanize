@@ -740,6 +740,7 @@ export function PrioritizationTable({
   onEdit,
   highlightedProjectId,
   onHoverProject,
+  onFocusProject,
 }: {
   initiatives: Project[];
   descopedCount?: number;
@@ -759,6 +760,8 @@ export function PrioritizationTable({
   onEdit: (id: ID, field?: ProjectEditField) => void;
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
+  /** The project whose row holds keyboard focus, or null once focus leaves it. */
+  onFocusProject?: (id: ID | null) => void;
 }) {
   void capacityEM; void demandEM; void people; // people reserved for future inline pickers
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
@@ -822,6 +825,7 @@ export function PrioritizationTable({
             isBeingDragged={draggingId === p.id}
             dropIndicator={dragOverIdx === idx ? dragOverPos : null}
             onHover={onHoverProject ? () => onHoverProject(p.id) : undefined}
+            onKeyboardFocus={onFocusProject ? focused => onFocusProject(focused ? p.id : null) : undefined}
             onUpdate={patch => updateProject(p.id, patch)}
             onEdit={field => onEdit(p.id, field)}
             onDescope={() => descopeInitiative(p.id)}
@@ -876,6 +880,7 @@ function InitiativeRow({
   isBeingDragged,
   dropIndicator,
   onHover,
+  onKeyboardFocus,
   onUpdate,
   onEdit,
   onDescope,
@@ -898,6 +903,7 @@ function InitiativeRow({
   isBeingDragged?: boolean;
   dropIndicator: 'before' | 'after' | null;
   onHover?: () => void;
+  onKeyboardFocus?: (focused: boolean) => void;
   onUpdate: (patch: Partial<Project>) => void;
   onEdit: (field?: ProjectEditField) => void;
   onDescope: () => void;
@@ -976,7 +982,18 @@ function InitiativeRow({
         </tr>
       )}
       <tr
+        data-project-row={project.id}
         onMouseEnter={onHover}
+        onFocus={e => {
+          // Only keyboard focus spotlights: a mouse click (or focus moved after one), even within the
+          // keyboard-focused row, clears it so it can't stay stuck.
+          onKeyboardFocus?.(e.target instanceof Element && e.target.matches(':focus-visible'));
+        }}
+        onBlur={e => {
+          // Moving within the row keeps the spotlight; the next row's focus sets its own.
+          if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+          onKeyboardFocus?.(false);
+        }}
         onDragOver={handleRowDragOver}
         onDrop={handleRowDrop}
         className={'group align-middle transition ' + indicatorClass + ' ' + highlightClass + ' ' + fadedClass + ' ' + draggingClass}
