@@ -3299,6 +3299,7 @@ function Chart(props: {
                       assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
                       personName={personLabel(person)}
+                      highlightedProjectId={props.highlightedProjectId}
                     />
                   );
                 }
@@ -3425,6 +3426,7 @@ function CollapsedIterationCell(props: {
   assignments: CollapsedAssignmentSummary[];
   projectsById: Record<ID, Project>;
   personName?: string;
+  highlightedProjectId?: ID | null;
 }) {
   const bg =
     props.tone === 'current'
@@ -3488,11 +3490,14 @@ function CollapsedIterationCell(props: {
           const fr = isFR(s.projectId);
           const unavail = isUnavailable(s.projectId);
           const widthPx = Math.max(10, s.weeks * 14);
+          const dimmed = props.highlightedProjectId != null && props.highlightedProjectId !== s.projectId;
           return (
             <span
               key={s.projectId}
+              data-dimmed={dimmed || undefined}
               className={
-                'inline-block h-2.5 rounded-full ' +
+                'inline-block h-2.5 rounded-full transition-opacity ' +
+                (dimmed ? 'opacity-25 ' : '') +
                 (pto
                   ? 'border border-dashed border-ink-400/70'
                   : fr
@@ -4475,6 +4480,7 @@ function ChartTransposed(props: {
                       assignments={summarizeIterationAssignments(personAssignments(assignmentIndex, person.id), person.id, iter.id)}
                       projectsById={projectsById}
                       personName={personLabel(person)}
+                      highlightedProjectId={props.highlightedProjectId}
                     />
                   ))}
                   <td className={'border-b border-r border-ink-200 dark:border-ink-300 ' + (isCurrent ? 'bg-amber-50/40' : isPast ? 'bg-ink-50/70' : '')}></td>
@@ -4853,7 +4859,8 @@ function Cell(props: {
                 isPto={isPto(a.projectId)}
                 isFR={isFR(a.projectId)}
                 isUnavailable={isUnavailable(a.projectId)}
-                muted={props.isPastWeek || (props.highlightedProjectId != null && props.highlightedProjectId !== a.projectId)}
+                muted={props.isPastWeek}
+                dimmed={props.highlightedProjectId != null && props.highlightedProjectId !== a.projectId}
                 joinPrev={slot?.joinPrev}
                 joinNext={slot?.joinNext}
                 coverPrevBorder={slot?.joinPrev && !props.weekId.endsWith(':0')}
@@ -4944,6 +4951,8 @@ function AssignChip(props: {
   isFR?: boolean;
   isUnavailable?: boolean;
   muted?: boolean;
+  /** Another project is spotlighted from the Projects panel. */
+  dimmed?: boolean;
   /** Continues the same work from the previous / into the next visible week. */
   joinPrev?: boolean;
   joinNext?: boolean;
@@ -4983,7 +4992,7 @@ function AssignChip(props: {
       }
     : {};
   const baseClass =
-    'group/chip relative inline-flex max-w-full min-w-0 cursor-grab items-center gap-1 rounded-md px-2.5 py-[3px] pr-3 text-left text-[11px] font-semibold leading-tight transition-[filter] active:cursor-grabbing hover:brightness-95' +
+    'group/chip relative inline-flex max-w-full min-w-0 cursor-grab items-center gap-1 rounded-md px-2.5 py-[3px] pr-3 text-left text-[11px] font-semibold leading-tight transition-[filter,opacity] active:cursor-grabbing hover:brightness-95' +
     runClass;
   const chipStyle: React.CSSProperties = isSentinelChip
     ? { ...runStyle, color: ink }
@@ -4993,7 +5002,10 @@ function AssignChip(props: {
         ['--cc-dark' as string]: darkBgFor(project.color),
         ['--cc-dark-ink' as string]: darkInkFor(project.color),
       } as React.CSSProperties);
-  const mutedStyle: React.CSSProperties = props.muted
+  // Spotlight dimming is opacity only, so colors and dark mode stay as they are.
+  const mutedStyle: React.CSSProperties = props.dimmed
+    ? { ...chipStyle, opacity: 0.25 }
+    : props.muted
     ? { ...chipStyle, filter: 'saturate(0.55)', opacity: 0.72 }
     : chipStyle;
   return (
@@ -5001,6 +5013,7 @@ function AssignChip(props: {
       draggable
       onDragStart={props.onDragStart}
       data-run-cont={joinPrev || undefined}
+      data-dimmed={props.dimmed || undefined}
       onClick={props.onClick}
       title={
         pto
