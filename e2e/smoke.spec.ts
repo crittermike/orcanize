@@ -1300,6 +1300,29 @@ test('a Projects panel row spotlights its project in the chart on hover or keybo
     await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
   }
 
+  const betaReorder = page.getByRole('button', { name: 'Reorder Beta (drag or use arrow keys)' });
+  // Clicking inside the keyboard-focused row hands focus to the mouse, which clears the spotlight.
+  await betaReorder.focus();
+  await page.keyboard.press('Tab');
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+  await betaReorder.click();
+  await page.mouse.move(0, 0);
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+
+  // Another viewer descoping and restoring the keyboard-focused project doesn't bring its spotlight back.
+  await betaReorder.focus();
+  await page.keyboard.press('Tab');
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+  const other = await page.context().newPage();
+  await other.goto(`/${slug}`);
+  await other.getByRole('button', { name: 'Descope Beta' }).click();
+  await expect(page.locator('tr[data-project-row="pr2"]')).toHaveCount(0);
+  await other.getByRole('button', { name: /^Descoped/ }).click();
+  await other.getByRole('button', { name: 'Restore Beta' }).click();
+  await expect(page.locator('tr[data-project-row="pr2"]')).toHaveCount(1);
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+  await other.close();
+
   // Mouse focus never spotlights: descoping Beta with a click moves focus to Alpha's Descope button,
   // and the chart stays undimmed once the pointer leaves.
   await page.getByRole('button', { name: 'Descope Beta' }).click();

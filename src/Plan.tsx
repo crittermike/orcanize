@@ -1299,7 +1299,11 @@ function PlanView({
     () => state.projects.filter(p => p.descoped),
     [state.projects],
   );
-  // A removed row may not fire blur, so a focused id is used only while its project is still active.
+  // A removed row may not fire blur (e.g. another viewer descoped it), so forget a focused id once its
+  // project stops being active; it then can't come back if the project is restored.
+  useEffect(() => {
+    if (focusedProjectId != null && !activeInitiatives.some(p => p.id === focusedProjectId)) setFocusedProjectId(null);
+  }, [focusedProjectId, activeInitiatives]);
   const highlightedProjectId =
     hoveredProjectId ??
     (focusedProjectId != null && activeInitiatives.some(p => p.id === focusedProjectId) ? focusedProjectId : null);

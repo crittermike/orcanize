@@ -985,8 +985,9 @@ function InitiativeRow({
         data-project-row={project.id}
         onMouseEnter={onHover}
         onFocus={e => {
-          // Only keyboard focus spotlights: a mouse click (or focus moved after one) would leave it stuck.
-          if (e.target instanceof Element && e.target.matches(':focus-visible')) onKeyboardFocus?.(true);
+          // Only keyboard focus spotlights: a mouse click (or focus moved after one), even within the
+          // keyboard-focused row, clears it so it can't stay stuck.
+          onKeyboardFocus?.(e.target instanceof Element && e.target.matches(':focus-visible'));
         }}
         onBlur={e => {
           // Moving within the row keeps the spotlight; the next row's focus sets its own.
