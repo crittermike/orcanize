@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { confirmsDelete, deleteMismatchMessage, deletePlanErrorMessage, deletePlanPrompt } from '../src/deletePlan.ts';
+import { clearPendingDeletion, confirmsDelete, deletedPlanMessage, deleteMismatchMessage, deletePlanErrorMessage, deletePlanPrompt, notePendingDeletion, pendingDeletionMessage } from '../src/deletePlan.ts';
 
 test('deletePlanPrompt names the slug to type and warns it affects everyone and is permanent', () => {
   const message = deletePlanPrompt('q4-orca');
@@ -26,4 +26,20 @@ test('deletePlanErrorMessage explains a stale password apart from other failures
   assert.match(deletePlanErrorMessage('auth_required'), /password/);
   assert.match(deletePlanErrorMessage('unknown'), /try again/);
   assert.match(deletePlanErrorMessage('changed'), /nothing was deleted/);
+});
+
+test('deletedPlanMessage names the deleted plan, or "Untitled plan" when its name is blank', () => {
+  assert.equal(deletedPlanMessage('Q4 Orca'), 'Deleted Q4 Orca');
+  assert.equal(deletedPlanMessage('  '), 'Deleted Untitled plan');
+});
+
+test('a pending deletion is offered to Home until cleared, and only briefly', () => {
+  clearPendingDeletion();
+  assert.equal(pendingDeletionMessage(), null);
+  notePendingDeletion('Q4 Orca', 1_000);
+  assert.equal(pendingDeletionMessage(1_000), 'Deleted Q4 Orca');
+  assert.equal(pendingDeletionMessage(11_000), 'Deleted Q4 Orca');
+  assert.equal(pendingDeletionMessage(11_001), null);
+  clearPendingDeletion();
+  assert.equal(pendingDeletionMessage(1_000), null);
 });
