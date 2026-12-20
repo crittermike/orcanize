@@ -17,6 +17,7 @@ Not really a Gantt chart (no dependencies; consecutive weeks on the same project
 - Duplicate an iteration: copies its goal, week notes and assignments to a new iteration at the end of the plan
 - Add a past iteration: the ⋯ menu's **Add → Past iteration** adds an iteration before the first one
 - People as rows or weeks as rows: swap the chart's orientation from the ⋯ menu
+- Today: a toolbar button that scrolls the chart back to the iteration containing today, in either orientation (disabled when no iteration includes today)
 - Dark mode
 - Drag-and-drop or click-to-pick assignment, to a whole project or one of its milestones
 - Project milestones with their own ship dates, synced from a GitHub epic's Batch sub-issues
