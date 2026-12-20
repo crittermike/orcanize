@@ -50,12 +50,26 @@ export function getVisited(): VisitedRecord[] {
     .sort((a, b) => b.visitedAt - a.visitedAt);
 }
 
+/** When this browser last opened the plan at `slug`, or null if it isn't in the recent plans. */
+export function visitedAtOf(slug: string): number | null {
+  const s = read();
+  return Object.prototype.hasOwnProperty.call(s, slug) ? s[slug] : null;
+}
+
 export function forgetVisit(slug: string) {
   const s = read();
   if (slug in s) {
     delete s[slug];
     write(s);
   }
+}
+
+/** Fired on `window` when another part of this tab, not Home itself, changes the visits (a deleted plan's
+ *  visit is forgotten), so a mounted Home updates its Recent plans. */
+export const VISITS_CHANGED_EVENT = 'visits-changed';
+
+export function announceVisitsChanged() {
+  window.dispatchEvent(new Event(VISITS_CHANGED_EVENT));
 }
 
 export function renameVisit(oldSlug: string, newSlug: string) {

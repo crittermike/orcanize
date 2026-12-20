@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react';
 import { COLLAPSED_ITERATIONS_KEY, collapsedIdsIn, hasCollapsedEntry } from './collapsedIterations';
 import { createPortal } from 'react-dom';
-import { isPlainLeftClick, navigate, replaceSlug } from './router';
+import { isPlainLeftClick, isPlanPath, navigate, replaceSlug } from './router';
 import { usePlan, type ConnState, type PasswordError } from './usePlan';
 import {
   CapacityBars,
@@ -62,6 +62,7 @@ import { changesDiscreteField, MILESTONE_TEXT_FIELDS, PROJECT_TEXT_FIELDS, textE
 import { NEXT_QUARTER_TOO_LATE_MESSAGE, nextQuarterName, nextQuarterState } from './nextQuarter';
 import { CreatePlanError, DUPLICATE_PLAN_FALLBACK, NEXT_QUARTER_FALLBACK, createPlanErrorMessage } from './createPlanError';
 import { duplicatePlanName, duplicatePlanState } from './duplicatePlan';
+import { confirmsDelete, deleteMismatchMessage, deletePlanErrorMessage, deletePlanPrompt, type DeletePlanError } from './deletePlan';
 import { clearPendingRename, hasPendingRename, notePendingRename, parseSlugInput, renamedUrlMessage, SLUG_RULE_MESSAGE } from './slugInput';
 import { reservedSlugMessage } from './slugPreview';
 import { personLabel } from './personLabel';
@@ -295,6 +296,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
     submitPassword,
     changePassword,
     renameSlug,
+    deletePlan,
   } = usePlan(slug);
   // Keeps `LoadError` (and its focused Retry button) mounted while a retry runs.
   const [retrying, setRetrying] = useState(false);
@@ -346,6 +348,7 @@ export default function Plan({ slug, projectId }: { slug: string; projectId?: st
       hasPassword={hasPassword}
       changePassword={changePassword}
       renameSlug={renameSlug}
+      deletePlan={deletePlan}
     />
   );
 }
@@ -479,6 +482,7 @@ function PlanView({
   hasPassword,
   changePassword,
   renameSlug,
+  deletePlan,
 }: {
   slug: string;
   /** Project to open on load, from a /<slug>/p/<projectId> link. */
@@ -494,6 +498,7 @@ function PlanView({
   renameSlug: (newSlug: string) => Promise<
     { ok: true } | { ok: false; error: 'slug_exists' | 'invalid_slug' | 'auth_required' | 'missing' | 'unknown' }
   >;
+  deletePlan: () => Promise<{ ok: true; replaced: boolean } | { ok: false; error: DeletePlanError }>;
 }) {
   useDocumentTitle(planLabel(state.title));
 
@@ -1440,7 +1445,49 @@ function PlanView({
     if (!ok) return;
     await createPlanFrom('copy', name, copy, DUPLICATE_PLAN_FALLBACK);
   }, [state, hasPassword, createPlanFrom]);
+  const [deletingPlan, setDeletingPlan] = useState(false);
+  const deletingPlanRef = useRef(false);
+  // A reply arriving after this view unmounted belongs to a page the user already left, even when a
+  // plan opened since sits at the same slug.
+  const planViewMountedRef = useRef(true);
+  useEffect(() => {
+    planViewMountedRef.current = true;
+    return () => { planViewMountedRef.current = false; };
+  }, []);
+  // Deleting and changing the URL wait for each other: a rename landing first would
+  // leave the DELETE aimed at the old, now-missing slug.
+  const [renamingPlan, setRenamingPlan] = useState(false);
+  const renamingPlanRef = useRef(false);
+  const deleteThisPlan = useCallback(async () => {
+    if (deletingPlanRef.current || renamingPlanRef.current) return;
+    const input = window.prompt(deletePlanPrompt(slug), '');
+    if (input === null) return;
+    if (!confirmsDelete(input, slug)) {
+      window.alert(deleteMismatchMessage(slug));
+      return;
+    }
+    deletingPlanRef.current = true;
+    setDeletingPlan(true);
+    const result = await deletePlan();
+    // The user may have left for Home or another plan while the request ran.
+    if (!planViewMountedRef.current || !isPlanPath(window.location.pathname, slug)) return;
+    if (result.ok && result.replaced) {
+      // Another plan took this slug while the request ran, and this view now shows it: stay on it.
+      deletingPlanRef.current = false;
+      setDeletingPlan(false);
+      return;
+    }
+    if (result.ok) {
+      // Replace the deleted plan's history entry, so Back doesn't land on Plan not found.
+      navigate('/', { replace: true });
+      return;
+    }
+    deletingPlanRef.current = false;
+    setDeletingPlan(false);
+    window.alert(deletePlanErrorMessage(result.error));
+  }, [slug, deletePlan]);
   const changeUrl = useCallback(async () => {
+    if (deletingPlanRef.current || renamingPlanRef.current) return;
     // After a rejected slug the prompt reopens with what was typed, so it can be fixed.
     let suggested = slug;
     for (;;) {
@@ -1461,7 +1508,12 @@ function PlanView({
         window.alert(reserved);
         continue;
       }
-      const result = await renameSlug(newSlug);
+      renamingPlanRef.current = true;
+      setRenamingPlan(true);
+      const result = await renameSlug(newSlug).finally(() => {
+        renamingPlanRef.current = false;
+        setRenamingPlan(false);
+      });
       if (!result.ok) {
         // The plan is gone from this URL; the Plan not found screen explains it.
         if (result.error === 'missing') return;
@@ -1710,11 +1762,16 @@ function PlanView({
             creatingPlan === 'copy'
               ? { label: 'Duplicating plan…', icon: <IconDuplicate />, onClick: duplicatePlan, disabled: true, title: 'Creating a copy of this plan' }
               : { label: 'Duplicate plan', icon: <IconDuplicate />, onClick: duplicatePlan, disabled: creatingPlan != null, title: 'Create a separate copy of this plan to try a different allocation' },
+            deletingPlan
+              ? { label: 'Deleting plan…', icon: <IconTrash />, onClick: deleteThisPlan, disabled: true, title: 'Deleting this plan' }
+              : { label: 'Delete plan…', icon: <IconTrash />, onClick: deleteThisPlan, danger: true, disabled: renamingPlan, title: 'Delete this plan for everyone with the link' },
             { sectionLabel: 'View' },
             { label: transposed ? 'People as rows' : 'Weeks as rows', icon: <IconSwap />, onClick: () => setTransposed(t => !t), title: transposed ? 'Switch back to people-as-rows view' : 'Swap rows and columns (weeks as rows)' },
             { label: darkMode ? 'Light mode' : 'Dark mode', icon: darkMode ? <IconSun /> : <IconMoon />, onClick: () => setDarkMode(d => !d), title: darkMode ? 'Switch to light mode' : 'Switch to dark mode' },
             { sectionLabel: 'Sharing' },
-            { label: 'Change URL', icon: <IconLink />, onClick: changeUrl, title: "Change this plan's URL slug" },
+            renamingPlan
+              ? { label: 'Changing URL…', icon: <IconLink />, onClick: changeUrl, disabled: true, title: "Changing this plan's URL slug" }
+              : { label: 'Change URL', icon: <IconLink />, onClick: changeUrl, disabled: deletingPlan, title: "Change this plan's URL slug" },
             hasPassword
               ? { label: 'Change password', icon: <IconLock />, onClick: () => setPasswordDialog('change'), title: 'Change the password required to view this plan' }
               : { label: 'Set password', icon: <IconLock />, onClick: () => setPasswordDialog('set'), title: 'Require a password to view this plan' },

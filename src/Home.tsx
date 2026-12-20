@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isPlainLeftClick, navigate } from './router';
 import type { PlanSummary } from './types';
-import { forgetVisit, getVisited, restoreVisit, type VisitedRecord } from './visited';
+import { VISITS_CHANGED_EVENT, forgetVisit, getVisited, restoreVisit, type VisitedRecord } from './visited';
 import { UndoToast } from './Toast';
 import { focusAfterRemoval } from './focusAfterRemoval';
 import { clearedStatus, repeatSafeStatus } from './moveAnnouncement';
@@ -105,6 +105,13 @@ export function Home() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
+  }, []);
+
+  // A plan deleted from its page while its request was still running is forgotten after Home opened.
+  useEffect(() => {
+    const onVisitsChanged = () => setVisited(getVisited());
+    window.addEventListener(VISITS_CHANGED_EVENT, onVisitsChanged);
+    return () => window.removeEventListener(VISITS_CHANGED_EVENT, onVisitsChanged);
   }, []);
 
   const myPlans = useMemo(() => {

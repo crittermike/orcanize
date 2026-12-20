@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isPlainLeftClick, navigate, replaceSearchParam, replaceSlug, searchParam } from '../src/router.ts';
+import { isPlainLeftClick, isPlanPath, navigate, replaceSearchParam, replaceSlug, searchParam } from '../src/router.ts';
 
 function withWindow(url: string, run: () => void) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -90,6 +90,17 @@ test('navigate pushes one history entry and dispatches app-navigate when the pat
   assert.equal(browser.url.pathname, '/plan/p/abc');
 });
 
+test('navigate with replace replaces the current history entry instead of pushing one', () => {
+  const browser = withWindow('https://example.test/plan', () => {
+    navigate('/', { replace: true });
+  });
+
+  assert.deepEqual(browser.pushedUrls, []);
+  assert.deepEqual(browser.replacements.map(({ url }) => url), ['/']);
+  assert.deepEqual(browser.events, ['app-navigate']);
+  assert.equal(browser.url.pathname, '/');
+});
+
 test('navigate to the current path neither pushes history nor dispatches an event', () => {
   const browser = withWindow('https://example.test/plan?milestone=42', () => {
     navigate('/plan');
@@ -117,4 +128,11 @@ test('isPlainLeftClick accepts only unmodified primary-button clicks that are no
   }
   assert.equal(isPlainLeftClick({ ...plain, button: 1 }), false, 'middle button');
   assert.equal(isPlainLeftClick({ ...plain, button: 2 }), false, 'secondary button');
+});
+
+test('isPlanPath matches a plan and its project links, in any case, but not Home or other plans', () => {
+  assert.equal(isPlanPath('/q4', 'q4'), true);
+  assert.equal(isPlanPath('/Q4/p/abc', 'q4'), true);
+  assert.equal(isPlanPath('/', 'q4'), false);
+  assert.equal(isPlanPath('/q4-2', 'q4'), false);
 });
