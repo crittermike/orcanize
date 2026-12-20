@@ -278,3 +278,26 @@ test('committed and descoped rows name the project DRI, or — without one', () 
   assert.ok(md.includes('| # | Project | DRI | EM est | Release date | Notes |'));
   assert.ok(md.includes('| 1 | Project e | Ada \\*Lovelace\\* | — | — |  |'));
 });
+
+test('iteration goals get an Iterations table after quarter setup, numbered like the chart', () => {
+  const s = state({
+    iterations: [
+      { id: 'i1', startDate: '2026-01-05', goal: 'Ship beta' },
+      { id: 'i2', startDate: '2026-01-19' },
+      { id: 'i3', startDate: '2026-02-02', goal: '  A | B\nthen C  ' },
+      { id: 'i4', startDate: '2026-12-28', goal: 'Wrap up' },
+    ],
+    quarter: { engineers: 2, weeksInQuarter: 12, firstResponderWeeks: 0, weeksPerEM: WEEKS_PER_EM, buffers: [] },
+  });
+  const md = exportPlanMarkdown(s, deriveCapacity(s), [], [], new Date(2026, 5, 1));
+  assert.match(
+    md,
+    /## Iterations\n\| Iteration \| Dates \| Goal \|\n\|-+\|-+\|-+\|\n\| 1 \| Jan 5 – Jan 18 \| Ship beta \|\n\| 3 \| Feb 2 – Feb 15 \| A \\\| B then C \|\n\| 4 \| Dec 28 – Jan 10, 2027 \| Wrap up \|\n\n## Committed/,
+  );
+  assert.ok(md.indexOf('## Quarter setup') < md.indexOf('## Iterations'));
+});
+
+test('a plan without iteration goals exports no Iterations section', () => {
+  const s = state({ iterations: [{ id: 'i1', startDate: '2026-01-05', goal: '   ' }, { id: 'i2', startDate: '2026-01-19' }] });
+  assert.doesNotMatch(exportOf(s), /Iterations/);
+});

@@ -2,7 +2,9 @@ import { bufferRowNames, fmtGap, fmtNum, type CapacityInfo } from './capacitySha
 import { milestoneLabel } from './milestones.ts';
 import { personLabel } from './personLabel.ts';
 import { planLabel } from './planName.ts';
+import { fmtReleaseDate } from './releaseDate.ts';
 import type { PlanState, Project } from './types.ts';
+import { shiftedDay } from './weeks.ts';
 
 /** Escape a value for a Markdown table cell: backslashes and pipes are escaped, line endings (LF, CRLF, lone CR) become spaces. */
 export function escapeMd(s: string): string {
@@ -25,13 +27,21 @@ function driName(state: PlanState, p: Project): string {
   return dri ? escapeMdText(personLabel(dri)) : '—';
 }
 
-/** Render the plan as Markdown: capacity line, quarter setup, and the
+/** An iteration's dates as the chart shows them: Monday of week 1 to Sunday of week 2 ("Jan 5 – Jan 18"),
+ *  each with its year when it isn't `now`'s. */
+function iterationDates(startDate: string, now: Date): string {
+  const end = shiftedDay(startDate, 13);
+  return end ? `${fmtReleaseDate(startDate, now)} – ${fmtReleaseDate(end, now)}` : fmtReleaseDate(startDate, now);
+}
+
+/** Render the plan as Markdown: capacity line, quarter setup, iteration goals, and the
  *  Committed / Milestones / Descoped tables. */
 export function exportPlanMarkdown(
   state: PlanState,
   info: CapacityInfo,
   activeInitiatives: Project[],
   descopedInitiatives: Project[],
+  now: Date = new Date(),
 ): string {
   const { quarter, capacityEM, demandEM, gap, hasConfiguredQuarter, plannedEMByProject } = info;
   const lines: string[] = [];
@@ -66,6 +76,19 @@ export function exportPlanMarkdown(
         const note = b.note?.trim() ? ` — ${b.note.trim()}` : '';
         lines.push(`  - ${escapeMdText(names[i])}: ${fmtNum(b.pct, 2)}%${note}`);
       });
+    }
+    lines.push('');
+  }
+
+  const goalRows = state.iterations
+    .map((it, i) => ({ number: i + 1, it, goal: it.goal?.trim() ?? '' }))
+    .filter((r) => r.goal !== '');
+  if (goalRows.length > 0) {
+    lines.push('## Iterations');
+    lines.push('| Iteration | Dates | Goal |');
+    lines.push('|-----------|-------|------|');
+    for (const { number, it, goal } of goalRows) {
+      lines.push(`| ${number} | ${iterationDates(it.startDate, now)} | ${escapeMd(goal)} |`);
     }
     lines.push('');
   }
