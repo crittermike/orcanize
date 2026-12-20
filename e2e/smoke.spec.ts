@@ -1606,6 +1606,55 @@ test('weeks-as-rows scrolls the current iteration below the no-people hint', asy
   expect(currentBox.y).toBeGreaterThanOrEqual(hintBox.y + hintBox.height - 1);
 });
 
+test('Today scrolls the chart back to the current iteration in both orientations, and is disabled when no iteration includes today', async ({ page, request }) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const iterationsFrom = (offset: number) => Array.from({ length: 30 }, (_, i) => ({
+    id: `i${i}`,
+    startDate: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + (i - offset) * 14)),
+  }));
+  const people = [{ id: 'p1', name: 'Ada' }];
+  const state = { title: 'Today', people, projects: [], iterations: iterationsFrom(10), assignments: [] };
+  const { slug } = await (await request.post('/api/plans', { data: { name: 'Today', state } })).json();
+
+  await page.goto(`/${slug}`);
+  const today = page.getByRole('button', { name: "Scroll to today's week" });
+  await expect(today).toHaveAttribute('title', "Scroll to today's week");
+  const scroller = page.locator('main > div.overflow-auto').first();
+  const current = page.locator('[data-iter-id="i10"]').first();
+  for (const orientation of ['People as rows', 'Weeks as rows']) {
+    if (orientation === 'Weeks as rows') {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page.getByRole('button', { name: 'Weeks as rows' }).click();
+    }
+    await expect(current).toBeInViewport();
+    const start = await scroller.evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
+    expect(start.left + start.top).toBeGreaterThan(0);
+    // From the start and from the far end, so a nonzero offset can't skew where Today lands.
+    for (const edge of ['start', 'end'] as const) {
+      await scroller.evaluate((el, e) => el.scrollTo(e === 'start'
+        ? { left: 0, top: 0 }
+        : { left: el.scrollWidth, top: el.scrollHeight }), edge);
+      await expect(current).not.toBeInViewport();
+      await today.focus();
+      await page.keyboard.press('Enter');
+      await expect(current).toBeInViewport();
+      await expect(today).toBeFocused();
+      const end = await scroller.evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
+      expect(Math.abs(end.left - start.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(end.top - start.top)).toBeLessThanOrEqual(1);
+    }
+  }
+
+  const future = { ...state, iterations: iterationsFrom(-5) };
+  const { slug: futureSlug } = await (await request.post('/api/plans', { data: { name: 'Future', state: future } })).json();
+  await page.goto(`/${futureSlug}`);
+  await expect(page.locator('input[value="Ada"]')).toBeVisible();
+  await expect(today).toHaveAttribute('aria-disabled', 'true');
+  await expect(today).toHaveAttribute('title', 'No iteration includes today');
+});
+
 test('chart cells open the project picker from the keyboard in both orientations', async ({ page, request }) => {
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Keys' } })).json();
 
