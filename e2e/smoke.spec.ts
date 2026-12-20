@@ -1231,10 +1231,10 @@ test('a Projects panel row spotlights its project in the chart on hover or keybo
   next.setDate(next.getDate() + 14);
   const state = {
     title: 'Spotlight',
-    people: [{ id: 'p1', name: 'Ada' }],
+    people: [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }],
     projects: [
-      { id: 'pr1', name: 'Alpha', color: '#fde68a', priority: 0, milestones: [{ id: 'm1', name: 'M1' }] },
-      { id: 'pr2', name: 'Beta', color: '#bfdbfe', priority: 1 },
+      { id: 'pr1', name: 'Alpha', color: '#fde68a', priority: 0, estimateEM: 1, milestones: [{ id: 'm1', name: 'M1' }] },
+      { id: 'pr2', name: 'Beta', color: '#bfdbfe', priority: 1, estimateEM: 1 },
     ],
     iterations: [{ id: 'i1', startDate: day(monday) }, { id: 'i2', startDate: day(next) }],
     assignments: [
@@ -1243,6 +1243,7 @@ test('a Projects panel row spotlights its project in the chart on hover or keybo
       { id: 'a3', personId: 'p1', weekId: 'i1:1', projectId: '__pto__' },
       { id: 'a4', personId: 'p1', weekId: 'i2:0', projectId: 'pr1' },
       { id: 'a5', personId: 'p1', weekId: 'i2:1', projectId: 'pr2' },
+      { id: 'a6', personId: 'p2', weekId: 'i1:0', projectId: '__unavailable__' },
     ],
   };
   const { slug } = await (await request.post('/api/plans', { data: { name: 'Spotlight', state } })).json();
@@ -1252,6 +1253,7 @@ test('a Projects panel row spotlights its project in the chart on hover or keybo
     page.locator(`td[data-cell][data-wid="${week}"] [draggable="true"]`, { hasText: text }).first();
   const pill = (id: string) => page.locator(`[data-collapsed-pill="${id}"]`);
   const alphaRow = page.locator('tr[data-project-row="pr1"]');
+  const naMarker = page.getByRole('button', { name: /^Remove N\/A status for Bo/ });
 
   for (const orientation of ['people', 'weeks']) {
     if (orientation === 'weeks') {
@@ -1265,6 +1267,7 @@ test('a Projects panel row spotlights its project in the chart on hover or keybo
     await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
     await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '0.25');
     await expect(chip('i1:1', 'PTO')).toHaveCSS('opacity', '0.25');
+    await expect(naMarker).toHaveCSS('opacity', '0.25');
     // Opacity only: the dimmed chip keeps its colors.
     await expect(chip('i1:1', 'Beta')).toHaveCSS('filter', 'none');
     await expect(pill('pr1')).toHaveCSS('opacity', '1');
@@ -1273,19 +1276,37 @@ test('a Projects panel row spotlights its project in the chart on hover or keybo
     await page.mouse.move(0, 0);
     await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '1');
     await expect(pill('pr2')).toHaveCSS('opacity', '1');
+    await expect(naMarker).toHaveCSS('opacity', '1');
 
-    // Keyboard focus in Beta's row spotlights Beta, and stays when the pointer leaves the table.
+    // Keyboard focus in Beta's row spotlights Beta; hovering wins while it lasts, then Beta comes back,
+    // whether the pointer leaves the table or a capacity bar.
     await page.getByRole('button', { name: 'Reorder Beta (drag or use arrow keys)' }).focus();
+    await page.keyboard.press('Tab');
     await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
     await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '1');
     await alphaRow.hover();
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '0.25');
     await page.mouse.move(0, 0);
     await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+    await page.getByRole('button', { name: /^Estimate:/ }).hover({ position: { x: 4, y: 4 } });
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '0.25');
+    await page.mouse.move(0, 0);
+    await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
+    await expect(chip('i1:1', 'Beta')).toHaveCSS('opacity', '1');
     await page.keyboard.press('Tab');
     await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '0.25');
     await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
   }
+
+  // Mouse focus never spotlights: descoping Beta with a click moves focus to Alpha's Descope button,
+  // and the chart stays undimmed once the pointer leaves.
+  await page.getByRole('button', { name: 'Descope Beta' }).click();
+  await expect(page.getByRole('button', { name: 'Descope Alpha' })).toBeFocused();
+  await page.mouse.move(0, 0);
+  await expect(chip('i1:0', 'Alpha')).toHaveCSS('opacity', '1');
+  await expect(chip('i1:1', 'PTO')).toHaveCSS('opacity', '1');
 });
 
 test("a chart chip's link is reachable with Tab and opens once with Enter, and the chip still drags, in both orientations", async ({ page, request }) => {

@@ -1229,7 +1229,10 @@ function PlanView({
     if (window.location.pathname !== target) window.history.replaceState(null, '', target);
   }, [slug, editingProjectId]);
   const [isAddingProject, setIsAddingProject] = useState(false);
-  const [highlightedProjectId, setHighlightedProjectId] = useState<ID | null>(null);
+  // The chart spotlight: the project hovered in the Projects panel or capacity bars, else the
+  // project whose row holds keyboard focus (only while it is still an active project).
+  const [hoveredProjectId, setHoveredProjectId] = useState<ID | null>(null);
+  const [focusedProjectId, setFocusedProjectId] = useState<ID | null>(null);
   const [passwordDialog, setPasswordDialog] = useState<PasswordDialogMode | null>(null);
   const [quarterModalOpen, setQuarterModalOpen] = useState(false);
   // Default to "show what fits" when the quarter is configured — if the user has
@@ -1296,6 +1299,10 @@ function PlanView({
     () => state.projects.filter(p => p.descoped),
     [state.projects],
   );
+  // A removed row may not fire blur, so a focused id is used only while its project is still active.
+  const highlightedProjectId =
+    hoveredProjectId ??
+    (focusedProjectId != null && activeInitiatives.some(p => p.id === focusedProjectId) ? focusedProjectId : null);
   const projectListRef = useRef<HTMLDivElement>(null);
   const addProjectRef = useRef<HTMLButtonElement>(null);
   /** A project row just descoped or deleted, so focus can move to the same button on the row that took its place. */
@@ -1948,7 +1955,7 @@ function PlanView({
                 initiatives={activeInitiatives}
                 onConfigureQuarter={() => setQuarterModalOpen(true)}
                 highlightedProjectId={highlightedProjectId}
-                onHoverProject={setHighlightedProjectId}
+                onHoverProject={setHoveredProjectId}
               />
             </div>
           )}
@@ -1983,7 +1990,8 @@ function PlanView({
                 doneProjectIds={doneProjectIds}
                 onEdit={editProject}
                 highlightedProjectId={highlightedProjectId}
-                onHoverProject={setHighlightedProjectId}
+                onHoverProject={setHoveredProjectId}
+                onFocusProject={setFocusedProjectId}
               />
               {descopedInitiatives.length > 0 && (
                 <DescopedDrawer
@@ -4765,6 +4773,8 @@ function Cell(props: {
               type="button"
               className="group/na inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-600 transition hover:bg-white/60 hover:text-ink-800"
               title="Click to remove N/A status"
+              data-dimmed={props.highlightedProjectId != null || undefined}
+              style={props.highlightedProjectId != null ? { opacity: 0.25 } : undefined}
               aria-label={`Remove N/A status for ${cellWhere}`}
               data-remove-assignment={props.assignments.find(a => isUnavailable(a.projectId))?.id}
               onClick={e => {

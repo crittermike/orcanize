@@ -740,6 +740,7 @@ export function PrioritizationTable({
   onEdit,
   highlightedProjectId,
   onHoverProject,
+  onFocusProject,
 }: {
   initiatives: Project[];
   descopedCount?: number;
@@ -759,6 +760,8 @@ export function PrioritizationTable({
   onEdit: (id: ID, field?: ProjectEditField) => void;
   highlightedProjectId?: ID | null;
   onHoverProject?: (id: ID | null) => void;
+  /** The project whose row holds keyboard focus, or null once focus leaves it. */
+  onFocusProject?: (id: ID | null) => void;
 }) {
   void capacityEM; void demandEM; void people; // people reserved for future inline pickers
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
@@ -791,7 +794,7 @@ export function PrioritizationTable({
     <span role="status" className="sr-only">{moveStatus}</span>
     <table
       className="w-full"
-      onMouseLeave={onHoverProject ? e => onHoverProject(focusedRowProjectId(e.currentTarget)) : undefined}
+      onMouseLeave={onHoverProject ? () => onHoverProject(null) : undefined}
       onDragEnd={clearDragState}
     >
       <thead>
@@ -822,7 +825,7 @@ export function PrioritizationTable({
             isBeingDragged={draggingId === p.id}
             dropIndicator={dragOverIdx === idx ? dragOverPos : null}
             onHover={onHoverProject ? () => onHoverProject(p.id) : undefined}
-            onFocusLeave={onHoverProject ? row => onHoverProject(hoveredRowProjectId(row)) : undefined}
+            onKeyboardFocus={onFocusProject ? focused => onFocusProject(focused ? p.id : null) : undefined}
             onUpdate={patch => updateProject(p.id, patch)}
             onEdit={field => onEdit(p.id, field)}
             onDescope={() => descopeInitiative(p.id)}
@@ -863,19 +866,6 @@ export function PrioritizationTable({
   );
 }
 
-/** The project whose row holds keyboard focus, so the chart spotlight stays on it after the pointer leaves. */
-function focusedRowProjectId(table: HTMLElement): ID | null {
-  const active = document.activeElement;
-  if (!active || !table.contains(active)) return null;
-  return active.closest<HTMLElement>('tr[data-project-row]')?.dataset.projectRow ?? null;
-}
-
-/** The project row under the pointer, so the spotlight follows it once focus leaves another row. */
-function hoveredRowProjectId(row: HTMLElement): ID | null {
-  const hovered = row.closest('tbody')?.querySelector<HTMLElement>('tr[data-project-row]:hover');
-  return hovered?.dataset.projectRow ?? null;
-}
-
 function InitiativeRow({
   project,
   index,
@@ -890,7 +880,7 @@ function InitiativeRow({
   isBeingDragged,
   dropIndicator,
   onHover,
-  onFocusLeave,
+  onKeyboardFocus,
   onUpdate,
   onEdit,
   onDescope,
@@ -913,7 +903,7 @@ function InitiativeRow({
   isBeingDragged?: boolean;
   dropIndicator: 'before' | 'after' | null;
   onHover?: () => void;
-  onFocusLeave?: (row: HTMLElement) => void;
+  onKeyboardFocus?: (focused: boolean) => void;
   onUpdate: (patch: Partial<Project>) => void;
   onEdit: (field?: ProjectEditField) => void;
   onDescope: () => void;
@@ -994,11 +984,14 @@ function InitiativeRow({
       <tr
         data-project-row={project.id}
         onMouseEnter={onHover}
-        onFocus={onHover}
+        onFocus={e => {
+          // Only keyboard focus spotlights: a mouse click (or focus moved after one) would leave it stuck.
+          if (e.target instanceof Element && e.target.matches(':focus-visible')) onKeyboardFocus?.(true);
+        }}
         onBlur={e => {
           // Moving within the row keeps the spotlight; the next row's focus sets its own.
           if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
-          onFocusLeave?.(e.currentTarget);
+          onKeyboardFocus?.(false);
         }}
         onDragOver={handleRowDragOver}
         onDrop={handleRowDrop}
