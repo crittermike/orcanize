@@ -93,9 +93,9 @@ const slugify = (s) =>
     .slice(0, MAX_SLUG_LENGTH)
     .replace(/^-+|-+$/g, '') || 'plan';
 
+const slugTaken = db.prepare('SELECT 1 FROM plans WHERE slug = ?');
 const uniqueSlug = (base) => {
-  const stmt = db.prepare('SELECT 1 FROM plans WHERE slug = ?');
-  const taken = (slug) => RESERVED_SLUGS.has(slug) || stmt.get(slug);
+  const taken = (slug) => RESERVED_SLUGS.has(slug) || slugTaken.get(slug);
   if (!taken(base)) return base;
   for (let i = 2; i < 10000; i++) {
     const suffix = `-${i}`;
@@ -105,12 +105,12 @@ const uniqueSlug = (base) => {
   throw new Error('Could not allocate slug');
 };
 
-const getPlan = (slug) =>
-  db.prepare(
-    'SELECT slug, name, state, uid, updated_at, password_hash, password_version, legacy_tokens FROM plans WHERE slug = ?',
-  ).get(slug);
-const listPlans = () =>
-  db.prepare('SELECT slug, name, updated_at FROM plans ORDER BY updated_at DESC LIMIT 100').all();
+const selectPlan = db.prepare(
+  'SELECT slug, name, state, uid, updated_at, password_hash, password_version, legacy_tokens FROM plans WHERE slug = ?',
+);
+const getPlan = (slug) => selectPlan.get(slug);
+const selectRecentPlans = db.prepare('SELECT slug, name, updated_at FROM plans ORDER BY updated_at DESC LIMIT 100');
+const listPlans = () => selectRecentPlans.all();
 const MAX_LISTED_SLUGS = 100;
 const plansBySlug = (slugs) =>
   slugs.length === 0
