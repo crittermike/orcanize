@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forgetVisit, getVisited, recordVisit, renameVisit, restoreVisit } from '../src/visited.ts';
+import { forgetVisit, getVisited, recordVisit, renameVisit, restoreVisit, visitedAtOf } from '../src/visited.ts';
 
 function setup(initialValue: string | null = null) {
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -166,4 +166,45 @@ test('restoreVisit keeps a newer visit made after the removal', (t) => {
   restoreVisit({ slug: 'plan', visitedAt: 100 });
 
   assert.deepEqual(getVisited(), [{ slug: 'plan', visitedAt: 500 }]);
+});
+
+test('visitedAtOf returns the stored time, or null for a slug not in the recent plans', (t) => {
+  const env = setup(JSON.stringify({ plan: 100, text: 'soon', infinite: null }));
+  t.after(env.restore);
+
+  assert.equal(visitedAtOf('plan'), 100);
+  assert.equal(visitedAtOf('missing'), null);
+  assert.equal(visitedAtOf('text'), null);
+  assert.equal(visitedAtOf('infinite'), null);
+});
+
+test('visitedAtOf reads an Object.prototype name only when that plan was visited', (t) => {
+  const env = setup();
+  t.after(env.restore);
+
+  assert.equal(visitedAtOf('constructor'), null);
+  assert.equal(visitedAtOf('toString'), null);
+  assert.equal(visitedAtOf('valueOf'), null);
+  assert.equal(visitedAtOf('__proto__'), null);
+
+  env.setNow(100);
+  recordVisit('constructor');
+  assert.equal(visitedAtOf('constructor'), 100);
+  assert.equal(visitedAtOf('toString'), null);
+});
+
+test('visitedAtOf follows forgetVisit and renameVisit', (t) => {
+  const env = setup();
+  t.after(env.restore);
+  env.setNow(100);
+  recordVisit('gone');
+  env.setNow(200);
+  recordVisit('old');
+
+  forgetVisit('gone');
+  assert.equal(visitedAtOf('gone'), null);
+
+  renameVisit('old', 'new');
+  assert.equal(visitedAtOf('old'), null);
+  assert.equal(visitedAtOf('new'), 200);
 });
